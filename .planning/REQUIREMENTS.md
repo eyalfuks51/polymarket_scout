@@ -16,7 +16,7 @@
 
 - [ ] **AI-01**: System sends market context to Claude API using a two-phase price-blind prompt (estimate probability first, then compare to market price) to avoid anchoring bias
 - [ ] **AI-02**: Claude returns structured JSON with probability estimate (0-100), confidence level (LOW/MEDIUM/HIGH), reasoning, risks, and recommended side
-- [ ] **AI-03**: System calculates edge as AI probability minus market price, accounting for 0.1-0.2% taker fees
+- [x] **AI-03**: System calculates edge as AI probability minus market price, accounting for 0.1-0.2% taker fees
 - [ ] **AI-04**: System skips markets where Claude returns LOW confidence
 - [ ] **AI-05**: System enriches market context with recent news/web search results before sending to Claude for analysis
 
@@ -28,10 +28,10 @@
 
 ### Rules Engine & Position Sizing
 
-- [ ] **RULES-01**: System applies configurable rules via a Python dataclass (min edge, min confidence, max position %, max open positions, min liquidity, min hours to expiry, price bounds, trade size bounds)
-- [ ] **RULES-02**: Rules engine returns PASS/FAIL with explanation for each rule that failed
-- [ ] **RULES-03**: System calculates position size using fractional Kelly Criterion (0.25x multiplier) capped at max trade size
-- [ ] **RULES-04**: System enforces bankroll protection (max % of balance per single trade)
+- [x] **RULES-01**: System applies configurable rules via a Python dataclass (min edge, min confidence, max position %, max open positions, min liquidity, min hours to expiry, price bounds, trade size bounds)
+- [x] **RULES-02**: Rules engine returns PASS/FAIL with explanation for each rule that failed
+- [x] **RULES-03**: System calculates position size using fractional Kelly Criterion (0.25x multiplier) capped at max trade size
+- [x] **RULES-04**: System enforces bankroll protection (max % of balance per single trade)
 
 ### Paper Trading & Portfolio
 
@@ -124,16 +124,16 @@
 | DATA-04 | Phase 1 | Complete |
 | AI-01 | Phase 2 | Pending |
 | AI-02 | Phase 2 | Pending |
-| AI-03 | Phase 2 | Pending |
+| AI-03 | Phase 2 | Complete |
 | AI-04 | Phase 2 | Pending |
 | AI-05 | Phase 2 | Pending |
 | WHALE-01 | Phase 2 | Complete |
 | WHALE-02 | Phase 2 | Complete |
 | WHALE-03 | Phase 2 | Complete |
-| RULES-01 | Phase 2 | Pending |
-| RULES-02 | Phase 2 | Pending |
-| RULES-03 | Phase 2 | Pending |
-| RULES-04 | Phase 2 | Pending |
+| RULES-01 | Phase 2 | Complete |
+| RULES-02 | Phase 2 | Complete |
+| RULES-03 | Phase 2 | Complete |
+| RULES-04 | Phase 2 | Complete |
 | PAPER-01 | Phase 3 | Pending |
 | PAPER-02 | Phase 3 | Pending |
 | PAPER-03 | Phase 3 | Pending |

@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: completed
-stopped_at: Completed 02-02-PLAN.md (whale tracker + composite scorer)
-last_updated: "2026-03-28T21:41:20.896Z"
+stopped_at: Completed 02-analysis-pipeline/02-01-PLAN.md
+last_updated: "2026-03-28T21:42:22.445Z"
 last_activity: 2026-03-28 — Completed 01-03 database layer (SQLAlchemy ORM, WAL mode)
 progress:
   total_phases: 7
   completed_phases: 1
   total_plans: 6
-  completed_plans: 4
+  completed_plans: 5
   percent: 67
 ---
 
@@ -54,6 +54,7 @@ Progress: [███████░░░] 67%
 | Phase 01-foundation P03 | 4min | 2 tasks | 6 files |
 | Phase 01-foundation P02 | 5min | 2 tasks | 6 files |
 | Phase 02-analysis-pipeline P02 | 18min | 2 tasks | 5 files |
+| Phase 02-analysis-pipeline P01 | 15 | 2 tasks | 9 files |
 
 ## Accumulated Context
 
@@ -72,6 +73,9 @@ Recent decisions affecting current work:
 - [Phase 01-foundation]: Market model uses populate_by_name for flexible Gamma API JSON parsing; filter_markets as staticmethod for testability
 - [Phase 02-analysis-pipeline]: WhaleTracker uses data-api.polymarket.com/trades (public, no auth); BUY=YES, SELL=NO; timestamp filter client-side in ms
 - [Phase 02-analysis-pipeline]: Composite score: edge normalized at 0.20 divisor; DEFAULT_WEIGHTS edge=0.5, confidence=0.3, whale=0.2; whale component 0.5 when aligned but no recommended_side
+- [Phase 02-analysis-pipeline]: Kelly formula uses binary Kelly f* = (p-q)/(1-q) with 0.25x fractional factor, capped at min(max_trade_size, max_position_pct*balance)
+- [Phase 02-analysis-pipeline]: CLI bridge: standalone helpers defined before Click commands so pipeline.py can import them without Click context
+- [Phase 02-analysis-pipeline]: Upsert deduplication keyed on condition_id + status=active to prevent duplicate active recommendations
 
 ### Pending Todos
 
@@ -85,6 +89,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-28T21:41:20.893Z
-Stopped at: Completed 02-02-PLAN.md (whale tracker + composite scorer)
+Last session: 2026-03-28T21:42:22.443Z
+Stopped at: Completed 02-analysis-pipeline/02-01-PLAN.md
 Resume file: None
