@@ -22,9 +22,9 @@
 
 ### Whale Tracking & Signals
 
-- [ ] **WHALE-01**: System tracks large trades ($10K+) via CLOB API trade endpoints
-- [ ] **WHALE-02**: System flags markets where multiple large traders buy in the same direction
-- [ ] **WHALE-03**: System computes composite signal score combining AI edge, confidence level, and whale alignment with configurable weights
+- [x] **WHALE-01**: System tracks large trades ($10K+) via CLOB API trade endpoints
+- [x] **WHALE-02**: System flags markets where multiple large traders buy in the same direction
+- [x] **WHALE-03**: System computes composite signal score combining AI edge, confidence level, and whale alignment with configurable weights
 
 ### Rules Engine & Position Sizing
 
@@ -127,9 +127,9 @@
 | AI-03 | Phase 2 | Pending |
 | AI-04 | Phase 2 | Pending |
 | AI-05 | Phase 2 | Pending |
-| WHALE-01 | Phase 2 | Pending |
-| WHALE-02 | Phase 2 | Pending |
-| WHALE-03 | Phase 2 | Pending |
+| WHALE-01 | Phase 2 | Complete |
+| WHALE-02 | Phase 2 | Complete |
+| WHALE-03 | Phase 2 | Complete |
 | RULES-01 | Phase 2 | Pending |
 | RULES-02 | Phase 2 | Pending |
 | RULES-03 | Phase 2 | Pending |
