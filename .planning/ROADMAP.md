@@ -32,7 +32,11 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. The CLOB client returns midpoint prices via `/midpoint` and `/prices` endpoints (never `/book`) for a given market token ID
   4. SQLite database initializes with WAL mode and a 30-second busy timeout; all domain tables exist after `python -m scout.db.init`
   5. `.env.example` exists with all required keys documented; `.env` is listed in `.gitignore`; all file paths in code use `pathlib`
-**Plans**: TBD
+**Plans:** 3 plans
+Plans:
+- [ ] 01-01-PLAN.md — Project scaffold, config, logging, retry utilities
+- [ ] 01-02-PLAN.md — Gamma and CLOB API clients with typed models
+- [ ] 01-03-PLAN.md — SQLAlchemy database models, WAL engine, init script
 
 ### Phase 2: Analysis Pipeline
 **Goal**: A stateless, testable analysis pipeline that filters markets, estimates true probability via Claude using a price-blind two-phase prompt, tracks whale activity, composes a composite signal score, and evaluates markets against a configurable rules engine.
@@ -110,7 +114,7 @@ Note: Phase 6 depends on Phase 3 (not Phase 5) — it can be built in parallel w
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Foundation | 0/TBD | Not started | - |
+| 1. Foundation | 0/3 | Planning | - |
 | 2. Analysis Pipeline | 0/TBD | Not started | - |
 | 3. Paper Trading Engine | 0/TBD | Not started | - |
 | 4. CLI and Scheduler | 0/TBD | Not started | - |
