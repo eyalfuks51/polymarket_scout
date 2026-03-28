@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: executing
-stopped_at: Completed 01-01-PLAN.md
-last_updated: "2026-03-28T19:26:59.878Z"
-last_activity: 2026-03-28 — Completed 01-01 project scaffold (config, logging, retry)
+status: completed
+stopped_at: Completed 01-03-PLAN.md
+last_updated: "2026-03-28T19:34:13.679Z"
+last_activity: 2026-03-28 — Completed 01-03 database layer (SQLAlchemy ORM, WAL mode)
 progress:
   total_phases: 7
-  completed_phases: 0
+  completed_phases: 1
   total_plans: 3
-  completed_plans: 1
-  percent: 33
+  completed_plans: 3
+  percent: 67
 ---
 
 # Project State
@@ -25,12 +25,12 @@ See: .planning/PROJECT.md (updated 2026-03-28)
 
 ## Current Position
 
-Phase: 1 of 7 (Foundation)
-Plan: 1 of 3 in current phase
-Status: Executing
-Last activity: 2026-03-28 — Completed 01-01 project scaffold (config, logging, retry)
+Phase: 1 of 7 (Foundation) -- COMPLETE
+Plan: 3 of 3 in current phase
+Status: Phase Complete
+Last activity: 2026-03-28 — Completed 01-03 database layer (SQLAlchemy ORM, WAL mode)
 
-Progress: [███░░░░░░░] 33%
+Progress: [███████░░░] 67%
 
 ## Performance Metrics
 
@@ -51,6 +51,7 @@ Progress: [███░░░░░░░] 33%
 
 *Updated after each plan completion*
 | Phase 01 P01 | 4min | 2 tasks | 9 files |
+| Phase 01-foundation P03 | 4min | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -64,6 +65,8 @@ Recent decisions affecting current work:
 - Research: Use APScheduler 3.x (not 4.x alpha) for daily scheduler
 - Research: Enable SQLite WAL mode at DB creation in Phase 1 — not retrofittable
 - [Phase 01]: Used setuptools build_meta for editable installs; separated RulesConfig (trading params) from Settings (app config)
+- [Phase 01-foundation]: Used SQLAlchemy event listener for WAL pragma instead of post-connect execute
+- [Phase 01-foundation]: All 8 domain tables created upfront; condition_id as markets PK
 
 ### Pending Todos
 
@@ -77,6 +80,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-28T19:26:59.876Z
-Stopped at: Completed 01-01-PLAN.md
+Last session: 2026-03-28T19:33:45.745Z
+Stopped at: Completed 01-03-PLAN.md
 Resume file: None
