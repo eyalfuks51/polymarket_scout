@@ -48,7 +48,11 @@ Plans:
   3. Edge is calculated as `AI probability - market price - taker fee (0.1-0.2%)`; negative or below-threshold edges produce no recommendation
   4. The whale tracker identifies trades over $10K in a market and returns a directional signal when multiple large traders align
   5. The rules engine evaluates a recommendation against `RulesConfig` and returns a structured PASS result or a FAIL result listing every rule that failed
-**Plans**: TBD
+**Plans:** 3 plans
+Plans:
+- [ ] 02-01-PLAN.md — Edge calculation, rules engine with Kelly sizing, CLI bridge commands
+- [ ] 02-02-PLAN.md — Whale tracker with Data API integration, composite scoring
+- [ ] 02-03-PLAN.md — Claude runner, prompt templates, analysis pipeline orchestrator
 
 ### Phase 3: Paper Trading Engine
 **Goal**: An automated paper trading engine that executes trades when recommendations pass rules, manages a virtual $200 portfolio, marks positions to market on each run, settles resolved markets, models slippage, and logs AI estimates for calibration.
@@ -114,8 +118,8 @@ Note: Phase 6 depends on Phase 3 (not Phase 5) — it can be built in parallel w
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Foundation | 0/3 | Complete    | 2026-03-28 |
-| 2. Analysis Pipeline | 0/TBD | Not started | - |
+| 1. Foundation | 3/3 | Complete    | 2026-03-28 |
+| 2. Analysis Pipeline | 0/3 | In Progress | - |
 | 3. Paper Trading Engine | 0/TBD | Not started | - |
 | 4. CLI and Scheduler | 0/TBD | Not started | - |
 | 5. Telegram Notifications | 0/TBD | Not started | - |
