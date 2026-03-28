@@ -1,0 +1,21 @@
+# Environment
+.env
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+.venv/
+
+# Data and logs
+*.db
+logs/
+data/
+
+# Tools
+.ruff_cache/
+.mypy_cache/
+.pytest_cache/
