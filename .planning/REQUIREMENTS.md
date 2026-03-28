@@ -14,11 +14,11 @@
 
 ### AI Analysis & Edge Detection
 
-- [ ] **AI-01**: System sends market context to Claude API using a two-phase price-blind prompt (estimate probability first, then compare to market price) to avoid anchoring bias
-- [ ] **AI-02**: Claude returns structured JSON with probability estimate (0-100), confidence level (LOW/MEDIUM/HIGH), reasoning, risks, and recommended side
+- [x] **AI-01**: System sends market context to Claude API using a two-phase price-blind prompt (estimate probability first, then compare to market price) to avoid anchoring bias
+- [x] **AI-02**: Claude returns structured JSON with probability estimate (0-100), confidence level (LOW/MEDIUM/HIGH), reasoning, risks, and recommended side
 - [x] **AI-03**: System calculates edge as AI probability minus market price, accounting for 0.1-0.2% taker fees
-- [ ] **AI-04**: System skips markets where Claude returns LOW confidence
-- [ ] **AI-05**: System enriches market context with recent news/web search results before sending to Claude for analysis
+- [x] **AI-04**: System skips markets where Claude returns LOW confidence
+- [x] **AI-05**: System enriches market context with recent news/web search results before sending to Claude for analysis
 
 ### Whale Tracking & Signals
 
@@ -122,11 +122,11 @@
 | DATA-02 | Phase 1 | Complete |
 | DATA-03 | Phase 1 | Complete |
 | DATA-04 | Phase 1 | Complete |
-| AI-01 | Phase 2 | Pending |
-| AI-02 | Phase 2 | Pending |
+| AI-01 | Phase 2 | Complete |
+| AI-02 | Phase 2 | Complete |
 | AI-03 | Phase 2 | Complete |
-| AI-04 | Phase 2 | Pending |
-| AI-05 | Phase 2 | Pending |
+| AI-04 | Phase 2 | Complete |
+| AI-05 | Phase 2 | Complete |
 | WHALE-01 | Phase 2 | Complete |
 | WHALE-02 | Phase 2 | Complete |
 | WHALE-03 | Phase 2 | Complete |

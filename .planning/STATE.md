@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
-status: completed
-stopped_at: Completed 02-analysis-pipeline/02-01-PLAN.md
-last_updated: "2026-03-28T21:42:22.445Z"
+status: in_progress
+stopped_at: Completed 02-analysis-pipeline/02-03-PLAN.md
+last_updated: "2026-03-28T22:02:00.000Z"
 last_activity: 2026-03-28 — Completed 01-03 database layer (SQLAlchemy ORM, WAL mode)
 progress:
   total_phases: 7
   completed_phases: 1
   total_plans: 6
-  completed_plans: 5
-  percent: 67
+  completed_plans: 6
+  percent: 83
 ---
 
 # Project State
@@ -25,12 +25,12 @@ See: .planning/PROJECT.md (updated 2026-03-28)
 
 ## Current Position
 
-Phase: 1 of 7 (Foundation) -- COMPLETE
+Phase: 2 of 7 (Analysis Pipeline) -- COMPLETE
 Plan: 3 of 3 in current phase
 Status: Phase Complete
-Last activity: 2026-03-28 — Completed 01-03 database layer (SQLAlchemy ORM, WAL mode)
+Last activity: 2026-03-28 — Completed 02-03 Claude runner and analysis pipeline orchestrator
 
-Progress: [███████░░░] 67%
+Progress: [████████░░] 83%
 
 ## Performance Metrics
 
@@ -76,6 +76,10 @@ Recent decisions affecting current work:
 - [Phase 02-analysis-pipeline]: Kelly formula uses binary Kelly f* = (p-q)/(1-q) with 0.25x fractional factor, capped at min(max_trade_size, max_position_pct*balance)
 - [Phase 02-analysis-pipeline]: CLI bridge: standalone helpers defined before Click commands so pipeline.py can import them without Click context
 - [Phase 02-analysis-pipeline]: Upsert deduplication keyed on condition_id + status=active to prevent duplicate active recommendations
+- [Phase 02-analysis-pipeline]: ClaudeRunner uses asyncio.run_in_executor to offload blocking subprocess.run to thread pool (prevents event loop freeze)
+- [Phase 02-analysis-pipeline]: Price sanitization uses 100-char context window to redact decimal numbers near price/trading context words (anchoring bias prevention)
+- [Phase 02-analysis-pipeline]: Two-tier pipeline: Tier 2 receives identical price-blind prompt, no Sonnet reasoning shared; avg_probability from both tiers
+- [Phase 02-analysis-pipeline]: max_tier2_per_run defaults to 5 (SCOUT_MAX_TIER2 env var) to bound Opus API costs per run
 
 ### Pending Todos
 
@@ -89,6 +93,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-28T21:42:22.443Z
-Stopped at: Completed 02-analysis-pipeline/02-01-PLAN.md
+Last session: 2026-03-28T22:02:00.000Z
+Stopped at: Completed 02-analysis-pipeline/02-03-PLAN.md
 Resume file: None

@@ -13,7 +13,7 @@ Build a personal prediction market research and paper trading system in seven ph
 Decimal phases appear between their surrounding integers in numeric order.
 
 - [x] **Phase 1: Foundation** - Project scaffold, infrastructure cross-cuts, Polymarket API clients, and SQLite database with WAL mode (completed 2026-03-28)
-- [ ] **Phase 2: Analysis Pipeline** - Market filtering, Claude AI analysis with price-blind prompts, whale tracking, signal composition, and rules engine
+- [x] **Phase 2: Analysis Pipeline** - Market filtering, Claude AI analysis with price-blind prompts, whale tracking, signal composition, and rules engine (completed 2026-03-28)
 - [ ] **Phase 3: Paper Trading Engine** - Automated paper trade execution, portfolio management, P&L tracking, slippage modeling, and AI calibration logging
 - [ ] **Phase 4: CLI and Scheduler** - End-to-end runnable scripts wiring all pipeline phases into one-off and daily automated runs
 - [ ] **Phase 5: Telegram Notifications** - Real-time recommendation alerts and daily performance digest via Telegram bot
@@ -48,11 +48,11 @@ Plans:
   3. Edge is calculated as `AI probability - market price - taker fee (0.1-0.2%)`; negative or below-threshold edges produce no recommendation
   4. The whale tracker identifies trades over $10K in a market and returns a directional signal when multiple large traders align
   5. The rules engine evaluates a recommendation against `RulesConfig` and returns a structured PASS result or a FAIL result listing every rule that failed
-**Plans:** 1/3 plans executed
+**Plans:** 3/3 plans complete
 Plans:
-- [ ] 02-01-PLAN.md — Edge calculation, rules engine with Kelly sizing, CLI bridge commands
-- [ ] 02-02-PLAN.md — Whale tracker with Data API integration, composite scoring
-- [ ] 02-03-PLAN.md — Claude runner, prompt templates, analysis pipeline orchestrator
+- [x] 02-01-PLAN.md — Edge calculation, rules engine with Kelly sizing, CLI bridge commands
+- [x] 02-02-PLAN.md — Whale tracker with Data API integration, composite scoring
+- [x] 02-03-PLAN.md — Claude runner, prompt templates, analysis pipeline orchestrator
 
 ### Phase 3: Paper Trading Engine
 **Goal**: An automated paper trading engine that executes trades when recommendations pass rules, manages a virtual $200 portfolio, marks positions to market on each run, settles resolved markets, models slippage, and logs AI estimates for calibration.
@@ -119,7 +119,7 @@ Note: Phase 6 depends on Phase 3 (not Phase 5) — it can be built in parallel w
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
 | 1. Foundation | 3/3 | Complete    | 2026-03-28 |
-| 2. Analysis Pipeline | 1/3 | In Progress|  |
+| 2. Analysis Pipeline | 3/3 | Complete    | 2026-03-28 |
 | 3. Paper Trading Engine | 0/TBD | Not started | - |
 | 4. CLI and Scheduler | 0/TBD | Not started | - |
 | 5. Telegram Notifications | 0/TBD | Not started | - |
