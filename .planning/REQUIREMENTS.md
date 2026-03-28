@@ -80,12 +80,12 @@
 
 ### Infrastructure
 
-- [ ] **INFRA-01**: Project uses .env for all secrets with .env.example template and .gitignore protection
-- [ ] **INFRA-02**: All Python functions have full type hints
-- [ ] **INFRA-03**: All significant operations logged via Python logging module
+- [x] **INFRA-01**: Project uses .env for all secrets with .env.example template and .gitignore protection
+- [x] **INFRA-02**: All Python functions have full type hints
+- [x] **INFRA-03**: All significant operations logged via Python logging module
 - [ ] **INFRA-04**: All API calls wrapped in try/except with retry logic
 - [ ] **INFRA-05**: SQLite configured with WAL mode and busy_timeout for concurrent access
-- [ ] **INFRA-06**: All file paths use pathlib for Windows compatibility
+- [x] **INFRA-06**: All file paths use pathlib for Windows compatibility
 
 ## v2 Requirements
 
@@ -161,12 +161,12 @@
 | CLI-01 | Phase 4 | Pending |
 | CLI-02 | Phase 4 | Pending |
 | CLI-03 | Phase 4 | Pending |
-| INFRA-01 | Phase 1 | Pending |
-| INFRA-02 | Phase 1 | Pending |
-| INFRA-03 | Phase 1 | Pending |
+| INFRA-01 | Phase 1 | Complete |
+| INFRA-02 | Phase 1 | Complete |
+| INFRA-03 | Phase 1 | Complete |
 | INFRA-04 | Phase 1 | Pending |
 | INFRA-05 | Phase 1 | Pending |
-| INFRA-06 | Phase 1 | Pending |
+| INFRA-06 | Phase 1 | Complete |
 
 **Coverage:**
 - v1 requirements: 49 total (note: count corrected from 45 — all categories recounted from requirement list)
