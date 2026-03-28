@@ -7,10 +7,10 @@
 
 ### Data & Scanning
 
-- [ ] **DATA-01**: System scans Gamma API for active, non-closed markets on a configurable interval
-- [ ] **DATA-02**: System filters markets by minimum volume, minimum liquidity, and minimum hours to expiry before further analysis
+- [x] **DATA-01**: System scans Gamma API for active, non-closed markets on a configurable interval
+- [x] **DATA-02**: System filters markets by minimum volume, minimum liquidity, and minimum hours to expiry before further analysis
 - [x] **DATA-03**: System stores scanned market data in SQLite (question, description, category, prices, volume, liquidity, end date)
-- [ ] **DATA-04**: System uses `/midpoint` and `/price` CLOB endpoints for pricing (not `/book` which returns stale data)
+- [x] **DATA-04**: System uses `/midpoint` and `/price` CLOB endpoints for pricing (not `/book` which returns stale data)
 
 ### AI Analysis & Edge Detection
 
@@ -83,7 +83,7 @@
 - [x] **INFRA-01**: Project uses .env for all secrets with .env.example template and .gitignore protection
 - [x] **INFRA-02**: All Python functions have full type hints
 - [x] **INFRA-03**: All significant operations logged via Python logging module
-- [ ] **INFRA-04**: All API calls wrapped in try/except with retry logic
+- [x] **INFRA-04**: All API calls wrapped in try/except with retry logic
 - [x] **INFRA-05**: SQLite configured with WAL mode and busy_timeout for concurrent access
 - [x] **INFRA-06**: All file paths use pathlib for Windows compatibility
 
@@ -118,10 +118,10 @@
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| DATA-01 | Phase 1 | Pending |
-| DATA-02 | Phase 1 | Pending |
+| DATA-01 | Phase 1 | Complete |
+| DATA-02 | Phase 1 | Complete |
 | DATA-03 | Phase 1 | Complete |
-| DATA-04 | Phase 1 | Pending |
+| DATA-04 | Phase 1 | Complete |
 | AI-01 | Phase 2 | Pending |
 | AI-02 | Phase 2 | Pending |
 | AI-03 | Phase 2 | Pending |
@@ -164,7 +164,7 @@
 | INFRA-01 | Phase 1 | Complete |
 | INFRA-02 | Phase 1 | Complete |
 | INFRA-03 | Phase 1 | Complete |
-| INFRA-04 | Phase 1 | Pending |
+| INFRA-04 | Phase 1 | Complete |
 | INFRA-05 | Phase 1 | Complete |
 | INFRA-06 | Phase 1 | Complete |
 
