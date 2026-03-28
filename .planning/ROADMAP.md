@@ -12,7 +12,7 @@ Build a personal prediction market research and paper trading system in seven ph
 
 Decimal phases appear between their surrounding integers in numeric order.
 
-- [ ] **Phase 1: Foundation** - Project scaffold, infrastructure cross-cuts, Polymarket API clients, and SQLite database with WAL mode
+- [x] **Phase 1: Foundation** - Project scaffold, infrastructure cross-cuts, Polymarket API clients, and SQLite database with WAL mode (completed 2026-03-28)
 - [ ] **Phase 2: Analysis Pipeline** - Market filtering, Claude AI analysis with price-blind prompts, whale tracking, signal composition, and rules engine
 - [ ] **Phase 3: Paper Trading Engine** - Automated paper trade execution, portfolio management, P&L tracking, slippage modeling, and AI calibration logging
 - [ ] **Phase 4: CLI and Scheduler** - End-to-end runnable scripts wiring all pipeline phases into one-off and daily automated runs
@@ -32,7 +32,7 @@ Decimal phases appear between their surrounding integers in numeric order.
   3. The CLOB client returns midpoint prices via `/midpoint` and `/prices` endpoints (never `/book`) for a given market token ID
   4. SQLite database initializes with WAL mode and a 30-second busy timeout; all domain tables exist after `python -m scout.db.init`
   5. `.env.example` exists with all required keys documented; `.env` is listed in `.gitignore`; all file paths in code use `pathlib`
-**Plans:** 3 plans
+**Plans:** 3/3 plans complete
 Plans:
 - [ ] 01-01-PLAN.md — Project scaffold, config, logging, retry utilities
 - [ ] 01-02-PLAN.md — Gamma and CLOB API clients with typed models
@@ -114,7 +114,7 @@ Note: Phase 6 depends on Phase 3 (not Phase 5) — it can be built in parallel w
 
 | Phase | Plans Complete | Status | Completed |
 |-------|----------------|--------|-----------|
-| 1. Foundation | 0/3 | Planning | - |
+| 1. Foundation | 0/3 | Complete    | 2026-03-28 |
 | 2. Analysis Pipeline | 0/TBD | Not started | - |
 | 3. Paper Trading Engine | 0/TBD | Not started | - |
 | 4. CLI and Scheduler | 0/TBD | Not started | - |
