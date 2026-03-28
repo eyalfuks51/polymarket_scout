@@ -1,0 +1,332 @@
+"""Analysis pipeline orchestrator: two-tier Claude analysis end-to-end.
+
+Wires together all Phase 2 components:
+  - ClaudeRunner for Tier 1 (Sonnet) scan and Tier 2 (Opus) deep analysis
+  - calculate_edge for edge sizing
+  - WhaleTracker for directional signals
+  - compute_composite_score for composite ranking
+  - RulesEngine for final pass/fail evaluation
+  - bridge helpers for DB access (get_candidates_from_db, upsert_recommendations)
+"""
+
+from __future__ import annotations
+
+import logging
+import os
+
+from sqlalchemy.orm import Session
+
+from scout.analysis.claude_runner import ClaudeRunner
+from scout.analysis.composite import compute_composite_score
+from scout.analysis.edge import calculate_edge
+from scout.analysis.rules import RulesEngine
+from scout.analysis.whale import WhaleTracker
+from scout.cli.bridge import get_candidates_from_db, upsert_recommendations
+from scout.config import RulesConfig
+from scout.db.engine import get_session
+from scout.db.models import PositionRow
+
+logger = logging.getLogger("scout.analysis.pipeline")
+
+
+class AnalysisPipeline:
+    """Orchestrates end-to-end two-tier analysis for a batch of candidates.
+
+    Usage::
+
+        config = RulesConfig()
+        pipeline = AnalysisPipeline(config, balance=200.0, session=session)
+        recommendations = await pipeline.run(candidates)
+        await pipeline.close()
+    """
+
+    def __init__(
+        self,
+        config: RulesConfig,
+        balance: float = 200.0,
+        session: Session | None = None,
+    ) -> None:
+        """Initialise the pipeline.
+
+        Args:
+            config: RulesConfig with trading rule parameters.
+            balance: Portfolio balance in USD for Kelly sizing.
+            session: Optional SQLAlchemy Session for DB queries and persistence.
+        """
+        self.config = config
+        self.balance = balance
+        self.session = session
+
+        # Internal components
+        self._claude_runner = ClaudeRunner()
+        self._whale_tracker = WhaleTracker()
+        self._rules_engine = RulesEngine(config, balance)
+
+        # Guard: max Tier 2 calls per run to prevent runaway Opus usage
+        self._max_tier2_per_run = int(os.environ.get("SCOUT_MAX_TIER2", "5"))
+
+    async def run(self, candidates: list[dict]) -> list[dict]:
+        """Orchestrate the full two-tier analysis pipeline.
+
+        Steps:
+            1. Tier 1 (Sonnet) scan — all candidates
+            2. Tier 2 (Opus) deep analysis — filtered subset (max _max_tier2_per_run)
+            3. Whale signal fetch per remaining candidate
+            4. Composite score computation
+            5. Rules engine evaluation
+            6. Format and return recommendations
+
+        Args:
+            candidates: List of candidate market dicts from get_candidates_from_db.
+
+        Returns:
+            List of recommendation dicts ready for upsert_recommendations.
+        """
+        # ----------------------------------------------------------------
+        # Step 1: Tier 1 scan (Sonnet) — filters by confidence + edge
+        # ----------------------------------------------------------------
+        tier1_results: list[dict] = []
+
+        for candidate in candidates:
+            condition_id = candidate.get("condition_id", "?")
+            analysis = await self._claude_runner.run_tier1(candidate)
+
+            if analysis is None:
+                logger.info("Skipped %s: Tier 1 invocation returned None", condition_id)
+                continue
+
+            if analysis.confidence == "LOW":
+                logger.info(
+                    "Skipped %s: Tier 1 LOW confidence (AI-04)", condition_id
+                )
+                continue
+
+            edge = calculate_edge(analysis.probability, candidate["yes_price"])
+
+            if edge < self.config.min_edge:
+                logger.info(
+                    "Skipped %s: Tier 1 no edge (edge=%.3f, min=%.3f)",
+                    condition_id,
+                    edge,
+                    self.config.min_edge,
+                )
+                continue
+
+            tier1_results.append(
+                {
+                    **candidate,
+                    "tier1_analysis": analysis,
+                    "tier1_edge": edge,
+                }
+            )
+
+        logger.info(
+            "Tier 1: %d/%d candidates passed confidence+edge filter",
+            len(tier1_results),
+            len(candidates),
+        )
+
+        # ----------------------------------------------------------------
+        # Step 2: Tier 2 deep analysis (Opus) — independent, price-blind
+        # ----------------------------------------------------------------
+        tier2_results: list[dict] = []
+        tier2_count = 0
+
+        for item in tier1_results:
+            condition_id = item.get("condition_id", "?")
+
+            if tier2_count >= self._max_tier2_per_run:
+                logger.info(
+                    "Tier 2 limit reached (%d); skipping %s and remaining candidates",
+                    self._max_tier2_per_run,
+                    condition_id,
+                )
+                break
+
+            tier2_analysis = await self._claude_runner.run_tier2(item)
+            tier2_count += 1
+
+            if tier2_analysis is None:
+                logger.info(
+                    "Skipped %s: Tier 2 invocation returned None", condition_id
+                )
+                continue
+
+            if tier2_analysis.confidence == "LOW":
+                logger.info(
+                    "Skipped %s: Tier 2 LOW confidence (AI-04)", condition_id
+                )
+                continue
+
+            tier1_analysis = item["tier1_analysis"]
+
+            # Average the two independent probability estimates
+            avg_prob = (tier1_analysis.probability + tier2_analysis.probability) // 2
+
+            # Recalculate edge using averaged probability
+            avg_edge = calculate_edge(avg_prob, item["yes_price"])
+
+            # Use the higher confidence tier for the final recommendation
+            confidence_rank = {"HIGH": 2, "MEDIUM": 1, "LOW": 0}
+            final_confidence = (
+                tier1_analysis.confidence
+                if confidence_rank.get(tier1_analysis.confidence, 0)
+                >= confidence_rank.get(tier2_analysis.confidence, 0)
+                else tier2_analysis.confidence
+            )
+
+            tier2_results.append(
+                {
+                    **item,
+                    "tier2_analysis": tier2_analysis,
+                    "avg_probability": avg_prob,
+                    "avg_edge": avg_edge,
+                    "final_confidence": final_confidence,
+                    # Tier 2 reasoning is more thorough — use it for the recommendation
+                    "final_reasoning": tier2_analysis.reasoning,
+                    "final_recommended_side": tier2_analysis.recommended_side,
+                }
+            )
+
+        logger.info(
+            "Tier 2: %d/%d candidates passed deep analysis",
+            len(tier2_results),
+            len(tier1_results),
+        )
+
+        # ----------------------------------------------------------------
+        # Step 3: Whale signal
+        # ----------------------------------------------------------------
+        for item in tier2_results:
+            condition_id = item["condition_id"]
+            try:
+                whale_signal = await self._whale_tracker.get_signal(
+                    condition_id, self.session
+                )
+                item["whale_signal"] = whale_signal
+            except Exception as exc:  # noqa: BLE001
+                logger.warning(
+                    "Whale signal fetch failed for %s: %s — proceeding without",
+                    condition_id,
+                    exc,
+                )
+                item["whale_signal"] = None
+
+        # ----------------------------------------------------------------
+        # Step 4: Composite score
+        # ----------------------------------------------------------------
+        for item in tier2_results:
+            score = compute_composite_score(
+                edge=item["avg_edge"],
+                confidence=item["final_confidence"],
+                whale_signal=item.get("whale_signal"),
+                recommended_side=item.get("final_recommended_side"),
+            )
+            item["composite_score"] = score
+
+        # ----------------------------------------------------------------
+        # Step 5: Rules evaluation
+        # ----------------------------------------------------------------
+        recommendations: list[dict] = []
+
+        # Count open positions from DB if session is available
+        open_positions = 0
+        if self.session is not None:
+            try:
+                open_positions = (
+                    self.session.query(PositionRow)
+                    .filter_by(status="open")
+                    .count()
+                )
+            except Exception as exc:  # noqa: BLE001
+                logger.warning("Could not count open positions: %s", exc)
+
+        for item in tier2_results:
+            condition_id = item["condition_id"]
+            rules_result = self._rules_engine.evaluate(
+                edge=item["avg_edge"],
+                confidence=item["final_confidence"],
+                market_price=item["yes_price"],
+                liquidity=item.get("liquidity", 0.0),
+                hours_to_expiry=item.get("hours_to_expiry", 0.0),
+                open_positions=open_positions,
+                ai_probability=item["avg_probability"],
+            )
+
+            if not rules_result.passed:
+                logger.info(
+                    "Skipped %s: rules failed: %s", condition_id, rules_result.failures
+                )
+                continue
+
+            # ----------------------------------------------------------------
+            # Step 6: Format recommendation
+            # ----------------------------------------------------------------
+            rec = {
+                "condition_id": condition_id,
+                "side": item["final_recommended_side"],
+                "ai_probability": item["avg_probability"],
+                "market_price": item["yes_price"],
+                "edge": item["avg_edge"],
+                "confidence": item["final_confidence"],
+                "reasoning": item["final_reasoning"],
+                "composite_score": item["composite_score"].total,
+                "position_size_usd": rules_result.position_size_usd,
+            }
+            recommendations.append(rec)
+
+        logger.info(
+            "Pipeline complete: %d recommendations from %d initial candidates",
+            len(recommendations),
+            len(candidates),
+        )
+        return recommendations
+
+    async def close(self) -> None:
+        """Close the whale tracker HTTP client."""
+        await self._whale_tracker.close()
+
+
+# ---------------------------------------------------------------------------
+# Convenience entry point for Phase 4 CLI
+# ---------------------------------------------------------------------------
+
+
+async def run_analysis(
+    config: RulesConfig | None = None,
+    balance: float = 200.0,
+) -> list[dict]:
+    """Run the full analysis pipeline and persist recommendations to DB.
+
+    This is the single entry point the Phase 4 CLI scheduler will call.
+    It imports and reuses helper functions from scout.cli.bridge so all
+    DB logic lives in one place.
+
+    Args:
+        config: RulesConfig instance. Defaults to RulesConfig() with
+            environment variable overrides.
+        balance: Portfolio balance in USD for Kelly sizing.
+
+    Returns:
+        List of recommendation dicts that were upserted.
+    """
+    if config is None:
+        config = RulesConfig()
+
+    session = get_session()
+    pipeline = AnalysisPipeline(config=config, balance=balance, session=session)
+
+    try:
+        candidates = get_candidates_from_db(session)
+        logger.info("Fetched %d candidates from DB", len(candidates))
+
+        recommendations = await pipeline.run(candidates)
+
+        if recommendations:
+            count = upsert_recommendations(session, recommendations)
+            logger.info("Upserted %d recommendation(s)", count)
+
+        return recommendations
+    finally:
+        await pipeline.close()
+        session.close()
