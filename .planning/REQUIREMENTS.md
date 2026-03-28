@@ -1,0 +1,178 @@
+# Requirements: Polymarket Smart Scout
+
+**Defined:** 2026-03-28
+**Core Value:** Detect profitable edges in Polymarket by comparing AI probability estimates to market prices, and prove the strategy works through paper trading before going live.
+
+## v1 Requirements
+
+### Data & Scanning
+
+- [ ] **DATA-01**: System scans Gamma API for active, non-closed markets on a configurable interval
+- [ ] **DATA-02**: System filters markets by minimum volume, minimum liquidity, and minimum hours to expiry before further analysis
+- [ ] **DATA-03**: System stores scanned market data in SQLite (question, description, category, prices, volume, liquidity, end date)
+- [ ] **DATA-04**: System uses `/midpoint` and `/price` CLOB endpoints for pricing (not `/book` which returns stale data)
+
+### AI Analysis & Edge Detection
+
+- [ ] **AI-01**: System sends market context to Claude API using a two-phase price-blind prompt (estimate probability first, then compare to market price) to avoid anchoring bias
+- [ ] **AI-02**: Claude returns structured JSON with probability estimate (0-100), confidence level (LOW/MEDIUM/HIGH), reasoning, risks, and recommended side
+- [ ] **AI-03**: System calculates edge as AI probability minus market price, accounting for 0.1-0.2% taker fees
+- [ ] **AI-04**: System skips markets where Claude returns LOW confidence
+- [ ] **AI-05**: System enriches market context with recent news/web search results before sending to Claude for analysis
+
+### Whale Tracking & Signals
+
+- [ ] **WHALE-01**: System tracks large trades ($10K+) via CLOB API trade endpoints
+- [ ] **WHALE-02**: System flags markets where multiple large traders buy in the same direction
+- [ ] **WHALE-03**: System computes composite signal score combining AI edge, confidence level, and whale alignment with configurable weights
+
+### Rules Engine & Position Sizing
+
+- [ ] **RULES-01**: System applies configurable rules via a Python dataclass (min edge, min confidence, max position %, max open positions, min liquidity, min hours to expiry, price bounds, trade size bounds)
+- [ ] **RULES-02**: Rules engine returns PASS/FAIL with explanation for each rule that failed
+- [ ] **RULES-03**: System calculates position size using fractional Kelly Criterion (0.25x multiplier) capped at max trade size
+- [ ] **RULES-04**: System enforces bankroll protection (max % of balance per single trade)
+
+### Paper Trading & Portfolio
+
+- [ ] **PAPER-01**: System executes paper trades automatically when a recommendation passes all rules
+- [ ] **PAPER-02**: System records each paper trade with entry price, size, shares, timestamp, and market ID
+- [ ] **PAPER-03**: System updates open positions with current market prices on each scan run
+- [ ] **PAPER-04**: System detects resolved markets and calculates realized P&L
+- [ ] **PAPER-05**: System manages virtual portfolio balance ($200 starting), tracking deposits, withdrawals, and running balance
+- [ ] **PAPER-06**: System models slippage (1-3 cent price impact) for realistic paper trading simulation
+- [ ] **PAPER-07**: System stores portfolio snapshots at each run for time-series performance tracking
+
+### Calibration & Feedback
+
+- [ ] **CAL-01**: System logs every AI probability estimate alongside the market outcome after resolution
+- [ ] **CAL-02**: System computes calibration metrics (when AI said X%, actual outcome was Y%) across buckets
+- [ ] **CAL-03**: Dashboard displays calibration chart showing AI accuracy by probability bucket
+
+### Notifications
+
+- [ ] **NOTIF-01**: System sends Telegram notification when a new recommendation is generated (market question, side, price, edge, size)
+- [ ] **NOTIF-02**: System sends daily Telegram digest with: open positions count, day P&L, total P&L, ROI %, win rate
+
+### API Backend
+
+- [ ] **API-01**: FastAPI serves GET /api/markets (scanned markets with edge scores)
+- [ ] **API-02**: FastAPI serves GET /api/recommendations (active + history)
+- [ ] **API-03**: FastAPI serves GET /api/portfolio (current state + P&L)
+- [ ] **API-04**: FastAPI serves GET /api/portfolio/history (time-series for chart)
+- [ ] **API-05**: FastAPI serves GET /api/performance (win rate, avg edge, ROI, calibration data)
+- [ ] **API-06**: FastAPI serves POST /api/scan (trigger manual scan)
+
+### Dashboard
+
+- [ ] **DASH-01**: Dashboard displays scanned markets table with edge scores, prices, volume, liquidity
+- [ ] **DASH-02**: Dashboard displays active recommendations with AI reasoning and composite scores
+- [ ] **DASH-03**: Dashboard displays paper portfolio with open positions, unrealized P&L, balance
+- [ ] **DASH-04**: Dashboard displays performance chart (cumulative ROI over time) via Recharts
+- [ ] **DASH-05**: Dashboard displays whale activity panel showing large trades and directional signals
+- [ ] **DASH-06**: Dashboard displays AI calibration chart (predicted vs actual probability)
+
+### CLI & Automation
+
+- [ ] **CLI-01**: `scripts/scan_markets.py` performs one-off market scan and displays results
+- [ ] **CLI-02**: `scripts/run_daily.py` runs full pipeline: scan → filter → enrich → analyze → recommend → paper trade → update P&L → send notifications
+- [ ] **CLI-03**: `scripts/setup_telegram.py` configures Telegram bot token and chat ID
+
+### Infrastructure
+
+- [ ] **INFRA-01**: Project uses .env for all secrets with .env.example template and .gitignore protection
+- [ ] **INFRA-02**: All Python functions have full type hints
+- [ ] **INFRA-03**: All significant operations logged via Python logging module
+- [ ] **INFRA-04**: All API calls wrapped in try/except with retry logic
+- [ ] **INFRA-05**: SQLite configured with WAL mode and busy_timeout for concurrent access
+- [ ] **INFRA-06**: All file paths use pathlib for Windows compatibility
+
+## v2 Requirements
+
+### Live Trading
+
+- **LIVE-01**: System can execute real trades via py-clob-client with wallet integration
+- **LIVE-02**: System requires minimum paper trading ROI threshold before enabling live mode
+
+### Advanced Analytics
+
+- **ADV-01**: Backtesting against historical market data
+- **ADV-02**: Performance attribution by market category (politics, crypto, sports)
+- **ADV-03**: Advanced calibration (Platt scaling)
+
+## Out of Scope
+
+| Feature | Reason |
+|---------|--------|
+| Multi-model AI ensemble (GPT + Claude + Gemini) | Tripled cost, routing complexity; one well-prompted model beats three mediocre ones |
+| Real-time streaming / WebSocket tick data | Prediction market edges persist minutes to hours; batch scanning every 15-30 min is sufficient |
+| Copy trading / auto-follow whales | Chasing entries after price already moved negates the edge |
+| Live trading with real money | Must prove paper trading ROI first; 92.4% of Polymarket wallets are unprofitable |
+| OAuth / multi-user support | Personal tool; no auth layer needed |
+| Mobile app | Localhost dashboard is sufficient |
+| OpenAI / alternative AI providers | Claude API only per project decision |
+| Cross-platform arbitrage (Kalshi) | Legal review required; significant scope expansion |
+| Social/sentiment analysis (Twitter/Reddit) | High noise, low signal; social sentiment already priced in faster than a script can process |
+
+## Traceability
+
+| Requirement | Phase | Status |
+|-------------|-------|--------|
+| DATA-01 | — | Pending |
+| DATA-02 | — | Pending |
+| DATA-03 | — | Pending |
+| DATA-04 | — | Pending |
+| AI-01 | — | Pending |
+| AI-02 | — | Pending |
+| AI-03 | — | Pending |
+| AI-04 | — | Pending |
+| AI-05 | — | Pending |
+| WHALE-01 | — | Pending |
+| WHALE-02 | — | Pending |
+| WHALE-03 | — | Pending |
+| RULES-01 | — | Pending |
+| RULES-02 | — | Pending |
+| RULES-03 | — | Pending |
+| RULES-04 | — | Pending |
+| PAPER-01 | — | Pending |
+| PAPER-02 | — | Pending |
+| PAPER-03 | — | Pending |
+| PAPER-04 | — | Pending |
+| PAPER-05 | — | Pending |
+| PAPER-06 | — | Pending |
+| PAPER-07 | — | Pending |
+| CAL-01 | — | Pending |
+| CAL-02 | — | Pending |
+| CAL-03 | — | Pending |
+| NOTIF-01 | — | Pending |
+| NOTIF-02 | — | Pending |
+| API-01 | — | Pending |
+| API-02 | — | Pending |
+| API-03 | — | Pending |
+| API-04 | — | Pending |
+| API-05 | — | Pending |
+| API-06 | — | Pending |
+| DASH-01 | — | Pending |
+| DASH-02 | — | Pending |
+| DASH-03 | — | Pending |
+| DASH-04 | — | Pending |
+| DASH-05 | — | Pending |
+| DASH-06 | — | Pending |
+| CLI-01 | — | Pending |
+| CLI-02 | — | Pending |
+| CLI-03 | — | Pending |
+| INFRA-01 | — | Pending |
+| INFRA-02 | — | Pending |
+| INFRA-03 | — | Pending |
+| INFRA-04 | — | Pending |
+| INFRA-05 | — | Pending |
+| INFRA-06 | — | Pending |
+
+**Coverage:**
+- v1 requirements: 45 total
+- Mapped to phases: 0
+- Unmapped: 45 ⚠️
+
+---
+*Requirements defined: 2026-03-28*
+*Last updated: 2026-03-28 after initial definition*
