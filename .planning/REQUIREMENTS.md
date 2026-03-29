@@ -47,7 +47,7 @@
 
 - [x] **CAL-01**: System logs every AI probability estimate alongside the market outcome after resolution
 - [x] **CAL-02**: System computes calibration metrics (when AI said X%, actual outcome was Y%) across buckets
-- [ ] **CAL-03**: Dashboard displays calibration chart showing AI accuracy by probability bucket
+- [x] **CAL-03**: Dashboard displays calibration chart showing AI accuracy by probability bucket
 
 ### Notifications
 
@@ -68,9 +68,9 @@
 - [ ] **DASH-01**: Dashboard displays scanned markets table with edge scores, prices, volume, liquidity
 - [ ] **DASH-02**: Dashboard displays active recommendations with AI reasoning and composite scores
 - [x] **DASH-03**: Dashboard displays paper portfolio with open positions, unrealized P&L, balance
-- [ ] **DASH-04**: Dashboard displays performance chart (cumulative ROI over time) via Recharts
+- [x] **DASH-04**: Dashboard displays performance chart (cumulative ROI over time) via Recharts
 - [ ] **DASH-05**: Dashboard displays whale activity panel showing large trades and directional signals
-- [ ] **DASH-06**: Dashboard displays AI calibration chart (predicted vs actual probability)
+- [x] **DASH-06**: Dashboard displays AI calibration chart (predicted vs actual probability)
 
 ### CLI & Automation
 
@@ -143,7 +143,7 @@
 | PAPER-07 | Phase 3 | Complete |
 | CAL-01 | Phase 3 | Complete |
 | CAL-02 | Phase 3 | Complete |
-| CAL-03 | Phase 7 | Pending |
+| CAL-03 | Phase 7 | Complete |
 | NOTIF-01 | Phase 5 | Complete |
 | NOTIF-02 | Phase 5 | Complete |
 | API-01 | Phase 6 | Complete |
@@ -155,9 +155,9 @@
 | DASH-01 | Phase 7 | Pending |
 | DASH-02 | Phase 7 | Pending |
 | DASH-03 | Phase 7 | Complete |
-| DASH-04 | Phase 7 | Pending |
+| DASH-04 | Phase 7 | Complete |
 | DASH-05 | Phase 7 | Pending |
-| DASH-06 | Phase 7 | Pending |
+| DASH-06 | Phase 7 | Complete |
 | CLI-01 | Phase 4 | Complete |
 | CLI-02 | Phase 4 | Complete |
 | CLI-03 | Phase 4 | Complete |
