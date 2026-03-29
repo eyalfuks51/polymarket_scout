@@ -6,16 +6,26 @@ them directly without needing a Click context.
 
 from __future__ import annotations
 
+import asyncio
 import datetime
 import json
 import logging
 import sys
 
 import click
+from rich.console import Console
 from sqlalchemy.orm import Session
 
+from scout.analysis.rules import RulesEngine
+from scout.clients.clob import ClobClient
+from scout.clients.gamma import GammaClient
+from scout.config import RulesConfig
 from scout.db.engine import get_session
 from scout.db.models import MarketRow, MarketSnapshotRow, RecommendationRow
+from scout.logging_setup import setup_logging
+from scout.trading.calibration import CalibrationTracker
+from scout.trading.executor import PaperTradeExecutor
+from scout.trading.portfolio import PortfolioManager
 
 logger = logging.getLogger(__name__)
 
@@ -186,6 +196,127 @@ def upsert_recommendations(session: Session, recommendations: list[dict]) -> int
 
 
 # ---------------------------------------------------------------------------
+# Async helpers for new CLI commands
+# (defined before Click commands so they can be imported without Click context)
+# ---------------------------------------------------------------------------
+
+
+async def _scan_async(output_json: bool, limit: int) -> None:
+    """Async implementation of the scan command.
+
+    Fetches markets from Gamma API, persists to DB, runs analysis pipeline,
+    and prints results as a Rich table or JSON.
+
+    Args:
+        output_json: If True, output JSON instead of Rich table.
+        limit: Maximum number of candidates to pass to analysis.
+    """
+    from scout.analysis.pipeline import run_analysis
+    from scout.cli.daily import _get_current_balance, _persist_markets
+    from scout.cli.display import build_scan_table
+
+    config = RulesConfig()
+    session = get_session()
+    gamma_client = GammaClient()
+
+    try:
+        all_markets = await gamma_client.fetch_active_markets()
+        filtered_markets = GammaClient.filter_markets(all_markets, config)
+
+        scanned_count = len(all_markets)
+        filtered_count = len(all_markets) - len(filtered_markets)
+
+        _persist_markets(session, filtered_markets)
+
+        balance = _get_current_balance(session)
+        recommendations = await run_analysis(config=config, balance=balance)
+
+        # Build result dicts for display
+        results: list[dict] = []
+        for rec in recommendations:
+            condition_id = rec.get("condition_id", "")
+            market_row = session.get(MarketRow, condition_id)
+            if market_row is not None:
+                snapshot = (
+                    session.query(MarketSnapshotRow)
+                    .filter_by(condition_id=condition_id)
+                    .order_by(MarketSnapshotRow.scanned_at.desc())
+                    .first()
+                )
+                yes_price = snapshot.yes_price if snapshot is not None else rec.get("market_price", 0.0)
+                results.append({
+                    "condition_id": condition_id,
+                    "question": market_row.question,
+                    "yes_price": yes_price,
+                    "edge": rec.get("edge", 0.0),
+                    "volume_24h": market_row.volume_24h,
+                    "liquidity": market_row.liquidity,
+                    "hours_to_expiry": (
+                        (market_row.end_date - datetime.datetime.now(datetime.UTC).replace(tzinfo=None)).total_seconds() / 3600.0
+                    ),
+                    "side": rec.get("side"),
+                    "confidence": rec.get("confidence"),
+                    "composite_score": rec.get("composite_score"),
+                })
+
+        if output_json:
+            click.echo(json.dumps(results, default=str))
+        else:
+            Console().print(build_scan_table(results, scanned_count, filtered_count))
+
+    finally:
+        await gamma_client.close()
+        session.close()
+
+
+async def _update_portfolio_async() -> tuple[int, int]:
+    """Async implementation of the update-portfolio command.
+
+    Runs mark-to-market, checks resolutions, and takes a snapshot.
+
+    Returns:
+        Tuple of (positions_updated, markets_resolved).
+    """
+    session = get_session()
+    gamma_client = GammaClient()
+    clob_client = ClobClient()
+
+    try:
+        from scout.cli.daily import _get_current_balance
+
+        balance = _get_current_balance(session)
+        calibration_tracker = CalibrationTracker(session)
+        portfolio_manager = PortfolioManager(
+            session=session,
+            calibration_tracker=calibration_tracker,
+            balance=balance,
+            starting_balance=200.0,
+        )
+
+        async def price_fetcher(condition_id: str) -> float:
+            snapshot = (
+                session.query(MarketSnapshotRow)
+                .filter_by(condition_id=condition_id)
+                .order_by(MarketSnapshotRow.scanned_at.desc())
+                .first()
+            )
+            if snapshot is not None:
+                return snapshot.yes_price
+            return 0.5
+
+        positions_updated = await portfolio_manager.mark_to_market(price_fetcher)
+        resolved_list = await portfolio_manager.check_resolutions(gamma_client)
+        portfolio_manager.take_snapshot()
+
+        return positions_updated, len(resolved_list)
+
+    finally:
+        await gamma_client.close()
+        await clob_client.close()
+        session.close()
+
+
+# ---------------------------------------------------------------------------
 # Click CLI commands (delegate to helpers above)
 # ---------------------------------------------------------------------------
 
@@ -245,3 +376,102 @@ def import_recommendations(file) -> None:  # noqa: ANN001
         click.echo(f"Upserted {count} recommendation(s).")
     finally:
         session.close()
+
+
+@cli.command("scan")
+@click.option("--json", "output_json", is_flag=True, default=False, help="Output JSON instead of Rich table.")
+@click.option("--limit", default=50, show_default=True, help="Max candidates for analysis.")
+def scan(output_json: bool, limit: int) -> None:
+    """Fetch fresh markets, run analysis pipeline, and display results.
+
+    Fetches markets from the Gamma API, persists them to the DB, runs
+    the two-tier Claude analysis pipeline, and prints a Rich table of
+    recommendations. Use --json for machine-readable output.
+    """
+    setup_logging()
+    asyncio.run(_scan_async(output_json, limit))
+
+
+@cli.command("trade")
+def trade() -> None:
+    """Execute paper trades for active recommendations.
+
+    Queries active recommendations from the DB, evaluates position sizing
+    rules, and executes paper trades for those that pass.
+    """
+    setup_logging()
+    from scout.cli.daily import _get_current_balance
+
+    session = get_session()
+    try:
+        balance = _get_current_balance(session)
+        config = RulesConfig()
+        rules_engine = RulesEngine(config, balance)
+
+        active_recs = (
+            session.query(RecommendationRow).filter_by(status="active").all()
+        )
+
+        if not active_recs:
+            click.echo("No active recommendations found.")
+            return
+
+        executor = PaperTradeExecutor(session, starting_balance=balance)
+        rec_pairs: list[tuple[dict, int]] = []
+
+        for rec_row in active_recs:
+            rules_result = rules_engine.evaluate(
+                edge=rec_row.edge,
+                confidence=rec_row.confidence,
+                market_price=rec_row.market_price,
+                liquidity=0.0,  # liquidity not stored on RecommendationRow
+                hours_to_expiry=24.0,  # default; precise check done during scan
+                open_positions=0,
+                ai_probability=int(rec_row.ai_probability),
+            )
+            if rules_result.passed and rules_result.position_size_usd > 0:
+                rec_dict = {
+                    "condition_id": rec_row.condition_id,
+                    "side": rec_row.side,
+                    "ai_probability": rec_row.ai_probability,
+                    "market_price": rec_row.market_price,
+                    "edge": rec_row.edge,
+                    "confidence": rec_row.confidence,
+                    "position_size_usd": rules_result.position_size_usd,
+                }
+                rec_pairs.append((rec_dict, rec_row.id))
+
+        trades = executor.execute_trades(rec_pairs)
+        new_balance = executor.get_balance()
+        click.echo(f"{len(trades)} trades executed, balance: ${new_balance:.2f}")
+
+    finally:
+        session.close()
+
+
+@cli.command("update-portfolio")
+def update_portfolio() -> None:
+    """Mark positions to market, check resolutions, and take a snapshot.
+
+    Refreshes unrealized P&L for all open positions, checks for resolved
+    markets and closes settled positions, then creates a portfolio snapshot.
+    """
+    setup_logging()
+    positions_updated, markets_resolved = asyncio.run(_update_portfolio_async())
+    click.echo(f"{positions_updated} positions updated, {markets_resolved} markets resolved")
+
+
+@cli.command("run-daily")
+def run_daily() -> None:
+    """Run the full daily pipeline: scan, trade, update portfolio, notify.
+
+    Executes all pipeline stages in sequence. Partial failures in earlier
+    stages do not prevent later stages from running. Displays a Rich
+    summary panel on completion.
+    """
+    setup_logging()
+    from scout.cli.daily import run_daily_async
+    from scout.cli.display import build_daily_summary
+
+    stats = asyncio.run(run_daily_async())
+    Console().print(build_daily_summary(stats))
