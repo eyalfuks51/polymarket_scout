@@ -76,7 +76,7 @@
 
 - [x] **CLI-01**: `scripts/scan_markets.py` performs one-off market scan and displays results
 - [x] **CLI-02**: `scripts/run_daily.py` runs full pipeline: scan → filter → enrich → analyze → recommend → paper trade → update P&L → send notifications
-- [ ] **CLI-03**: `scripts/setup_telegram.py` configures Telegram bot token and chat ID
+- [x] **CLI-03**: `scripts/setup_telegram.py` configures Telegram bot token and chat ID
 
 ### Infrastructure
 
@@ -160,7 +160,7 @@
 | DASH-06 | Phase 7 | Pending |
 | CLI-01 | Phase 4 | Complete |
 | CLI-02 | Phase 4 | Complete |
-| CLI-03 | Phase 4 | Pending |
+| CLI-03 | Phase 4 | Complete |
 | INFRA-01 | Phase 1 | Complete |
 | INFRA-02 | Phase 1 | Complete |
 | INFRA-03 | Phase 1 | Complete |
