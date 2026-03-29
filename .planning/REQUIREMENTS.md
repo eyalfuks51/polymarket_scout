@@ -35,17 +35,17 @@
 
 ### Paper Trading & Portfolio
 
-- [ ] **PAPER-01**: System executes paper trades automatically when a recommendation passes all rules
-- [ ] **PAPER-02**: System records each paper trade with entry price, size, shares, timestamp, and market ID
+- [x] **PAPER-01**: System executes paper trades automatically when a recommendation passes all rules
+- [x] **PAPER-02**: System records each paper trade with entry price, size, shares, timestamp, and market ID
 - [ ] **PAPER-03**: System updates open positions with current market prices on each scan run
 - [ ] **PAPER-04**: System detects resolved markets and calculates realized P&L
-- [ ] **PAPER-05**: System manages virtual portfolio balance ($200 starting), tracking deposits, withdrawals, and running balance
-- [ ] **PAPER-06**: System models slippage (1-3 cent price impact) for realistic paper trading simulation
+- [x] **PAPER-05**: System manages virtual portfolio balance ($200 starting), tracking deposits, withdrawals, and running balance
+- [x] **PAPER-06**: System models slippage (1-3 cent price impact) for realistic paper trading simulation
 - [ ] **PAPER-07**: System stores portfolio snapshots at each run for time-series performance tracking
 
 ### Calibration & Feedback
 
-- [ ] **CAL-01**: System logs every AI probability estimate alongside the market outcome after resolution
+- [x] **CAL-01**: System logs every AI probability estimate alongside the market outcome after resolution
 - [ ] **CAL-02**: System computes calibration metrics (when AI said X%, actual outcome was Y%) across buckets
 - [ ] **CAL-03**: Dashboard displays calibration chart showing AI accuracy by probability bucket
 
@@ -134,14 +134,14 @@
 | RULES-02 | Phase 2 | Complete |
 | RULES-03 | Phase 2 | Complete |
 | RULES-04 | Phase 2 | Complete |
-| PAPER-01 | Phase 3 | Pending |
-| PAPER-02 | Phase 3 | Pending |
+| PAPER-01 | Phase 3 | Complete |
+| PAPER-02 | Phase 3 | Complete |
 | PAPER-03 | Phase 3 | Pending |
 | PAPER-04 | Phase 3 | Pending |
-| PAPER-05 | Phase 3 | Pending |
-| PAPER-06 | Phase 3 | Pending |
+| PAPER-05 | Phase 3 | Complete |
+| PAPER-06 | Phase 3 | Complete |
 | PAPER-07 | Phase 3 | Pending |
-| CAL-01 | Phase 3 | Pending |
+| CAL-01 | Phase 3 | Complete |
 | CAL-02 | Phase 3 | Pending |
 | CAL-03 | Phase 7 | Pending |
 | NOTIF-01 | Phase 5 | Pending |
