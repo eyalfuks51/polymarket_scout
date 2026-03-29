@@ -78,7 +78,7 @@ Plans:
   1. `python scripts/scan_markets.py` completes without error, prints a table of filtered markets with edge scores, and writes results to SQLite
   2. `python scripts/run_daily.py` runs the full pipeline (scan → filter → enrich → analyze → recommend → paper trade → update P&L) and exits cleanly, with all results persisted
   3. `python scripts/setup_telegram.py` guides through Telegram bot token and chat ID configuration and validates the connection before saving to `.env`
-**Plans:** 2 plans
+**Plans:** 1/2 plans executed
 Plans:
 - [ ] 04-01-PLAN.md — Core CLI subcommands (scan, trade, update-portfolio, run-daily), Rich display, wrapper scripts
 - [ ] 04-02-PLAN.md — APScheduler daemon (start/stop/status), Telegram setup wizard
@@ -128,7 +128,7 @@ Note: Phase 6 depends on Phase 3 (not Phase 5) — it can be built in parallel w
 | 1. Foundation | 3/3 | Complete    | 2026-03-28 |
 | 2. Analysis Pipeline | 3/3 | Complete    | 2026-03-28 |
 | 3. Paper Trading Engine | 2/3 | Gap closure | 2026-03-29 |
-| 4. CLI and Scheduler | 0/2 | Planning complete | - |
+| 4. CLI and Scheduler | 1/2 | In Progress|  |
 | 5. Telegram Notifications | 0/TBD | Not started | - |
 | 6. FastAPI Backend | 0/TBD | Not started | - |
 | 7. React Dashboard | 0/TBD | Not started | - |

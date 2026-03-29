@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: planning
-stopped_at: Phase 4 context gathered
-last_updated: "2026-03-29T07:31:28.272Z"
+stopped_at: Completed 04-cli-and-scheduler-01-PLAN.md
+last_updated: "2026-03-29T07:54:48.434Z"
 last_activity: 2026-03-29 — Phase 3 complete, verified 9/9 must-haves
 progress:
   total_phases: 7
   completed_phases: 3
-  total_plans: 9
-  completed_plans: 9
+  total_plans: 11
+  completed_plans: 10
   percent: 100
 ---
 
@@ -58,6 +58,7 @@ Progress: [████████████████████] 9/9 pla
 | Phase 03-paper-trading-engine P01 | 4 | 2 tasks | 5 files |
 | Phase 03-paper-trading-engine P02 | 6 | 2 tasks | 5 files |
 | Phase 03-paper-trading-engine P03 | 12 | 2 tasks | 4 files |
+| Phase 04-cli-and-scheduler P01 | 8 | 2 tasks | 6 files |
 
 ## Accumulated Context
 
@@ -90,6 +91,7 @@ Recent decisions affecting current work:
 - [Phase 03-paper-trading-engine]: fill_outcome only updates NULL actual_outcome rows to prevent double-filling on repeated calls
 - [Phase 03-paper-trading-engine]: fetch_market_by_condition skips cache — resolution checks need fresh data, not stale 5-min TTL
 - [Phase 03-paper-trading-engine]: winning_outcome defaults to None (not empty string) to cleanly distinguish active vs resolved markets
+- [Phase 04-cli-and-scheduler]: CLI bridge async helpers defined before Click commands (established Phase 2 pattern); check_resolutions takes gamma_client object directly, not a callable
 
 ### Pending Todos
 
@@ -102,6 +104,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-29T07:31:28.269Z
-Stopped at: Phase 4 context gathered
-Resume file: .planning/phases/04-cli-and-scheduler/04-CONTEXT.md
+Last session: 2026-03-29T07:54:48.432Z
+Stopped at: Completed 04-cli-and-scheduler-01-PLAN.md
+Resume file: None
