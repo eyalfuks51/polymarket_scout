@@ -9,28 +9,51 @@ import type {
 
 const BASE = '/api'
 
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.name = 'ApiError'
+    this.status = status
+  }
+}
+
+async function checkOk(response: Response): Promise<Response> {
+  if (!response.ok) {
+    let detail = `HTTP ${response.status}`
+    try {
+      const body = await response.json()
+      if (typeof body?.detail === 'string') detail = body.detail
+    } catch {
+      // body not JSON — use status text
+    }
+    throw new ApiError(response.status, detail)
+  }
+  return response
+}
+
 export const api = {
   markets: (): Promise<MarketOut[]> =>
-    fetch(`${BASE}/markets`).then((r) => r.json()),
+    fetch(`${BASE}/markets`).then(checkOk).then((r) => r.json()),
 
   recommendations: (): Promise<RecommendationOut[]> =>
-    fetch(`${BASE}/recommendations`).then((r) => r.json()),
+    fetch(`${BASE}/recommendations`).then(checkOk).then((r) => r.json()),
 
   portfolio: (): Promise<PortfolioOut> =>
-    fetch(`${BASE}/portfolio`).then((r) => r.json()),
+    fetch(`${BASE}/portfolio`).then(checkOk).then((r) => r.json()),
 
   portfolioHistory: (): Promise<SnapshotOut[]> =>
-    fetch(`${BASE}/portfolio/history`).then((r) => r.json()),
+    fetch(`${BASE}/portfolio/history`).then(checkOk).then((r) => r.json()),
 
   performance: (): Promise<PerformanceOut> =>
-    fetch(`${BASE}/performance`).then((r) => r.json()),
+    fetch(`${BASE}/performance`).then(checkOk).then((r) => r.json()),
 
   whales: (): Promise<WhaleTradeOut[]> =>
-    fetch(`${BASE}/whales`).then((r) => r.json()),
+    fetch(`${BASE}/whales`).then(checkOk).then((r) => r.json()),
 
   scan: (): Promise<{ run_id: string; status: string }> =>
-    fetch(`${BASE}/scan`, { method: 'POST' }).then((r) => r.json()),
+    fetch(`${BASE}/scan`, { method: 'POST' }).then(checkOk).then((r) => r.json()),
 
   scanStatus: (runId: string): Promise<{ run_id: string; status: string }> =>
-    fetch(`${BASE}/scan/${runId}/status`).then((r) => r.json()),
+    fetch(`${BASE}/scan/${runId}/status`).then(checkOk).then((r) => r.json()),
 }
