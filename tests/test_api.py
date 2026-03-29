@@ -8,6 +8,7 @@ import pytest
 from fastapi.testclient import TestClient
 from sqlalchemy import create_engine
 from sqlalchemy.orm import sessionmaker
+from sqlalchemy.pool import StaticPool
 
 from scout.db.models import (
     Base,
@@ -30,7 +31,13 @@ _FUTURE = _NOW + datetime.timedelta(days=30)
 
 
 def _make_engine():
-    engine = create_engine("sqlite:///:memory:")
+    # StaticPool ensures all threads share the same in-memory connection,
+    # so tables created on one thread are visible from request handler threads.
+    engine = create_engine(
+        "sqlite:///:memory:",
+        connect_args={"check_same_thread": False},
+        poolclass=StaticPool,
+    )
     Base.metadata.create_all(engine)
     return engine
 
