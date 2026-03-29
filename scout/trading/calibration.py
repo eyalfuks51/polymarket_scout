@@ -25,9 +25,9 @@ class CalibrationBucket:
     Attributes:
         label: Bucket range string, e.g. "60-70".
         count: Number of predictions in this bucket.
-        avg_predicted: Mean AI probability (0-100 scale) within bucket.
+        avg_predicted: Mean AI probability (0-1 scale) within bucket.
         avg_actual: Mean actual outcome (0.0 or 1.0 averaged).
-        calibration_error: avg_predicted/100 - avg_actual
+        calibration_error: avg_predicted - avg_actual
                            Positive = overconfident, negative = underconfident.
     """
 
@@ -118,9 +118,9 @@ class CalibrationTracker:
         for lower in sorted(buckets.keys()):
             upper = lower + 10
             rows = buckets[lower]
-            avg_predicted = sum(r.ai_probability for r in rows) / len(rows)
+            avg_predicted = sum(r.ai_probability for r in rows) / len(rows) / 100.0
             avg_actual = sum(r.actual_outcome for r in rows) / len(rows)  # type: ignore[arg-type]
-            calibration_error = (avg_predicted / 100.0) - avg_actual
+            calibration_error = avg_predicted - avg_actual
             result.append(
                 CalibrationBucket(
                     label=f"{lower}-{upper}",

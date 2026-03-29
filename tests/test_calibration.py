@@ -187,9 +187,9 @@ def test_compute_buckets_single_bucket(session):
     assert isinstance(b, CalibrationBucket)
     assert b.label == "60-70"
     assert b.count == 1
-    assert abs(b.avg_predicted - 65.0) < 1e-6
+    assert abs(b.avg_predicted - 0.65) < 1e-6
     assert abs(b.avg_actual - 1.0) < 1e-6
-    # calibration_error = 65/100 - 1.0 = -0.35 (underconfident)
+    # calibration_error = 0.65 - 1.0 = -0.35 (underconfident)
     assert abs(b.calibration_error - (0.65 - 1.0)) < 1e-6
 
 
@@ -250,7 +250,7 @@ def test_compute_buckets_averages_within_bucket(session):
     assert len(buckets) == 1
     b = buckets[0]
     assert b.count == 2
-    assert abs(b.avg_predicted - 65.0) < 1e-6  # (61+69)/2
+    assert abs(b.avg_predicted - 0.65) < 1e-6  # (61+69)/2 / 100
     assert abs(b.avg_actual - 0.5) < 1e-6      # (1.0+0.0)/2
     # calibration_error = 0.65 - 0.5 = 0.15
     assert abs(b.calibration_error - 0.15) < 1e-6
@@ -299,7 +299,7 @@ def test_compute_buckets_sorted(session):
 
 
 def test_compute_buckets_calibration_error_formula(session):
-    """calibration_error = avg_predicted/100 - avg_actual."""
+    """calibration_error = avg_predicted - avg_actual."""
     _seed_market(session, "cond19")
     _seed_cal_log(session, "cond19", ai_probability=70.0, actual_outcome=0.6)
     session.commit()
@@ -308,5 +308,5 @@ def test_compute_buckets_calibration_error_formula(session):
     buckets = tracker.compute_buckets()
 
     b = buckets[0]
-    expected_error = (70.0 / 100.0) - 0.6
+    expected_error = 0.70 - 0.6
     assert abs(b.calibration_error - expected_error) < 1e-6
