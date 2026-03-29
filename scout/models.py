@@ -29,6 +29,7 @@ class Market(BaseModel):
     tokens: list[Token] = Field(default_factory=list)
     active: bool = True
     slug: str | None = None
+    winning_outcome: str | None = None
 
     model_config = {"populate_by_name": True}
 

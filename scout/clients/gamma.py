@@ -69,6 +69,28 @@ class GammaClient:
         self._cache[cache_key] = (now, markets)
         return markets
 
+    @with_retry()
+    async def fetch_market_by_condition(self, condition_id: str) -> Market | None:
+        """Fetch a single market by its condition_id.
+
+        Does NOT use the in-memory cache — resolution checks need fresh data.
+
+        Args:
+            condition_id: The market's condition_id.
+
+        Returns:
+            Market object if found, None if no market matches.
+        """
+        response = await self._http.get(
+            "/markets",
+            params={"condition_id": condition_id},
+        )
+        response.raise_for_status()
+        raw_markets: list[dict] = response.json()
+        if not raw_markets:
+            return None
+        return Market(**raw_markets[0])
+
     @staticmethod
     def filter_markets(markets: list[Market], config: RulesConfig) -> list[Market]:
         """Filter markets by volume, liquidity, expiry, and price bounds.

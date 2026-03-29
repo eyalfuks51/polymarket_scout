@@ -201,3 +201,102 @@ class TestGammaClientCache:
         # HTTP should only be called once (second call uses cache)
         assert mock_get.call_count == 1
         assert first == second
+
+
+# ---------------------------------------------------------------------------
+# Tests 8-11: GammaClient.fetch_market_by_condition + winning_outcome field
+# ---------------------------------------------------------------------------
+
+class TestFetchMarketByCondition:
+    async def test_fetch_market_by_condition_returns_market(self) -> None:
+        """fetch_market_by_condition returns a Market when API returns one result."""
+        from scout.clients.gamma import GammaClient
+
+        raw = [_make_market(condition_id="cond_abc")]
+        mock_resp = _mock_response(raw)
+
+        client = GammaClient()
+        with patch.object(client._http, "get", new_callable=AsyncMock, return_value=mock_resp):
+            result = await client.fetch_market_by_condition("cond_abc")
+
+        assert result is not None
+        assert isinstance(result, Market)
+        assert result.condition_id == "cond_abc"
+
+    async def test_fetch_market_by_condition_returns_none_when_empty(self) -> None:
+        """fetch_market_by_condition returns None when API returns empty list."""
+        from scout.clients.gamma import GammaClient
+
+        mock_resp = _mock_response([])
+
+        client = GammaClient()
+        with patch.object(client._http, "get", new_callable=AsyncMock, return_value=mock_resp):
+            result = await client.fetch_market_by_condition("unknown_id")
+
+        assert result is None
+
+    async def test_fetch_market_by_condition_uses_correct_query_param(self) -> None:
+        """fetch_market_by_condition calls GET /markets?condition_id=<id>."""
+        from scout.clients.gamma import GammaClient
+
+        raw = [_make_market(condition_id="cond_xyz")]
+        mock_resp = _mock_response(raw)
+        mock_get = AsyncMock(return_value=mock_resp)
+
+        client = GammaClient()
+        with patch.object(client._http, "get", mock_get):
+            await client.fetch_market_by_condition("cond_xyz")
+
+        mock_get.assert_called_once_with(
+            "/markets",
+            params={"condition_id": "cond_xyz"},
+        )
+
+    async def test_fetch_market_by_condition_populates_winning_outcome(self) -> None:
+        """fetch_market_by_condition populates winning_outcome from API response."""
+        from scout.clients.gamma import GammaClient
+
+        market_data = _make_market(condition_id="cond_resolved")
+        market_data["winning_outcome"] = "YES"
+        mock_resp = _mock_response([market_data])
+
+        client = GammaClient()
+        with patch.object(client._http, "get", new_callable=AsyncMock, return_value=mock_resp):
+            result = await client.fetch_market_by_condition("cond_resolved")
+
+        assert result is not None
+        assert result.winning_outcome == "YES"
+
+
+class TestMarketWinningOutcome:
+    def test_winning_outcome_defaults_to_none(self) -> None:
+        """Market.winning_outcome defaults to None for active markets."""
+        market = Market(
+            condition_id="abc",
+            question="Q",
+            description="D",
+            end_date="2026-01-01T00:00:00Z",
+        )
+        assert market.winning_outcome is None
+
+    def test_winning_outcome_set_to_yes(self) -> None:
+        """Market.winning_outcome can be set to 'YES' for resolved markets."""
+        market = Market(
+            condition_id="abc",
+            question="Q",
+            description="D",
+            end_date="2026-01-01T00:00:00Z",
+            winning_outcome="YES",
+        )
+        assert market.winning_outcome == "YES"
+
+    def test_winning_outcome_set_to_no(self) -> None:
+        """Market.winning_outcome can be set to 'NO' for resolved markets."""
+        market = Market(
+            condition_id="abc",
+            question="Q",
+            description="D",
+            end_date="2026-01-01T00:00:00Z",
+            winning_outcome="NO",
+        )
+        assert market.winning_outcome == "NO"
