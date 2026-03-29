@@ -56,11 +56,11 @@
 
 ### API Backend
 
-- [ ] **API-01**: FastAPI serves GET /api/markets (scanned markets with edge scores)
-- [ ] **API-02**: FastAPI serves GET /api/recommendations (active + history)
-- [ ] **API-03**: FastAPI serves GET /api/portfolio (current state + P&L)
-- [ ] **API-04**: FastAPI serves GET /api/portfolio/history (time-series for chart)
-- [ ] **API-05**: FastAPI serves GET /api/performance (win rate, avg edge, ROI, calibration data)
+- [x] **API-01**: FastAPI serves GET /api/markets (scanned markets with edge scores)
+- [x] **API-02**: FastAPI serves GET /api/recommendations (active + history)
+- [x] **API-03**: FastAPI serves GET /api/portfolio (current state + P&L)
+- [x] **API-04**: FastAPI serves GET /api/portfolio/history (time-series for chart)
+- [x] **API-05**: FastAPI serves GET /api/performance (win rate, avg edge, ROI, calibration data)
 - [ ] **API-06**: FastAPI serves POST /api/scan (trigger manual scan)
 
 ### Dashboard
@@ -146,11 +146,11 @@
 | CAL-03 | Phase 7 | Pending |
 | NOTIF-01 | Phase 5 | Complete |
 | NOTIF-02 | Phase 5 | Complete |
-| API-01 | Phase 6 | Pending |
-| API-02 | Phase 6 | Pending |
-| API-03 | Phase 6 | Pending |
-| API-04 | Phase 6 | Pending |
-| API-05 | Phase 6 | Pending |
+| API-01 | Phase 6 | Complete |
+| API-02 | Phase 6 | Complete |
+| API-03 | Phase 6 | Complete |
+| API-04 | Phase 6 | Complete |
+| API-05 | Phase 6 | Complete |
 | API-06 | Phase 6 | Pending |
 | DASH-01 | Phase 7 | Pending |
 | DASH-02 | Phase 7 | Pending |
