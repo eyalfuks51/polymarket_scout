@@ -1,16 +1,21 @@
 import { useState, useEffect, useRef } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { api } from '../api/client'
+import { api, ApiError } from '../api/client'
 
 export function useScan() {
   const [scanning, setScanning] = useState(false)
+  const [error, setError] = useState<string | null>(null)
   const queryClient = useQueryClient()
   const intervalRef = useRef<ReturnType<typeof setInterval> | null>(null)
+  const errorTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null)
 
   useEffect(() => {
     return () => {
       if (intervalRef.current !== null) {
         clearInterval(intervalRef.current)
+      }
+      if (errorTimerRef.current !== null) {
+        clearTimeout(errorTimerRef.current)
       }
     }
   }, [])
@@ -21,26 +26,8 @@ export function useScan() {
     try {
       setScanning(true)
 
-      let runId: string
-      try {
-        const result = await api.scan()
-        runId = result.run_id
-
-        // If scan already running from a 409 scenario, api.scan still returns run_id
-        if (result.status === 'running' || result.status === 'pending') {
-          // Already scanning — keep scanning state and poll
-        }
-      } catch (err: unknown) {
-        // Handle 409 conflict (scan already running)
-        const error = err as { status?: number; message?: string }
-        if (error?.status === 409) {
-          // Already scanning — maintain scanning state but can't poll without run_id
-          // Just reset since we don't have a run_id to poll
-          setScanning(false)
-          return
-        }
-        throw err
-      }
+      const result = await api.scan()
+      const runId = result.run_id
 
       // Poll every 2 seconds for completion
       intervalRef.current = setInterval(async () => {
@@ -67,10 +54,17 @@ export function useScan() {
           setScanning(false)
         }
       }, 2000)
-    } catch {
+    } catch (err: unknown) {
       setScanning(false)
+      const message =
+        err instanceof ApiError && err.status === 409
+          ? 'Scan already running'
+          : 'Scan failed'
+      setError(message)
+      if (errorTimerRef.current !== null) clearTimeout(errorTimerRef.current)
+      errorTimerRef.current = setTimeout(() => setError(null), 5000)
     }
   }
 
-  return { scanning, triggerScan }
+  return { scanning, triggerScan, error }
 }
