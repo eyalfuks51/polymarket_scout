@@ -12,19 +12,18 @@ Detect profitable edges in Polymarket by comparing AI probability estimates to m
 
 ### Validated
 
-(None yet — ship to validate)
+- ✓ Scan Polymarket via Gamma API for active markets meeting criteria (volume, liquidity, time to expiry) — Phase 1
+- ✓ Track whale/large trader activity via CLOB API as an additional signal — Phase 2
+- ✓ Analyze markets with Claude AI to estimate true probabilities and detect edges — Phase 2
+- ✓ Combine signals (AI edge, confidence, whale activity) into composite scores — Phase 2
+- ✓ Apply configurable rules engine to filter recommendations (min edge, min liquidity, position limits) — Phase 2
+- ✓ Calculate position sizing using simplified Kelly Criterion — Phase 2
+- ✓ Execute paper trades automatically when recommendations pass rules — Phase 3
+- ✓ Manage virtual portfolio with balance tracking, position management, and P&L calculation — Phase 3
+- ✓ Update positions with current market prices and mark resolved markets — Phase 3
 
 ### Active
 
-- [ ] Scan Polymarket via Gamma API for active markets meeting criteria (volume, liquidity, time to expiry)
-- [ ] Analyze markets with Claude AI to estimate true probabilities and detect edges
-- [ ] Track whale/large trader activity via CLOB API as an additional signal
-- [ ] Combine signals (AI edge, confidence, whale activity) into composite scores
-- [ ] Apply configurable rules engine to filter recommendations (min edge, min liquidity, position limits)
-- [ ] Execute paper trades automatically when recommendations pass rules
-- [ ] Manage virtual portfolio with balance tracking, position management, and P&L calculation
-- [ ] Calculate position sizing using simplified Kelly Criterion
-- [ ] Update positions with current market prices and mark resolved markets
 - [ ] Send Telegram notifications for new recommendations
 - [ ] Send daily Telegram digest with portfolio performance (P&L, win rate, ROI)
 - [ ] Serve data via FastAPI backend API
@@ -74,4 +73,4 @@ Detect profitable edges in Polymarket by comparing AI probability estimates to m
 | Modular rules engine with dataclass params | Easy to tune strategy without code changes | — Pending |
 
 ---
-*Last updated: 2026-03-28 after initialization*
+*Last updated: 2026-03-29 after Phase 3*
