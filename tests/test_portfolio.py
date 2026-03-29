@@ -80,7 +80,7 @@ def _seed_position(
     unrealized_pnl: float = 0.0,
     status: str = "open",
     closed_at: datetime.datetime | None = None,
-    realized_pnl: float = 0.0,
+    realized_pnl: float = 0.0,  # ignored, kept for API compatibility
 ) -> PositionRow:
     """Insert a minimal position (with required trade FK)."""
     _seed_market(session, condition_id)
@@ -286,13 +286,35 @@ def test_settle_market_no_side_wins(session):
 
 def test_settle_market_mixed_positions(session):
     """Multiple positions in same market: correct per-position P&L."""
-    # Two YES positions
-    _seed_position(session, condition_id="cond13", side="YES", shares=10.0, size_usd=6.0)
-    session.commit()
-
-    pos2 = _seed_position(session, condition_id="cond13", side="NO", shares=12.0, size_usd=5.0)
-    # Override market insert (already exists)
+    # Seed market first, then add two positions manually
+    _seed_market(session, "cond13")
+    rec1 = _seed_recommendation(session, "cond13")
+    trade1 = TradeRow(
+        condition_id="cond13", recommendation_id=rec1.id, side="YES",
+        entry_price=0.60, size_usd=6.0, shares=10.0, slippage=0.01,
+    )
+    session.add(trade1)
     session.flush()
+    pos1 = PositionRow(
+        condition_id="cond13", trade_id=trade1.id, side="YES",
+        entry_price=0.60, current_price=0.60, shares=10.0, size_usd=6.0,
+        unrealized_pnl=0.0, status="open",
+    )
+    session.add(pos1)
+
+    rec2 = _seed_recommendation(session, "cond13")
+    trade2 = TradeRow(
+        condition_id="cond13", recommendation_id=rec2.id, side="NO",
+        entry_price=0.40, size_usd=5.0, shares=12.0, slippage=0.01,
+    )
+    session.add(trade2)
+    session.flush()
+    pos2 = PositionRow(
+        condition_id="cond13", trade_id=trade2.id, side="NO",
+        entry_price=0.40, current_price=0.40, shares=12.0, size_usd=5.0,
+        unrealized_pnl=0.0, status="open",
+    )
+    session.add(pos2)
     session.commit()
 
     pm = _make_portfolio(session, balance=189.0)
@@ -366,28 +388,29 @@ def test_take_snapshot_roi_calculation(session):
 
 def test_take_snapshot_win_rate(session):
     """win_rate = wins / total_closed."""
-    # Two closed positions: 1 win (YES won), 1 loss (YES lost = NO won)
+    # Winning closed position: current_price=1.0 (convention: win)
     _seed_position(
         session, condition_id="cond22",
         side="YES", status="closed",
+        current_price=1.0,  # win encoding
         unrealized_pnl=0.0, size_usd=10.0, shares=20.0,
         closed_at=datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc),
-        realized_pnl=5.0,
     )
     session.commit()
+    # Losing closed position: current_price=0.0 (convention: loss)
     _seed_position(
         session, condition_id="cond23",
         side="YES", status="closed",
+        current_price=0.0,  # loss encoding
         unrealized_pnl=0.0, size_usd=10.0, shares=20.0,
         closed_at=datetime.datetime(2026, 1, 2, tzinfo=datetime.timezone.utc),
-        realized_pnl=-10.0,
     )
     session.commit()
 
     pm = _make_portfolio(session, balance=195.0, starting_balance=200.0)
     snap = pm.take_snapshot()
 
-    # win_rate computed from positions with realized_pnl > 0
+    # 1 win, 1 loss -> win_rate = 0.5
     assert abs(snap.win_rate - 0.5) < 1e-6
 
 
