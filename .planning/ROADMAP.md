@@ -64,10 +64,11 @@ Plans:
   3. When a market resolves, the system detects resolution, calculates realized P&L (win or loss), closes the position, and increments portfolio balance correctly
   4. Position size is calculated using 0.25x Kelly Criterion, capped at `RulesConfig.max_position_pct` of current balance — never exceeds the hard cap regardless of Kelly output
   5. A portfolio snapshot (balance, unrealized P&L, realized P&L, ROI, win rate) is stored after each run; calibration bucket metrics are computable from logged AI estimates vs outcomes
-**Plans:** 2/2 plans complete
+**Plans:** 3 plans (2 complete, 1 gap closure)
 Plans:
-- [ ] 03-01-PLAN.md — Slippage model, paper trade executor, balance management, calibration log creation
-- [ ] 03-02-PLAN.md — Mark-to-market, settlement, portfolio snapshots, calibration metrics
+- [x] 03-01-PLAN.md — Slippage model, paper trade executor, balance management, calibration log creation
+- [x] 03-02-PLAN.md — Mark-to-market, settlement, portfolio snapshots, calibration metrics
+- [ ] 03-03-PLAN.md — Gap closure: add fetch_market_by_condition to GammaClient and winning_outcome to Market model
 
 ### Phase 4: CLI and Scheduler
 **Goal**: A complete, runnable end-to-end paper trading loop accessible from the command line and schedulable for unattended daily runs — the first phase where the system can actually be operated and the strategy validated.
@@ -123,7 +124,7 @@ Note: Phase 6 depends on Phase 3 (not Phase 5) — it can be built in parallel w
 |-------|----------------|--------|-----------|
 | 1. Foundation | 3/3 | Complete    | 2026-03-28 |
 | 2. Analysis Pipeline | 3/3 | Complete    | 2026-03-28 |
-| 3. Paper Trading Engine | 2/2 | Complete   | 2026-03-29 |
+| 3. Paper Trading Engine | 2/3 | Gap closure | 2026-03-29 |
 | 4. CLI and Scheduler | 0/TBD | Not started | - |
 | 5. Telegram Notifications | 0/TBD | Not started | - |
 | 6. FastAPI Backend | 0/TBD | Not started | - |
