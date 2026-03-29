@@ -67,7 +67,7 @@
 
 - [ ] **DASH-01**: Dashboard displays scanned markets table with edge scores, prices, volume, liquidity
 - [ ] **DASH-02**: Dashboard displays active recommendations with AI reasoning and composite scores
-- [ ] **DASH-03**: Dashboard displays paper portfolio with open positions, unrealized P&L, balance
+- [x] **DASH-03**: Dashboard displays paper portfolio with open positions, unrealized P&L, balance
 - [ ] **DASH-04**: Dashboard displays performance chart (cumulative ROI over time) via Recharts
 - [ ] **DASH-05**: Dashboard displays whale activity panel showing large trades and directional signals
 - [ ] **DASH-06**: Dashboard displays AI calibration chart (predicted vs actual probability)
@@ -154,7 +154,7 @@
 | API-06 | Phase 6 | Complete |
 | DASH-01 | Phase 7 | Pending |
 | DASH-02 | Phase 7 | Pending |
-| DASH-03 | Phase 7 | Pending |
+| DASH-03 | Phase 7 | Complete |
 | DASH-04 | Phase 7 | Pending |
 | DASH-05 | Phase 7 | Pending |
 | DASH-06 | Phase 7 | Pending |
