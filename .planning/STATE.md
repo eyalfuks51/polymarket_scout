@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: planning
-stopped_at: Completed 06-fastapi-backend-01-PLAN.md
-last_updated: "2026-03-29T11:17:23.782Z"
+stopped_at: Completed 06-fastapi-backend-02-PLAN.md
+last_updated: "2026-03-29T11:22:26.649Z"
 last_activity: 2026-03-29 — Phase 3 complete, verified 9/9 must-haves
 progress:
   total_phases: 7
-  completed_phases: 5
+  completed_phases: 6
   total_plans: 14
-  completed_plans: 13
+  completed_plans: 14
   percent: 100
 ---
 
@@ -62,6 +62,7 @@ Progress: [████████████████████] 9/9 pla
 | Phase 04-cli-and-scheduler P02 | 6 | 2 tasks | 5 files |
 | Phase 05-telegram-notifications P01 | 4 | 2 tasks | 4 files |
 | Phase 06-fastapi-backend P01 | 4 | 1 tasks | 4 files |
+| Phase 06-fastapi-backend P02 | 3 | 1 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -99,6 +100,7 @@ Recent decisions affecting current work:
 - [Phase 05-telegram-notifications]: TelegramNotifier uses lazy httpx.AsyncClient; stats enriched with open_positions/roi/win_rate from PortfolioSnapshotRow after Stage 3; total_pnl computed as balance - 200.0 inside notifier
 - [Phase 06-fastapi-backend]: StaticPool with check_same_thread=False required for SQLite in-memory tests because TestClient runs requests in separate thread
 - [Phase 06-fastapi-backend]: FastAPI db_session dependency injected via Depends; overridden in tests by importing function directly from scout.api.routes
+- [Phase 06-fastapi-backend]: BackgroundTasks (not asyncio.create_task) for non-blocking POST /scan; run_daily_async deferred import inside _run_scan_pipeline to avoid circular imports
 
 ### Pending Todos
 
@@ -111,6 +113,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-29T11:17:23.780Z
-Stopped at: Completed 06-fastapi-backend-01-PLAN.md
+Last session: 2026-03-29T11:22:26.647Z
+Stopped at: Completed 06-fastapi-backend-02-PLAN.md
 Resume file: None

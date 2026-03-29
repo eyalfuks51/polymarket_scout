@@ -17,7 +17,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 3: Paper Trading Engine** - Automated paper trade execution, portfolio management, P&L tracking, slippage modeling, and AI calibration logging (completed 2026-03-29)
 - [x] **Phase 4: CLI and Scheduler** - End-to-end runnable scripts wiring all pipeline phases into one-off and daily automated runs (completed 2026-03-29)
 - [x] **Phase 5: Telegram Notifications** - Real-time recommendation alerts and daily performance digest via Telegram bot (completed 2026-03-29)
-- [ ] **Phase 6: FastAPI Backend** - Read-only REST API exposing markets, recommendations, portfolio, and performance data
+- [x] **Phase 6: FastAPI Backend** - Read-only REST API exposing markets, recommendations, portfolio, and performance data (completed 2026-03-29)
 - [ ] **Phase 7: React Dashboard** - Visual dashboard with markets table, recommendation history, portfolio P&L chart, whale panel, and calibration chart
 
 ## Phase Details
@@ -104,7 +104,7 @@ Plans:
   2. `GET /api/portfolio` returns current portfolio state (balance, positions, unrealized P&L); `GET /api/portfolio/history` returns time-series snapshots for chart rendering
   3. `GET /api/performance` returns win rate, average edge, ROI, and calibration data; `POST /api/scan` triggers a one-off scan run and returns immediately (non-blocking)
   4. All endpoints respond with correct CORS headers for `localhost:5173`; no endpoint triggers pipeline writes except `POST /api/scan`
-**Plans:** 1/2 plans executed
+**Plans:** 2/2 plans complete
 Plans:
 - [ ] 06-01-PLAN.md — FastAPI app factory, Pydantic response models, all GET endpoints (markets, recommendations, portfolio, history, performance, whales)
 - [ ] 06-02-PLAN.md — POST /api/scan trigger with background task, scan status endpoint, scout serve CLI command
@@ -135,5 +135,5 @@ Note: Phase 6 depends on Phase 3 (not Phase 5) — it can be built in parallel w
 | 3. Paper Trading Engine | 2/3 | Gap closure | 2026-03-29 |
 | 4. CLI and Scheduler | 2/2 | Complete   | 2026-03-29 |
 | 5. Telegram Notifications | 1/1 | Complete   | 2026-03-29 |
-| 6. FastAPI Backend | 1/2 | In Progress|  |
+| 6. FastAPI Backend | 2/2 | Complete   | 2026-03-29 |
 | 7. React Dashboard | 0/TBD | Not started | - |

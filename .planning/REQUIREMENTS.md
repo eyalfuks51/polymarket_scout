@@ -61,7 +61,7 @@
 - [x] **API-03**: FastAPI serves GET /api/portfolio (current state + P&L)
 - [x] **API-04**: FastAPI serves GET /api/portfolio/history (time-series for chart)
 - [x] **API-05**: FastAPI serves GET /api/performance (win rate, avg edge, ROI, calibration data)
-- [ ] **API-06**: FastAPI serves POST /api/scan (trigger manual scan)
+- [x] **API-06**: FastAPI serves POST /api/scan (trigger manual scan)
 
 ### Dashboard
 
@@ -151,7 +151,7 @@
 | API-03 | Phase 6 | Complete |
 | API-04 | Phase 6 | Complete |
 | API-05 | Phase 6 | Complete |
-| API-06 | Phase 6 | Pending |
+| API-06 | Phase 6 | Complete |
 | DASH-01 | Phase 7 | Pending |
 | DASH-02 | Phase 7 | Pending |
 | DASH-03 | Phase 7 | Pending |
