@@ -10,6 +10,7 @@ import asyncio
 import datetime
 import json
 import logging
+import os
 import sys
 
 import click
@@ -475,3 +476,73 @@ def run_daily() -> None:
 
     stats = asyncio.run(run_daily_async())
     Console().print(build_daily_summary(stats))
+
+
+# ---------------------------------------------------------------------------
+# Scheduler subgroup
+# ---------------------------------------------------------------------------
+
+
+@cli.group("scheduler")
+def scheduler_group() -> None:
+    """Manage the background scheduler daemon."""
+
+
+@scheduler_group.command("start")
+@click.option("-d", "--detach", is_flag=True, default=False, help="Run as background daemon.")
+def scheduler_start(detach: bool) -> None:
+    """Start the scheduler.
+
+    By default runs in the foreground (blocking). Use -d/--detach to
+    launch as a background daemon that survives terminal closure.
+    """
+    from scout.cli.scheduler import _setup_scheduler_logging, run_foreground, start_detached
+
+    interval_hours = int(os.environ.get("SCOUT_RUN_INTERVAL", "6"))
+
+    if detach:
+        success, message = start_detached(interval_hours)
+        click.echo(message)
+        if not success:
+            sys.exit(1)
+    else:
+        _setup_scheduler_logging()
+        click.echo(f"Running every {interval_hours} hours. Press Ctrl+C to stop.")
+        run_foreground(interval_hours)
+
+
+@scheduler_group.command("stop")
+def scheduler_stop() -> None:
+    """Stop the background scheduler daemon."""
+    from scout.cli.scheduler import stop_daemon
+
+    success, message = stop_daemon()
+    click.echo(message)
+    if not success:
+        sys.exit(1)
+
+
+@scheduler_group.command("status")
+def scheduler_status() -> None:
+    """Report whether the scheduler daemon is running or stopped."""
+    from scout.cli.scheduler import get_status
+
+    click.echo(get_status())
+
+
+# ---------------------------------------------------------------------------
+# Telegram setup command
+# ---------------------------------------------------------------------------
+
+
+@cli.command("setup-telegram")
+def setup_telegram() -> None:
+    """Interactive wizard to configure Telegram bot notifications.
+
+    Validates your bot token, auto-detects or prompts for your chat ID,
+    sends a test message, and saves credentials to .env.
+    """
+    from scout.cli.telegram_setup import run_setup_wizard
+
+    success = asyncio.run(run_setup_wizard())
+    sys.exit(0 if success else 1)
