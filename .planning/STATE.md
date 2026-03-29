@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: planning
-stopped_at: Completed 04-cli-and-scheduler-02-PLAN.md
-last_updated: "2026-03-29T08:05:45.178Z"
+stopped_at: Completed 05-telegram-notifications-01-PLAN.md
+last_updated: "2026-03-29T08:42:36.436Z"
 last_activity: 2026-03-29 — Phase 3 complete, verified 9/9 must-haves
 progress:
   total_phases: 7
-  completed_phases: 4
-  total_plans: 11
-  completed_plans: 11
+  completed_phases: 5
+  total_plans: 12
+  completed_plans: 12
   percent: 100
 ---
 
@@ -60,6 +60,7 @@ Progress: [████████████████████] 9/9 pla
 | Phase 03-paper-trading-engine P03 | 12 | 2 tasks | 4 files |
 | Phase 04-cli-and-scheduler P01 | 8 | 2 tasks | 6 files |
 | Phase 04-cli-and-scheduler P02 | 6 | 2 tasks | 5 files |
+| Phase 05-telegram-notifications P01 | 4 | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -94,6 +95,7 @@ Recent decisions affecting current work:
 - [Phase 03-paper-trading-engine]: winning_outcome defaults to None (not empty string) to cleanly distinguish active vs resolved markets
 - [Phase 04-cli-and-scheduler]: CLI bridge async helpers defined before Click commands (established Phase 2 pattern); check_resolutions takes gamma_client object directly, not a callable
 - [Phase 04-cli-and-scheduler]: APScheduler 3.x pinned <4.0; asyncio.run() in scheduler sync wrapper creates fresh event loop per call; os.kill(pid,0) for PID existence check; daemon logs isolated to logs/scheduler.log
+- [Phase 05-telegram-notifications]: TelegramNotifier uses lazy httpx.AsyncClient; stats enriched with open_positions/roi/win_rate from PortfolioSnapshotRow after Stage 3; total_pnl computed as balance - 200.0 inside notifier
 
 ### Pending Todos
 
@@ -106,6 +108,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-29T08:00:52.726Z
-Stopped at: Completed 04-cli-and-scheduler-02-PLAN.md
+Last session: 2026-03-29T08:42:36.434Z
+Stopped at: Completed 05-telegram-notifications-01-PLAN.md
 Resume file: None

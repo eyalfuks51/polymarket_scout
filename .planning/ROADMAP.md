@@ -16,7 +16,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 2: Analysis Pipeline** - Market filtering, Claude AI analysis with price-blind prompts, whale tracking, signal composition, and rules engine (completed 2026-03-28)
 - [x] **Phase 3: Paper Trading Engine** - Automated paper trade execution, portfolio management, P&L tracking, slippage modeling, and AI calibration logging (completed 2026-03-29)
 - [x] **Phase 4: CLI and Scheduler** - End-to-end runnable scripts wiring all pipeline phases into one-off and daily automated runs (completed 2026-03-29)
-- [ ] **Phase 5: Telegram Notifications** - Real-time recommendation alerts and daily performance digest via Telegram bot
+- [x] **Phase 5: Telegram Notifications** - Real-time recommendation alerts and daily performance digest via Telegram bot (completed 2026-03-29)
 - [ ] **Phase 6: FastAPI Backend** - Read-only REST API exposing markets, recommendations, portfolio, and performance data
 - [ ] **Phase 7: React Dashboard** - Visual dashboard with markets table, recommendation history, portfolio P&L chart, whale panel, and calibration chart
 
@@ -91,7 +91,7 @@ Plans:
   1. When a new recommendation is generated and passes rules, a Telegram message arrives within the same scan run containing the market question, side, entry price, edge, and position size
   2. The daily digest Telegram message contains open position count, day P&L, total P&L, ROI percentage, and win rate — and sends even when no new recommendations were generated
   3. Telegram failures (network error, rate limit) are logged and do not cause the pipeline to fail or skip any step
-**Plans:** 1 plan
+**Plans:** 1/1 plans complete
 Plans:
 - [ ] 05-01-PLAN.md — TelegramNotifier class with recommendation alerts and daily digest, wired into daily pipeline
 
@@ -131,6 +131,6 @@ Note: Phase 6 depends on Phase 3 (not Phase 5) — it can be built in parallel w
 | 2. Analysis Pipeline | 3/3 | Complete    | 2026-03-28 |
 | 3. Paper Trading Engine | 2/3 | Gap closure | 2026-03-29 |
 | 4. CLI and Scheduler | 2/2 | Complete   | 2026-03-29 |
-| 5. Telegram Notifications | 0/1 | Planning complete | - |
+| 5. Telegram Notifications | 1/1 | Complete   | 2026-03-29 |
 | 6. FastAPI Backend | 0/TBD | Not started | - |
 | 7. React Dashboard | 0/TBD | Not started | - |

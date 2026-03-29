@@ -51,8 +51,8 @@
 
 ### Notifications
 
-- [ ] **NOTIF-01**: System sends Telegram notification when a new recommendation is generated (market question, side, price, edge, size)
-- [ ] **NOTIF-02**: System sends daily Telegram digest with: open positions count, day P&L, total P&L, ROI %, win rate
+- [x] **NOTIF-01**: System sends Telegram notification when a new recommendation is generated (market question, side, price, edge, size)
+- [x] **NOTIF-02**: System sends daily Telegram digest with: open positions count, day P&L, total P&L, ROI %, win rate
 
 ### API Backend
 
@@ -144,8 +144,8 @@
 | CAL-01 | Phase 3 | Complete |
 | CAL-02 | Phase 3 | Complete |
 | CAL-03 | Phase 7 | Pending |
-| NOTIF-01 | Phase 5 | Pending |
-| NOTIF-02 | Phase 5 | Pending |
+| NOTIF-01 | Phase 5 | Complete |
+| NOTIF-02 | Phase 5 | Complete |
 | API-01 | Phase 6 | Pending |
 | API-02 | Phase 6 | Pending |
 | API-03 | Phase 6 | Pending |
