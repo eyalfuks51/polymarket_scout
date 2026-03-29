@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import datetime
+from unittest.mock import AsyncMock, patch
 
 import pytest
 from fastapi.testclient import TestClient
@@ -372,3 +373,145 @@ class TestCORS:
         )
         assert resp.status_code == 200
         assert resp.headers.get("access-control-allow-origin") == "http://localhost:5173"
+
+
+# ---------------------------------------------------------------------------
+# Fixtures: scan endpoint test client
+# ---------------------------------------------------------------------------
+
+
+@pytest.fixture
+def scan_client():
+    """Test client for scan endpoints with isolated _scan_state reset."""
+    from scout.api import create_app
+    from scout.api.routes import db_session, _scan_state
+
+    engine = _make_engine()
+    Session = sessionmaker(bind=engine)
+
+    def override_session():
+        session = Session()
+        try:
+            yield session
+        finally:
+            session.close()
+
+    app = create_app()
+    app.dependency_overrides[db_session] = override_session
+
+    # Reset scan state before each test
+    _scan_state["running"] = False
+    _scan_state["run_id"] = None
+    _scan_state["last_run"] = None
+
+    with TestClient(app) as c:
+        yield c
+
+    # Reset scan state after each test (teardown)
+    _scan_state["running"] = False
+    _scan_state["run_id"] = None
+    _scan_state["last_run"] = None
+
+
+# ---------------------------------------------------------------------------
+# Tests: POST /api/scan
+# ---------------------------------------------------------------------------
+
+
+class TestPostScan:
+    def test_returns_202_with_run_id_when_idle(self, scan_client):
+        """POST /scan returns 202 with run_id and status=accepted when no scan running."""
+        with patch("scout.api.routes._run_scan_pipeline", new_callable=AsyncMock):
+            resp = scan_client.post("/api/scan")
+        assert resp.status_code == 202
+        data = resp.json()
+        assert "run_id" in data
+        assert data["status"] == "accepted"
+        assert isinstance(data["run_id"], str)
+        assert len(data["run_id"]) > 0
+
+    def test_returns_409_when_scan_already_running(self, scan_client):
+        """POST /scan returns 409 when a scan is already in progress."""
+        from scout.api.routes import _scan_state
+
+        _scan_state["running"] = True
+        _scan_state["run_id"] = "existing-run-id"
+
+        resp = scan_client.post("/api/scan")
+        assert resp.status_code == 409
+        data = resp.json()
+        assert "detail" in data
+
+
+# ---------------------------------------------------------------------------
+# Tests: GET /api/scan/{run_id}/status
+# ---------------------------------------------------------------------------
+
+
+class TestGetScanStatus:
+    def test_returns_running_while_scan_in_progress(self, scan_client):
+        """GET /scan/{run_id}/status returns running while scan in progress."""
+        from scout.api.routes import _scan_state
+
+        run_id = "test-run-123"
+        _scan_state["running"] = True
+        _scan_state["run_id"] = run_id
+
+        resp = scan_client.get(f"/api/scan/{run_id}/status")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["run_id"] == run_id
+        assert data["status"] == "running"
+
+    def test_returns_404_for_unknown_run_id(self, scan_client):
+        """GET /scan/{run_id}/status returns 404 for unknown run_id."""
+        resp = scan_client.get("/api/scan/unknown-run-id/status")
+        assert resp.status_code == 404
+
+    def test_returns_complete_after_scan_finishes(self, scan_client):
+        """GET /scan/{run_id}/status returns complete after scan finishes."""
+        from scout.api.routes import _scan_state
+
+        run_id = "completed-run-456"
+        _scan_state["running"] = False
+        _scan_state["run_id"] = None
+        _scan_state["last_run"] = {"run_id": run_id, "status": "complete", "stats": {}}
+
+        resp = scan_client.get(f"/api/scan/{run_id}/status")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["run_id"] == run_id
+        assert data["status"] == "complete"
+
+    def test_returns_error_when_scan_failed(self, scan_client):
+        """GET /scan/{run_id}/status returns error when scan encountered exception."""
+        from scout.api.routes import _scan_state
+
+        run_id = "failed-run-789"
+        _scan_state["running"] = False
+        _scan_state["run_id"] = None
+        _scan_state["last_run"] = {
+            "run_id": run_id,
+            "status": "error",
+            "error": "Something went wrong",
+        }
+
+        resp = scan_client.get(f"/api/scan/{run_id}/status")
+        assert resp.status_code == 200
+        data = resp.json()
+        assert data["run_id"] == run_id
+        assert data["status"] == "error"
+
+
+# ---------------------------------------------------------------------------
+# Tests: scout serve CLI command
+# ---------------------------------------------------------------------------
+
+
+class TestServeCommand:
+    def test_serve_command_registered(self):
+        """scout CLI has 'serve' command registered."""
+        from scout.cli.bridge import cli
+
+        command_names = [c for c in cli.commands]
+        assert "serve" in command_names
