@@ -47,7 +47,7 @@
 
 - [x] **CAL-01**: System logs every AI probability estimate alongside the market outcome after resolution
 - [x] **CAL-02**: System computes calibration metrics (when AI said X%, actual outcome was Y%) across buckets
-- [x] **CAL-03**: Dashboard displays calibration chart showing AI accuracy by probability bucket
+- [ ] **CAL-03**: Dashboard displays calibration chart showing AI accuracy by probability bucket
 
 ### Notifications
 
@@ -70,7 +70,7 @@
 - [x] **DASH-03**: Dashboard displays paper portfolio with open positions, unrealized P&L, balance
 - [x] **DASH-04**: Dashboard displays performance chart (cumulative ROI over time) via Recharts
 - [x] **DASH-05**: Dashboard displays whale activity panel showing large trades and directional signals
-- [x] **DASH-06**: Dashboard displays AI calibration chart (predicted vs actual probability)
+- [ ] **DASH-06**: Dashboard displays AI calibration chart (predicted vs actual probability)
 
 ### CLI & Automation
 
@@ -143,7 +143,7 @@
 | PAPER-07 | Phase 3 | Complete |
 | CAL-01 | Phase 3 | Complete |
 | CAL-02 | Phase 3 | Complete |
-| CAL-03 | Phase 7 | Complete |
+| CAL-03 | Phase 8 | Pending |
 | NOTIF-01 | Phase 5 | Complete |
 | NOTIF-02 | Phase 5 | Complete |
 | API-01 | Phase 6 | Complete |
@@ -157,7 +157,7 @@
 | DASH-03 | Phase 7 | Complete |
 | DASH-04 | Phase 7 | Complete |
 | DASH-05 | Phase 7 | Complete |
-| DASH-06 | Phase 7 | Complete |
+| DASH-06 | Phase 8 | Pending |
 | CLI-01 | Phase 4 | Complete |
 | CLI-02 | Phase 4 | Complete |
 | CLI-03 | Phase 4 | Complete |
@@ -170,6 +170,8 @@
 
 **Coverage:**
 - v1 requirements: 49 total (note: count corrected from 45 — all categories recounted from requirement list)
+- Satisfied: 47
+- Pending (gap closure): 2 (CAL-03, DASH-06)
 - Mapped to phases: 49
 - Unmapped: 0
 

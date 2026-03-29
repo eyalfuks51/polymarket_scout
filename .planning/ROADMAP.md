@@ -19,6 +19,8 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 5: Telegram Notifications** - Real-time recommendation alerts and daily performance digest via Telegram bot (completed 2026-03-29)
 - [x] **Phase 6: FastAPI Backend** - Read-only REST API exposing markets, recommendations, portfolio, and performance data (completed 2026-03-29)
 - [x] **Phase 7: React Dashboard** - Visual dashboard with markets table, recommendation history, portfolio P&L chart, whale panel, and calibration chart (completed 2026-03-29)
+- [ ] **Phase 8: Fix CalibrationChart Scale Mismatch** - Normalize avg_predicted from 0-100 to 0-1 scale so calibration chart renders correctly (gap closure)
+- [ ] **Phase 9: Fix 409 Scan Conflict UX** - Surface HTTP 409 errors in fetch client so scan button shows conflict message instead of freezing (gap closure)
 
 ## Phase Details
 
@@ -125,6 +127,28 @@ Plans:
 - [ ] 07-02-PLAN.md — Markets table, recommendations panel, whale panel, open positions panel
 - [ ] 07-03-PLAN.md — P&L chart, calibration chart, scan button with polling
 
+### Phase 8: Fix CalibrationChart Scale Mismatch
+**Goal**: Normalize calibration data so the dashboard chart renders AI-predicted vs actual probability correctly — closing the last blocker gap from the v1.0 milestone audit.
+**Depends on**: Phase 7
+**Requirements**: CAL-03, DASH-06
+**Gap Closure:** Closes gaps from audit
+**Success Criteria** (what must be TRUE):
+  1. `GET /api/performance` returns `avg_predicted` values in the 0-1 range (not 0-100)
+  2. CalibrationChart scatter dots render within the visible [0,1] domain on both axes
+Plans:
+- [ ] 08-01-PLAN.md — Normalize avg_predicted in routes.py, verify chart rendering
+
+### Phase 9: Fix 409 Scan Conflict UX
+**Goal**: Surface HTTP error responses (especially 409 conflicts) to the dashboard UI so the scan button shows a meaningful error instead of silently freezing.
+**Depends on**: Phase 7
+**Requirements**: API-06, DASH-04
+**Gap Closure:** Closes gaps from audit
+**Success Criteria** (what must be TRUE):
+  1. `client.ts` throws on non-2xx HTTP responses with the status code attached
+  2. When a 409 conflict occurs during scan, the UI displays an error message and resets the button state
+Plans:
+- [ ] 09-01-PLAN.md — Add error handling in client.ts, update useScan.ts 409 path
+
 ## Progress
 
 **Execution Order:**
@@ -141,3 +165,5 @@ Note: Phase 6 depends on Phase 3 (not Phase 5) — it can be built in parallel w
 | 5. Telegram Notifications | 1/1 | Complete   | 2026-03-29 |
 | 6. FastAPI Backend | 2/2 | Complete   | 2026-03-29 |
 | 7. React Dashboard | 3/3 | Complete   | 2026-03-29 |
+| 8. Fix CalibrationChart Scale | 0/1 | Pending | — |
+| 9. Fix 409 Scan Conflict UX | 0/1 | Pending | — |
