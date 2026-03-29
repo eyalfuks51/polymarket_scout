@@ -3,6 +3,13 @@ import { api } from './api/client'
 import { fmt } from './lib/format'
 import { StatCard } from './components/StatCard'
 import type { ValueColor } from './components/StatCard'
+import { PnlChart } from './components/PnlChart'
+import { CalibrationChart } from './components/CalibrationChart'
+import { ScanButton } from './components/ScanButton'
+import { MarketsTable } from './components/MarketsTable'
+import { RecommendationsPanel } from './components/RecommendationsPanel'
+import { WhalePanel } from './components/WhalePanel'
+import { PortfolioPanel } from './components/PortfolioPanel'
 
 function App() {
   const { data: portfolio, isLoading } = useQuery({
@@ -30,12 +37,7 @@ function App() {
           <span className="text-lg font-bold text-blue-400 font-mono tracking-widest">
             POLYMARKET SCOUT
           </span>
-          <button
-            disabled
-            className="px-4 py-2 bg-blue-500 text-white text-sm font-mono rounded opacity-50 cursor-not-allowed"
-          >
-            Scan
-          </button>
+          <ScanButton />
         </div>
 
         {/* Row 2: Portfolio Stat Cards */}
@@ -59,52 +61,32 @@ function App() {
           <StatCard label="Win Rate" value={winRate} valueColor="neutral" />
         </div>
 
-        {/* Row 3: Charts placeholder */}
+        {/* Row 3: Charts (Plan 03) */}
         <div className="grid grid-cols-2 gap-3">
           <div className="bg-slate-800 border border-slate-700 rounded p-3">
             <div className="text-xs text-slate-400 uppercase tracking-wide mb-2">
               P&L Over Time
             </div>
-            <div className="text-slate-500 text-sm py-8 text-center">Chart placeholder</div>
+            <PnlChart />
           </div>
           <div className="bg-slate-800 border border-slate-700 rounded p-3">
             <div className="text-xs text-slate-400 uppercase tracking-wide mb-2">
               AI Calibration
             </div>
-            <div className="text-slate-500 text-sm py-8 text-center">Chart placeholder</div>
+            <CalibrationChart />
           </div>
         </div>
 
-        {/* Row 4: Recommendations placeholder */}
-        <div className="bg-slate-800 border border-slate-700 rounded p-3">
-          <div className="text-xs text-slate-400 uppercase tracking-wide mb-2">
-            Active Recommendations
-          </div>
-          <div className="text-slate-500 text-sm py-8 text-center">Panel placeholder</div>
-        </div>
+        {/* Row 4: Recommendations */}
+        <RecommendationsPanel />
 
-        {/* Row 5: Markets table placeholder */}
-        <div className="bg-slate-800 border border-slate-700 rounded p-3">
-          <div className="text-xs text-slate-400 uppercase tracking-wide mb-2">
-            Scanned Markets
-          </div>
-          <div className="text-slate-500 text-sm py-8 text-center">Panel placeholder</div>
-        </div>
+        {/* Row 5: Markets table */}
+        <MarketsTable />
 
         {/* Row 6: Whale Activity + Open Positions */}
         <div className="grid grid-cols-2 gap-3">
-          <div className="bg-slate-800 border border-slate-700 rounded p-3">
-            <div className="text-xs text-slate-400 uppercase tracking-wide mb-2">
-              Whale Activity
-            </div>
-            <div className="text-slate-500 text-sm py-8 text-center">Panel placeholder</div>
-          </div>
-          <div className="bg-slate-800 border border-slate-700 rounded p-3">
-            <div className="text-xs text-slate-400 uppercase tracking-wide mb-2">
-              Open Positions
-            </div>
-            <div className="text-slate-500 text-sm py-8 text-center">Panel placeholder</div>
-          </div>
+          <WhalePanel />
+          <PortfolioPanel positions={portfolio?.open_positions ?? []} />
         </div>
 
       </div>
