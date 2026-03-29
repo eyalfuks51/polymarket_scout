@@ -20,7 +20,7 @@ Decimal phases appear between their surrounding integers in numeric order.
 - [x] **Phase 6: FastAPI Backend** - Read-only REST API exposing markets, recommendations, portfolio, and performance data (completed 2026-03-29)
 - [x] **Phase 7: React Dashboard** - Visual dashboard with markets table, recommendation history, portfolio P&L chart, whale panel, and calibration chart (completed 2026-03-29)
 - [x] **Phase 8: Fix CalibrationChart Scale Mismatch** - Normalize avg_predicted from 0-100 to 0-1 scale so calibration chart renders correctly (gap closure) (completed 2026-03-29)
-- [ ] **Phase 9: Fix 409 Scan Conflict UX** - Surface HTTP 409 errors in fetch client so scan button shows conflict message instead of freezing (gap closure)
+- [x] **Phase 9: Fix 409 Scan Conflict UX** - Surface HTTP 409 errors in fetch client so scan button shows conflict message instead of freezing (gap closure) (completed 2026-03-29)
 
 ## Phase Details
 
@@ -167,4 +167,4 @@ Note: Phase 6 depends on Phase 3 (not Phase 5) — it can be built in parallel w
 | 6. FastAPI Backend | 2/2 | Complete   | 2026-03-29 |
 | 7. React Dashboard | 3/3 | Complete   | 2026-03-29 |
 | 8. Fix CalibrationChart Scale | 1/1 | Complete   | 2026-03-29 |
-| 9. Fix 409 Scan Conflict UX | 0/1 | Pending | — |
+| 9. Fix 409 Scan Conflict UX | 1/1 | Complete   | 2026-03-29 |

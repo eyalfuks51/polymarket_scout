@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: planning
-stopped_at: Phase 9 plans verified
-last_updated: "2026-03-29T16:06:52.205Z"
+stopped_at: Completed 09-fix-409-scan-conflict-01-PLAN.md
+last_updated: "2026-03-29T16:10:36.827Z"
 last_activity: 2026-03-29 — Phase 3 complete, verified 9/9 must-haves
 progress:
   total_phases: 9
-  completed_phases: 8
+  completed_phases: 9
   total_plans: 19
-  completed_plans: 18
+  completed_plans: 19
   percent: 100
 ---
 
@@ -67,6 +67,7 @@ Progress: [████████████████████] 9/9 pla
 | Phase 07-react-dashboard P03 | 3 | 2 tasks | 6 files |
 | Phase 07-react-dashboard P02 | 10 | 2 tasks | 5 files |
 | Phase 08-fix-calibration-scale P01 | 5 | 1 tasks | 2 files |
+| Phase 09-fix-409-scan-conflict P01 | 8 | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -111,6 +112,8 @@ Recent decisions affecting current work:
 - [Phase 07-react-dashboard]: useScan uses intervalRef (useRef) for polling interval ID to avoid triggering re-renders
 - [Phase 07-react-dashboard]: PortfolioPanel accepts positions prop from App to avoid double-fetching /api/portfolio
 - [Phase 08-fix-calibration-scale]: Divide avg_predicted by 100.0 at compute time (CalibrationTracker.compute_buckets) so all downstream consumers receive 0-1 values without extra transforms
+- [Phase 09-fix-409-scan-conflict]: Remove inner try/catch in useScan that silenced 409 errors before reaching outer catch — root cause of silent scan freeze bug
+- [Phase 09-fix-409-scan-conflict]: checkOk reads JSON body only on error path to avoid body-already-used error on success path
 
 ### Pending Todos
 
@@ -123,6 +126,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-29T16:06:52.203Z
-Stopped at: Phase 9 plans verified
-Resume file: .planning/phases/09-fix-409-scan-conflict/09-01-PLAN.md
+Last session: 2026-03-29T16:10:36.825Z
+Stopped at: Completed 09-fix-409-scan-conflict-01-PLAN.md
+Resume file: None
