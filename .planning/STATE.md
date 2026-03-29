@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: completed
-stopped_at: Completed 03-paper-trading-engine/03-02-PLAN.md
-last_updated: "2026-03-29T05:54:35.419Z"
+stopped_at: Completed 03-paper-trading-engine/03-03-PLAN.md
+last_updated: "2026-03-29T06:20:16.578Z"
 last_activity: 2026-03-28 — Completed 02-03 Claude runner and analysis pipeline orchestrator
 progress:
   total_phases: 7
   completed_phases: 3
-  total_plans: 8
-  completed_plans: 8
+  total_plans: 9
+  completed_plans: 9
   percent: 83
 ---
 
@@ -57,6 +57,7 @@ Progress: [████████░░] 83%
 | Phase 02-analysis-pipeline P01 | 15 | 2 tasks | 9 files |
 | Phase 03-paper-trading-engine P01 | 4 | 2 tasks | 5 files |
 | Phase 03-paper-trading-engine P02 | 6 | 2 tasks | 5 files |
+| Phase 03-paper-trading-engine P03 | 12 | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -87,6 +88,8 @@ Recent decisions affecting current work:
 - [Phase 03-paper-trading-engine]: price_fetcher callable injection in mark_to_market avoids hard coupling to ClobClient, enabling full mock testing
 - [Phase 03-paper-trading-engine]: win/loss encoding via current_price field (1.0=win, 0.0=loss) for closed positions enables win_rate in take_snapshot without schema changes
 - [Phase 03-paper-trading-engine]: fill_outcome only updates NULL actual_outcome rows to prevent double-filling on repeated calls
+- [Phase 03-paper-trading-engine]: fetch_market_by_condition skips cache — resolution checks need fresh data, not stale 5-min TTL
+- [Phase 03-paper-trading-engine]: winning_outcome defaults to None (not empty string) to cleanly distinguish active vs resolved markets
 
 ### Pending Todos
 
@@ -100,6 +103,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-29T05:54:35.417Z
-Stopped at: Completed 03-paper-trading-engine/03-02-PLAN.md
+Last session: 2026-03-29T06:20:16.575Z
+Stopped at: Completed 03-paper-trading-engine/03-03-PLAN.md
 Resume file: None
