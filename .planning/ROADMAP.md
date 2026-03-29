@@ -91,7 +91,9 @@ Plans:
   1. When a new recommendation is generated and passes rules, a Telegram message arrives within the same scan run containing the market question, side, entry price, edge, and position size
   2. The daily digest Telegram message contains open position count, day P&L, total P&L, ROI percentage, and win rate — and sends even when no new recommendations were generated
   3. Telegram failures (network error, rate limit) are logged and do not cause the pipeline to fail or skip any step
-**Plans**: TBD
+**Plans:** 1 plan
+Plans:
+- [ ] 05-01-PLAN.md — TelegramNotifier class with recommendation alerts and daily digest, wired into daily pipeline
 
 ### Phase 6: FastAPI Backend
 **Goal**: A read-only FastAPI server exposing all portfolio, market, and performance data from SQLite — enabling the React dashboard and curl-based manual inspection.
@@ -129,6 +131,6 @@ Note: Phase 6 depends on Phase 3 (not Phase 5) — it can be built in parallel w
 | 2. Analysis Pipeline | 3/3 | Complete    | 2026-03-28 |
 | 3. Paper Trading Engine | 2/3 | Gap closure | 2026-03-29 |
 | 4. CLI and Scheduler | 2/2 | Complete   | 2026-03-29 |
-| 5. Telegram Notifications | 0/TBD | Not started | - |
+| 5. Telegram Notifications | 0/1 | Planning complete | - |
 | 6. FastAPI Backend | 0/TBD | Not started | - |
 | 7. React Dashboard | 0/TBD | Not started | - |
