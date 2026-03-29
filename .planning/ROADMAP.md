@@ -119,7 +119,11 @@ Plans:
   3. The portfolio panel shows current balance, open positions with unrealized P&L, and overall ROI; the Recharts performance chart renders cumulative ROI over time as a line chart
   4. The whale activity panel shows recent large trades ($10K+) and whether whale direction aligns with the system's recommendation on that market
   5. The calibration chart shows AI-predicted probability buckets on the x-axis against actual outcome frequency on the y-axis, making overconfidence or underconfidence visible
-**Plans**: TBD
+**Plans:** 3 plans
+Plans:
+- [ ] 07-01-PLAN.md — Vite scaffold, TypeScript types, API client, layout skeleton with portfolio stat cards
+- [ ] 07-02-PLAN.md — Markets table, recommendations panel, whale panel, open positions panel
+- [ ] 07-03-PLAN.md — P&L chart, calibration chart, scan button with polling
 
 ## Progress
 
@@ -136,4 +140,4 @@ Note: Phase 6 depends on Phase 3 (not Phase 5) — it can be built in parallel w
 | 4. CLI and Scheduler | 2/2 | Complete   | 2026-03-29 |
 | 5. Telegram Notifications | 1/1 | Complete   | 2026-03-29 |
 | 6. FastAPI Backend | 2/2 | Complete   | 2026-03-29 |
-| 7. React Dashboard | 0/TBD | Not started | - |
+| 7. React Dashboard | 0/3 | Planning   | - |
