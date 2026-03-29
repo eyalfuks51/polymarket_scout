@@ -18,6 +18,7 @@ from scout.db.models import (
     TradeRow,
     RecommendationRow,
 )
+from scout.models import Market
 from scout.trading.portfolio import PortfolioManager
 
 
@@ -452,10 +453,14 @@ async def test_check_resolutions_settles_resolved_market(session):
     pm = _make_portfolio(session, balance=190.0, calibration_tracker=mock_tracker)
 
     # Simulate resolved market: active=False
-    mock_market = MagicMock()
-    mock_market.active = False
-    mock_market.end_date = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
-    mock_market.winning_outcome = "YES"
+    mock_market = Market(
+        condition_id="cond30",
+        question="Test?",
+        description="Test market",
+        end_date="2026-01-01T00:00:00Z",
+        active=False,
+        winning_outcome="YES",
+    )
 
     mock_gamma = AsyncMock()
     mock_gamma.fetch_market_by_condition.return_value = mock_market
@@ -481,10 +486,14 @@ async def test_check_resolutions_calls_fill_outcome(session):
 
     pm = _make_portfolio(session, calibration_tracker=mock_tracker)
 
-    mock_market = MagicMock()
-    mock_market.active = False
-    mock_market.end_date = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
-    mock_market.winning_outcome = "YES"
+    mock_market = Market(
+        condition_id="cond31",
+        question="Test?",
+        description="Test market",
+        end_date="2026-01-01T00:00:00Z",
+        active=False,
+        winning_outcome="YES",
+    )
 
     mock_gamma = AsyncMock()
     mock_gamma.fetch_market_by_condition.return_value = mock_market
@@ -508,9 +517,14 @@ async def test_check_resolutions_no_outcome_for_active_market(session):
     mock_tracker = MagicMock()
     pm = _make_portfolio(session, calibration_tracker=mock_tracker)
 
-    mock_market = MagicMock()
-    mock_market.active = True  # still active
-    mock_market.end_date = datetime.datetime(2027, 12, 31, tzinfo=datetime.timezone.utc)
+    mock_market = Market(
+        condition_id="cond32",
+        question="Test?",
+        description="Test market",
+        end_date="2027-12-31T00:00:00Z",
+        active=True,
+        winning_outcome=None,
+    )
 
     mock_gamma = AsyncMock()
     mock_gamma.fetch_market_by_condition.return_value = mock_market
@@ -531,10 +545,14 @@ async def test_check_resolutions_fill_outcome_no_for_no_win(session):
     mock_tracker.fill_outcome = MagicMock(return_value=1)
     pm = _make_portfolio(session, calibration_tracker=mock_tracker)
 
-    mock_market = MagicMock()
-    mock_market.active = False
-    mock_market.end_date = datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc)
-    mock_market.winning_outcome = "NO"
+    mock_market = Market(
+        condition_id="cond33",
+        question="Test?",
+        description="Test market",
+        end_date="2026-01-01T00:00:00Z",
+        active=False,
+        winning_outcome="NO",
+    )
 
     mock_gamma = AsyncMock()
     mock_gamma.fetch_market_by_condition.return_value = mock_market
