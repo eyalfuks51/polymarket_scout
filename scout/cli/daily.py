@@ -21,6 +21,7 @@ from scout.config import RulesConfig, Settings
 from scout.db.engine import get_session
 from scout.db.models import MarketRow, MarketSnapshotRow, PortfolioSnapshotRow, RecommendationRow
 from scout.models import Market
+from scout.notifications.telegram import TelegramNotifier
 from scout.trading.calibration import CalibrationTracker
 from scout.trading.executor import PaperTradeExecutor
 from scout.trading.portfolio import PortfolioManager
@@ -119,20 +120,28 @@ def _persist_markets(session: Session, markets: list[Market]) -> int:
 
 
 async def _send_notifications(stats: dict) -> None:
-    """Send daily summary notifications (stub — Phase 5 will fill this in).
+    """Send daily summary notifications via Telegram.
 
-    Currently a no-op. Checks for Telegram configuration and returns early
-    if not configured.
+    Instantiates TelegramNotifier and calls send_daily_digest with enriched stats.
+    Skips silently when Telegram is not configured (empty token or chat_id).
 
     Args:
-        stats: Daily run statistics dict.
+        stats: Daily run statistics dict, including open_positions, roi, win_rate,
+               balance, day_pnl, trades, scanned, recommendations, errors.
     """
     settings = Settings()
-    if not settings.telegram_bot_token:
+    if not settings.telegram_bot_token or not settings.telegram_chat_id:
         logger.debug("Notifications skipped: Telegram not configured")
         return
-    # Phase 5: implement Telegram notification here
-    logger.debug("Notifications skipped: Telegram not configured")
+    notifier = TelegramNotifier(settings.telegram_bot_token, settings.telegram_chat_id)
+    try:
+        success = await notifier.send_daily_digest(stats)
+        if success:
+            logger.info("Daily digest sent via Telegram")
+        else:
+            logger.warning("Daily digest failed to send")
+    finally:
+        await notifier.close()
 
 
 # ---------------------------------------------------------------------------
@@ -234,6 +243,32 @@ async def run_daily_async() -> dict:
                     stats["trades"] = len(trades)
                     balance = executor.get_balance()
 
+                    # Send recommendation alerts (fire-and-forget, errors logged not raised)
+                    settings = Settings()
+                    if settings.telegram_bot_token and settings.telegram_chat_id and trades:
+                        notifier = TelegramNotifier(
+                            settings.telegram_bot_token, settings.telegram_chat_id
+                        )
+                        try:
+                            for rec_dict, _rec_id in rec_pairs[: len(trades)]:
+                                market_row = session.get(MarketRow, rec_dict["condition_id"])
+                                question = (
+                                    market_row.question
+                                    if market_row
+                                    else rec_dict["condition_id"]
+                                )
+                                await notifier.send_recommendation(
+                                    market_question=question,
+                                    side=rec_dict["side"],
+                                    entry_price=rec_dict["market_price"],
+                                    edge=rec_dict["edge"],
+                                    position_size=rec_dict.get("position_size_usd", 0.0),
+                                )
+                        except Exception as exc:  # noqa: BLE001
+                            logger.warning("Recommendation alert failed: %s", exc)
+                        finally:
+                            await notifier.close()
+
             logger.info(
                 "Stage 2 complete: %d recommendations, %d trades",
                 stats["recommendations"],
@@ -287,6 +322,11 @@ async def run_daily_async() -> dict:
             # Day P&L = change in realized P&L since last snapshot
             stats["day_pnl"] = final_snapshot.realized_pnl - prev_realized_pnl
 
+            # Enrich stats with snapshot fields for Telegram daily digest
+            stats["open_positions"] = final_snapshot.open_positions
+            stats["roi"] = final_snapshot.roi
+            stats["win_rate"] = final_snapshot.win_rate
+
             logger.info(
                 "Stage 3 complete: %d positions updated, %d resolved, balance=%.2f",
                 positions_updated,
@@ -297,6 +337,9 @@ async def run_daily_async() -> dict:
             logger.error("Stage 3 (Portfolio Update) failed: %s", exc)
             stats["errors"] += 1
             stats["balance"] = balance
+            stats["open_positions"] = 0
+            stats["roi"] = 0.0
+            stats["win_rate"] = 0.0
 
         # ----------------------------------------------------------------
         # Stage 4: Notify
