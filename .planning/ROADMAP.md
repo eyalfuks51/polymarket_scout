@@ -104,7 +104,10 @@ Plans:
   2. `GET /api/portfolio` returns current portfolio state (balance, positions, unrealized P&L); `GET /api/portfolio/history` returns time-series snapshots for chart rendering
   3. `GET /api/performance` returns win rate, average edge, ROI, and calibration data; `POST /api/scan` triggers a one-off scan run and returns immediately (non-blocking)
   4. All endpoints respond with correct CORS headers for `localhost:5173`; no endpoint triggers pipeline writes except `POST /api/scan`
-**Plans**: TBD
+**Plans:** 2 plans
+Plans:
+- [ ] 06-01-PLAN.md — FastAPI app factory, Pydantic response models, all GET endpoints (markets, recommendations, portfolio, history, performance, whales)
+- [ ] 06-02-PLAN.md — POST /api/scan trigger with background task, scan status endpoint, scout serve CLI command
 
 ### Phase 7: React Dashboard
 **Goal**: A visual dashboard showing scanned markets, active recommendations, paper portfolio performance, whale activity, and AI calibration accuracy — making it easy to review strategy health at a glance after paper trading data has accumulated.
@@ -132,5 +135,5 @@ Note: Phase 6 depends on Phase 3 (not Phase 5) — it can be built in parallel w
 | 3. Paper Trading Engine | 2/3 | Gap closure | 2026-03-29 |
 | 4. CLI and Scheduler | 2/2 | Complete   | 2026-03-29 |
 | 5. Telegram Notifications | 1/1 | Complete   | 2026-03-29 |
-| 6. FastAPI Backend | 0/TBD | Not started | - |
+| 6. FastAPI Backend | 0/2 | Not started | - |
 | 7. React Dashboard | 0/TBD | Not started | - |
