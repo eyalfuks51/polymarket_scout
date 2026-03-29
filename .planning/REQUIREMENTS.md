@@ -65,11 +65,11 @@
 
 ### Dashboard
 
-- [ ] **DASH-01**: Dashboard displays scanned markets table with edge scores, prices, volume, liquidity
-- [ ] **DASH-02**: Dashboard displays active recommendations with AI reasoning and composite scores
+- [x] **DASH-01**: Dashboard displays scanned markets table with edge scores, prices, volume, liquidity
+- [x] **DASH-02**: Dashboard displays active recommendations with AI reasoning and composite scores
 - [x] **DASH-03**: Dashboard displays paper portfolio with open positions, unrealized P&L, balance
 - [x] **DASH-04**: Dashboard displays performance chart (cumulative ROI over time) via Recharts
-- [ ] **DASH-05**: Dashboard displays whale activity panel showing large trades and directional signals
+- [x] **DASH-05**: Dashboard displays whale activity panel showing large trades and directional signals
 - [x] **DASH-06**: Dashboard displays AI calibration chart (predicted vs actual probability)
 
 ### CLI & Automation
@@ -152,11 +152,11 @@
 | API-04 | Phase 6 | Complete |
 | API-05 | Phase 6 | Complete |
 | API-06 | Phase 6 | Complete |
-| DASH-01 | Phase 7 | Pending |
-| DASH-02 | Phase 7 | Pending |
+| DASH-01 | Phase 7 | Complete |
+| DASH-02 | Phase 7 | Complete |
 | DASH-03 | Phase 7 | Complete |
 | DASH-04 | Phase 7 | Complete |
-| DASH-05 | Phase 7 | Pending |
+| DASH-05 | Phase 7 | Complete |
 | DASH-06 | Phase 7 | Complete |
 | CLI-01 | Phase 4 | Complete |
 | CLI-02 | Phase 4 | Complete |

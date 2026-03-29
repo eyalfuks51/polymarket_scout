@@ -3,8 +3,8 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: planning
-stopped_at: Completed 07-react-dashboard-03-PLAN.md
-last_updated: "2026-03-29T13:52:10.778Z"
+stopped_at: Completed 07-react-dashboard-02-PLAN.md
+last_updated: "2026-03-29T13:52:16.542Z"
 last_activity: 2026-03-29 — Phase 3 complete, verified 9/9 must-haves
 progress:
   total_phases: 7
@@ -108,6 +108,7 @@ Recent decisions affecting current work:
 - [Phase 07-react-dashboard]: API client uses relative /api/ paths; Vite proxy handles routing to localhost:8000
 - [Phase 07-react-dashboard]: Recharts v3 Tooltip formatter requires ValueType|undefined union guard — use typeof check before percentage formatting
 - [Phase 07-react-dashboard]: useScan uses intervalRef (useRef) for polling interval ID to avoid triggering re-renders
+- [Phase 07-react-dashboard]: PortfolioPanel accepts positions prop from App to avoid double-fetching /api/portfolio
 
 ### Pending Todos
 
@@ -120,6 +121,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-29T13:51:54.619Z
-Stopped at: Completed 07-react-dashboard-03-PLAN.md
+Last session: 2026-03-29T13:52:16.539Z
+Stopped at: Completed 07-react-dashboard-02-PLAN.md
 Resume file: None
