@@ -135,8 +135,9 @@ Plans:
 **Success Criteria** (what must be TRUE):
   1. `GET /api/performance` returns `avg_predicted` values in the 0-1 range (not 0-100)
   2. CalibrationChart scatter dots render within the visible [0,1] domain on both axes
+**Plans:** 1 plan
 Plans:
-- [ ] 08-01-PLAN.md — Normalize avg_predicted in routes.py, verify chart rendering
+- [ ] 08-01-PLAN.md — Normalize avg_predicted in calibration.py compute_buckets(), update tests
 
 ### Phase 9: Fix 409 Scan Conflict UX
 **Goal**: Surface HTTP error responses (especially 409 conflicts) to the dashboard UI so the scan button shows a meaningful error instead of silently freezing.
