@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.0
 milestone_name: milestone
 status: planning
-stopped_at: Completed 07-react-dashboard-02-PLAN.md
-last_updated: "2026-03-29T13:57:10.814Z"
+stopped_at: Completed 08-fix-calibration-scale-01-PLAN.md
+last_updated: "2026-03-29T14:50:08.506Z"
 last_activity: 2026-03-29 — Phase 3 complete, verified 9/9 must-haves
 progress:
-  total_phases: 7
-  completed_phases: 7
-  total_plans: 17
-  completed_plans: 17
+  total_phases: 9
+  completed_phases: 8
+  total_plans: 18
+  completed_plans: 18
   percent: 100
 ---
 
@@ -66,6 +66,7 @@ Progress: [████████████████████] 9/9 pla
 | Phase 07-react-dashboard P01 | 12 | 2 tasks | 13 files |
 | Phase 07-react-dashboard P03 | 3 | 2 tasks | 6 files |
 | Phase 07-react-dashboard P02 | 10 | 2 tasks | 5 files |
+| Phase 08-fix-calibration-scale P01 | 5 | 1 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -109,6 +110,7 @@ Recent decisions affecting current work:
 - [Phase 07-react-dashboard]: Recharts v3 Tooltip formatter requires ValueType|undefined union guard — use typeof check before percentage formatting
 - [Phase 07-react-dashboard]: useScan uses intervalRef (useRef) for polling interval ID to avoid triggering re-renders
 - [Phase 07-react-dashboard]: PortfolioPanel accepts positions prop from App to avoid double-fetching /api/portfolio
+- [Phase 08-fix-calibration-scale]: Divide avg_predicted by 100.0 at compute time (CalibrationTracker.compute_buckets) so all downstream consumers receive 0-1 values without extra transforms
 
 ### Pending Todos
 
@@ -121,6 +123,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-29T13:52:16.539Z
-Stopped at: Completed 07-react-dashboard-02-PLAN.md
+Last session: 2026-03-29T14:50:08.504Z
+Stopped at: Completed 08-fix-calibration-scale-01-PLAN.md
 Resume file: None
