@@ -3,9 +3,10 @@
 from __future__ import annotations
 
 import datetime
+import uuid
 from collections.abc import Generator
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, HTTPException, Query
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
@@ -24,6 +25,16 @@ from scout.trading.calibration import CalibrationTracker
 
 router = APIRouter()
 
+# ---------------------------------------------------------------------------
+# Scan state: shared in-process state for concurrent scan guard
+# ---------------------------------------------------------------------------
+
+_scan_state: dict = {
+    "running": False,
+    "run_id": None,
+    "last_run": None,
+}
+
 
 # ---------------------------------------------------------------------------
 # Session dependency
@@ -37,6 +48,76 @@ def db_session() -> Generator[Session, None, None]:
         yield session
     finally:
         session.close()
+
+
+# ---------------------------------------------------------------------------
+# Background scan pipeline
+# ---------------------------------------------------------------------------
+
+
+async def _run_scan_pipeline(run_id: str) -> None:
+    """Run the full daily pipeline in the background.
+
+    Deferred import of run_daily_async to avoid circular imports at module load.
+    Updates _scan_state on completion or error.
+    """
+    from scout.cli.daily import run_daily_async  # noqa: PLC0415
+
+    try:
+        stats = await run_daily_async()
+        _scan_state["last_run"] = {"run_id": run_id, "status": "complete", "stats": stats}
+    except Exception as exc:  # noqa: BLE001
+        _scan_state["last_run"] = {
+            "run_id": run_id,
+            "status": "error",
+            "error": str(exc),
+        }
+    finally:
+        _scan_state["running"] = False
+        _scan_state["run_id"] = None
+
+
+# ---------------------------------------------------------------------------
+# Endpoint: POST /scan
+# ---------------------------------------------------------------------------
+
+
+@router.post("/scan", status_code=202)
+async def post_scan(background_tasks: BackgroundTasks) -> dict:
+    """Trigger a background scan pipeline run.
+
+    Returns 202 with run_id when accepted, or 409 if a scan is already running.
+    """
+    if _scan_state["running"]:
+        raise HTTPException(status_code=409, detail="Scan already running")
+
+    run_id = str(uuid.uuid4())
+    _scan_state["running"] = True
+    _scan_state["run_id"] = run_id
+    background_tasks.add_task(_run_scan_pipeline, run_id)
+    return {"run_id": run_id, "status": "accepted"}
+
+
+# ---------------------------------------------------------------------------
+# Endpoint: GET /scan/{run_id}/status
+# ---------------------------------------------------------------------------
+
+
+@router.get("/scan/{run_id}/status")
+def get_scan_status(run_id: str) -> dict:
+    """Return current status for a scan run.
+
+    Returns running if scan is in progress, complete/error from last_run,
+    or 404 if the run_id is unknown.
+    """
+    if _scan_state["run_id"] == run_id and _scan_state["running"]:
+        return {"run_id": run_id, "status": "running"}
+
+    last_run = _scan_state.get("last_run")
+    if last_run is not None and last_run.get("run_id") == run_id:
+        return {"run_id": run_id, "status": last_run["status"]}
+
+    raise HTTPException(status_code=404, detail="run_id not found")
 
 
 # ---------------------------------------------------------------------------

@@ -14,6 +14,7 @@ import os
 import sys
 
 import click
+import uvicorn
 from rich.console import Console
 from sqlalchemy.orm import Session
 
@@ -476,6 +477,26 @@ def run_daily() -> None:
 
     stats = asyncio.run(run_daily_async())
     Console().print(build_daily_summary(stats))
+
+
+# ---------------------------------------------------------------------------
+# Serve command: start the FastAPI server
+# ---------------------------------------------------------------------------
+
+
+@cli.command("serve")
+@click.option("--host", default="127.0.0.1", show_default=True, help="Bind host address.")
+@click.option("--port", default=8000, type=int, show_default=True, help="Bind port.")
+def serve(host: str, port: int) -> None:
+    """Start the FastAPI API server with uvicorn.
+
+    Launches uvicorn on the specified host and port. The app is imported
+    inside the function body to avoid circular imports at CLI startup.
+    """
+    setup_logging()
+    from scout.api import app  # noqa: PLC0415
+
+    uvicorn.run(app, host=host, port=port)
 
 
 # ---------------------------------------------------------------------------
