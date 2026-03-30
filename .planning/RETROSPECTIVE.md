@@ -48,15 +48,63 @@
 
 ---
 
+## Milestone: v1.1 — Self-Improving Intelligence & Production Hardening
+
+**Shipped:** 2026-03-30
+**Phases:** 4 | **Plans:** 5
+
+### What Was Built
+- Trade guard clauses: duplicate position prevention + zero-size trade rejection
+- Prompt de-anchoring: CONSTRAINTS section forbidding market price references
+- Parallel Tier 1 analysis: semaphore-gated asyncio concurrency (3x speed)
+- Whale tracker restoration: fixed timestamp ms/s bug + field name mapping
+- Position re-evaluation agent: daily Claude-powered re-assessment with Telegram alerts
+- `scout reeval` independent CLI command for on-demand position re-evaluation
+
+### What Worked
+- TDD RED-GREEN cycle on every plan — caught pre-existing test_rules.py bug early, kept regressions at zero
+- Plans were precise and scoped — 4 out of 5 plans had zero deviations
+- Phase 11 (parallel) completed in 7 minutes despite being flagged as highest-risk
+- Popen refactor for kill-on-cancel was the right call — subprocess.run can't be cancelled in concurrent context
+- Optional notifier injection pattern — clean separation, no crash without Telegram config
+
+### What Was Inefficient
+- STATE.md velocity metrics didn't auto-populate (still manual) — same issue as v1.0
+- CLI tool `milestone complete` didn't extract accomplishments from SUMMARY files — had to populate manually
+- Phase 12 research step (live API diagnostic) was in the plan — would have been faster to diagnose first
+
+### Patterns Established
+- Guard-clause early-return (None) for skip conditions — proven pattern for trade executor
+- Semaphore-gated gather: create tasks with shared semaphore, gather with return_exceptions, filter results
+- Optional notifier injection: pass notifier=None to workers, callers create/close around the call
+- Non-fatal alert pattern: try/except with logger.warning around notification sends
+- Private _invoke method returning raw dict for extra JSON fields beyond typed dataclass
+
+### Key Lessons
+1. "Highest-risk" phase (parallel analysis) was actually the fastest — thorough research + precise plan eliminated risk
+2. Timestamp unit mismatches (ms vs s) are silent killers — API integrations need explicit unit documentation
+3. Independent CLI commands (`scout reeval` separate from `run-daily`) give operational flexibility worth the small abstraction cost
+4. Pre-existing test failures should be tracked in a deferred-items file from the start, not just mentioned in summaries
+
+### Cost Observations
+- Model mix: ~70% sonnet (GSD agents, reeval), ~20% opus (orchestration), ~10% haiku (checks)
+- Sessions: 3 (research, planning, execution)
+- Notable: 5 plans in ~62 minutes total — ~12 min/plan average, faster than v1.0's ~25 min/plan
+
+---
+
 ## Cross-Milestone Trends
 
 ### Process Evolution
 
-| Milestone | Phases | Plans | Key Change |
-|-----------|--------|-------|------------|
-| v1.0 | 9 | 19 | Initial build — established all patterns |
+| Milestone | Phases | Plans | Avg/Plan | Key Change |
+|-----------|--------|-------|----------|------------|
+| v1.0 | 9 | 19 | ~25 min | Initial build — established all patterns |
+| v1.1 | 4 | 5 | ~12 min | Production hardening — TDD + precise plans halved plan time |
 
 ### Top Lessons (Verified Across Milestones)
 
 1. Milestone audits catch integration gaps that phase-level verification misses
 2. Gap closure as lightweight phases (1 plan) is the right granularity for targeted fixes
+3. TDD RED-GREEN cycle catches regressions early and enables fearless refactoring (verified v1.0 + v1.1)
+4. Thorough research + precise plans eliminate "highest-risk" — v1.1 parallel phase was fastest despite risk flag
