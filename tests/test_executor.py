@@ -190,31 +190,15 @@ class TestBalanceManagement:
         assert executor.get_balance() == 200.0
 
     def test_sequential_trades_accumulate_balance_decrement(
-        self, session, market, recommendation_row
+        self, session, market, recommendation_row, dup_market, dup_recommendation
     ):
-        """Multiple trades each decrement balance correctly."""
+        """Multiple trades on different markets each decrement balance correctly."""
         executor = PaperTradeExecutor(session=session, starting_balance=200.0)
 
-        # Insert second recommendation row for second trade
-        import datetime
-
-        rec2 = RecommendationRow(
-            condition_id="0xtest_market",
-            side="NO",
-            ai_probability=35.0,
-            market_price=0.50,
-            edge=0.15,
-            confidence="HIGH",
-            reasoning="Second trade",
-            composite_score=0.70,
-            status="active",
-        )
-        session.add(rec2)
-        session.commit()
-
-        rec = make_recommendation(position_size_usd=20.0)
-        executor.execute_trade(rec, recommendation_id=recommendation_row.id)
-        executor.execute_trade(rec, recommendation_id=rec2.id)
+        rec1 = make_recommendation(condition_id="0xtest_market", position_size_usd=20.0)
+        rec2 = make_recommendation(condition_id="dup-market", position_size_usd=20.0)
+        executor.execute_trade(rec1, recommendation_id=recommendation_row.id)
+        executor.execute_trade(rec2, recommendation_id=dup_recommendation.id)
 
         assert executor.get_balance() == pytest.approx(160.0)
 

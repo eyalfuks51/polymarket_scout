@@ -48,10 +48,12 @@ class PaperTradeExecutor:
         self.session = session
         self.balance = starting_balance
 
-    def execute_trade(self, recommendation: dict, recommendation_id: int) -> TradeRow:
+    def execute_trade(self, recommendation: dict, recommendation_id: int) -> TradeRow | None:
         """Execute a single paper trade from a recommendation dict.
 
         Steps:
+        0a. Skip if condition_id already has an open position (duplicate guard)
+        0b. Skip if position_size_usd <= 0 (zero/below-minimum guard)
         1. Validate balance >= position_size_usd
         2. Estimate slippage from trade size and market liquidity
         3. Apply slippage to get entry price
@@ -67,7 +69,7 @@ class PaperTradeExecutor:
             recommendation_id: FK to the RecommendationRow.id.
 
         Returns:
-            The persisted TradeRow.
+            The persisted TradeRow, or None if the trade was skipped.
 
         Raises:
             InsufficientBalanceError: If position_size_usd exceeds current balance.
@@ -78,6 +80,26 @@ class PaperTradeExecutor:
         ai_probability: float = float(recommendation["ai_probability"])
         market_price: float = recommendation["market_price"]
         liquidity: float = recommendation.get("liquidity", _DEFAULT_LIQUIDITY)
+
+        # Step 0a: Duplicate position guard
+        existing = (
+            self.session.query(PositionRow)
+            .filter_by(condition_id=condition_id, status="open")
+            .first()
+        )
+        if existing is not None:
+            logger.info("Skipping %s: already has an open position", condition_id)
+            return None
+
+        # Step 0b: Zero or below-minimum trade size guard
+        _MIN_TRADE_SIZE = 5.0
+        if size_usd <= 0 or size_usd < _MIN_TRADE_SIZE:
+            logger.info(
+                "Skipping %s: zero or below-minimum trade size ($%.2f)",
+                condition_id,
+                size_usd,
+            )
+            return None
 
         # Step 1: Balance check
         if size_usd > self.balance:
@@ -163,7 +185,8 @@ class PaperTradeExecutor:
         for rec, rec_id in recommendations:
             try:
                 trade = self.execute_trade(rec, recommendation_id=rec_id)
-                results.append(trade)
+                if trade is not None:
+                    results.append(trade)
             except InsufficientBalanceError as exc:
                 logger.warning("Skipping trade due to insufficient balance: %s", exc)
         return results
