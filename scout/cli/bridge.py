@@ -231,43 +231,53 @@ async def _scan_async(output_json: bool, limit: int) -> None:
         _persist_markets(session, filtered_markets)
 
         balance = _get_current_balance(session)
-        recommendations = await run_analysis(config=config, balance=balance)
+        recommendations, all_analyzed = await run_analysis(config=config, balance=balance)
 
-        # Build result dicts for display
-        results: list[dict] = []
-        for rec in recommendations:
-            condition_id = rec.get("condition_id", "")
-            market_row = session.get(MarketRow, condition_id)
-            if market_row is not None:
-                snapshot = (
-                    session.query(MarketSnapshotRow)
-                    .filter_by(condition_id=condition_id)
-                    .order_by(MarketSnapshotRow.scanned_at.desc())
-                    .first()
-                )
-                yes_price = snapshot.yes_price if snapshot is not None else rec.get("market_price", 0.0)
-                results.append({
-                    "condition_id": condition_id,
-                    "question": market_row.question,
-                    "yes_price": yes_price,
-                    "edge": rec.get("edge", 0.0),
-                    "volume_24h": market_row.volume_24h,
-                    "liquidity": market_row.liquidity,
-                    "hours_to_expiry": (
-                        (market_row.end_date - datetime.datetime.now(datetime.UTC).replace(tzinfo=None)).total_seconds() / 3600.0
-                    ),
-                    "side": rec.get("side"),
-                    "confidence": rec.get("confidence"),
-                    "composite_score": rec.get("composite_score"),
-                })
+        # Sort by edge descending — best opportunities first
+        all_analyzed.sort(key=lambda m: m.get("edge", 0.0), reverse=True)
+
+        rec_condition_ids = {r["condition_id"] for r in recommendations}
 
         if output_json:
-            click.echo(json.dumps(results, default=str))
+            click.echo(json.dumps(all_analyzed, default=str))
         else:
-            Console().print(build_scan_table(results, scanned_count, filtered_count))
+            Console().print(build_scan_table(
+                all_analyzed, scanned_count, filtered_count, rec_condition_ids,
+            ))
 
     finally:
         await gamma_client.close()
+        session.close()
+
+
+async def _reeval_async() -> list:
+    """Async implementation of the reeval command.
+
+    Creates a PositionReEvaluator and evaluates all open positions against fresh
+    news, optionally sending Telegram alerts for material probability shifts.
+
+    Returns:
+        List of ReevalResult for all successfully re-evaluated positions.
+    """
+    from scout.analysis.reeval import PositionReEvaluator
+    from scout.config import Settings
+
+    session = get_session()
+    try:
+        evaluator = PositionReEvaluator(session)
+        settings = Settings()
+        notifier = None
+        if settings.telegram_bot_token and settings.telegram_chat_id:
+            from scout.notifications.telegram import TelegramNotifier
+
+            notifier = TelegramNotifier(settings.telegram_bot_token, settings.telegram_chat_id)
+        try:
+            results = await evaluator.evaluate_all_open(notifier=notifier)
+        finally:
+            if notifier is not None:
+                await notifier.close()
+        return results
+    finally:
         session.close()
 
 
@@ -477,6 +487,28 @@ def run_daily() -> None:
 
     stats = asyncio.run(run_daily_async())
     Console().print(build_daily_summary(stats))
+
+
+@cli.command("reeval")
+def reeval() -> None:
+    """Re-evaluate open positions against fresh news.
+
+    Runs the position re-evaluation agent, which queries all open positions,
+    invokes Claude to assess each against recent news, and persists results.
+    Sends Telegram alerts for material probability shifts (>10pp).
+
+    This command is fully independent of run-daily — a failure here cannot
+    affect the daily scan pipeline.
+    """
+    setup_logging()
+    results = asyncio.run(_reeval_async())
+    material = [r for r in results if r.material_change]
+    click.echo(f"Re-evaluated {len(results)} positions, {len(material)} material changes")
+    for r in material:
+        click.echo(
+            f"  {r.question}: {r.original_probability:.0f}% -> {r.new_probability}% "
+            f"({r.probability_shift:+.0f}pp)"
+        )
 
 
 # ---------------------------------------------------------------------------
