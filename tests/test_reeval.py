@@ -380,3 +380,114 @@ async def test_news_summary_stored_in_reeval_row(seeded_session):
     db_row = seeded_session.query(PositionReevalRow).filter_by(condition_id="cond-1").first()
     assert db_row is not None
     assert db_row.news_summary == "Specific news: nothing changed since last check."
+
+
+# ---------------------------------------------------------------------------
+# Plan 13-02: evaluate_all_open notification integration tests
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_evaluate_all_open_sends_alert_for_material_change(session):
+    """Test 4: evaluate_all_open sends Telegram alert for results where material_change=True."""
+    from unittest.mock import MagicMock
+
+    from scout.analysis.reeval import PositionReEvaluator
+    from scout.notifications.telegram import TelegramNotifier
+
+    _seed_market(session, "cond-mat")
+    _seed_position(session, "cond-mat")
+
+    evaluator = PositionReEvaluator(session=session)
+
+    # Material change: shift = 15 (> 10)
+    mock_result = {
+        "probability": 80,
+        "confidence": "HIGH",
+        "reasoning": "Big shift.",
+        "risks": [],
+        "recommended_side": "YES",
+        "news_summary": "Major news event.",
+    }
+
+    notifier = MagicMock(spec=TelegramNotifier)
+    notifier.send_reeval_alert = AsyncMock(return_value=True)
+
+    with patch.object(evaluator, "_invoke_reeval", new_callable=AsyncMock) as mock_invoke:
+        mock_invoke.return_value = mock_result
+        results = await evaluator.evaluate_all_open(notifier=notifier)
+
+    assert len(results) == 1
+    assert results[0].material_change is True
+    notifier.send_reeval_alert.assert_called_once()
+
+
+@pytest.mark.asyncio
+async def test_evaluate_all_open_no_alert_for_non_material_change(session):
+    """Test 5: evaluate_all_open does NOT send Telegram alert for results where material_change=False."""
+    from unittest.mock import MagicMock
+
+    from scout.analysis.reeval import PositionReEvaluator
+    from scout.notifications.telegram import TelegramNotifier
+
+    _seed_market(session, "cond-nomat")
+    _seed_position(session, "cond-nomat")
+
+    evaluator = PositionReEvaluator(session=session)
+
+    # Non-material change: shift = 3 (<= 10)
+    mock_result = {
+        "probability": 68,
+        "confidence": "LOW",
+        "reasoning": "Small shift.",
+        "risks": [],
+        "recommended_side": "YES",
+        "news_summary": "No significant news.",
+    }
+
+    notifier = MagicMock(spec=TelegramNotifier)
+    notifier.send_reeval_alert = AsyncMock(return_value=True)
+
+    with patch.object(evaluator, "_invoke_reeval", new_callable=AsyncMock) as mock_invoke:
+        mock_invoke.return_value = mock_result
+        results = await evaluator.evaluate_all_open(notifier=notifier)
+
+    assert len(results) == 1
+    assert results[0].material_change is False
+    notifier.send_reeval_alert.assert_not_called()
+
+
+@pytest.mark.asyncio
+async def test_evaluate_all_open_alert_failure_is_non_fatal(session, caplog):
+    """Test 6: Telegram alert failure does not crash evaluate_all_open (non-fatal, logged)."""
+    from unittest.mock import MagicMock
+
+    from scout.analysis.reeval import PositionReEvaluator
+    from scout.notifications.telegram import TelegramNotifier
+
+    _seed_market(session, "cond-fail")
+    _seed_position(session, "cond-fail")
+
+    evaluator = PositionReEvaluator(session=session)
+
+    # Material change
+    mock_result = {
+        "probability": 82,
+        "confidence": "HIGH",
+        "reasoning": "Major change.",
+        "risks": [],
+        "recommended_side": "YES",
+        "news_summary": "Breaking news.",
+    }
+
+    notifier = MagicMock(spec=TelegramNotifier)
+    notifier.send_reeval_alert = AsyncMock(side_effect=Exception("Telegram is down"))
+
+    with patch.object(evaluator, "_invoke_reeval", new_callable=AsyncMock) as mock_invoke:
+        mock_invoke.return_value = mock_result
+        # Should not raise despite notifier failure
+        results = await evaluator.evaluate_all_open(notifier=notifier)
+
+    # Results still returned despite alert failure
+    assert len(results) == 1
+    assert results[0].material_change is True

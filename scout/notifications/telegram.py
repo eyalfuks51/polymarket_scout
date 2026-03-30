@@ -75,6 +75,40 @@ class TelegramNotifier:
             f"<b>Position Size:</b> ${position_size:.2f}"
         )
 
+    def format_reeval_alert_message(
+        self,
+        question: str,
+        side: str,
+        original_probability: float,
+        new_probability: int,
+        probability_shift: float,
+        news_summary: str,
+    ) -> str:
+        """Format a position re-evaluation alert message in HTML.
+
+        Args:
+            question: The market question text.
+            side: Position side (YES or NO).
+            original_probability: Original probability estimate as a percentage (e.g. 65.0).
+            new_probability: Updated probability estimate as an integer percentage.
+            probability_shift: Change in probability in percentage points.
+            news_summary: Summary of recent news that informed the re-evaluation.
+
+        Returns:
+            Formatted HTML string for Telegram sendMessage.
+        """
+        arrow = "\u2b06" if probability_shift >= 0 else "\u2b07"
+        shift_str = f"{probability_shift:+.0f}pp {arrow}"
+        return (
+            "<b>Position Re-Evaluation Alert</b>\n\n"
+            f"<b>Market:</b> {question}\n"
+            f"<b>Side:</b> {side}\n"
+            f"<b>Original Estimate:</b> {original_probability:.0f}%\n"
+            f"<b>New Estimate:</b> {new_probability}%\n"
+            f"<b>Shift:</b> {shift_str}\n\n"
+            f"<b>News:</b> {news_summary}"
+        )
+
     def format_daily_digest(self, stats: dict) -> str:
         """Format a daily digest message in HTML.
 
@@ -171,6 +205,46 @@ class TelegramNotifier:
             return await self._send_message(text)
         except Exception as exc:  # noqa: BLE001
             logger.warning("send_daily_digest failed: %s", exc)
+            return False
+
+    async def send_reeval_alert(
+        self,
+        question: str,
+        side: str,
+        original_probability: float,
+        new_probability: int,
+        probability_shift: float,
+        news_summary: str,
+    ) -> bool:
+        """Send a position re-evaluation alert via Telegram.
+
+        Returns True on success, False on any failure (exceptions are logged).
+
+        Args:
+            question: The market question text.
+            side: Position side (YES or NO).
+            original_probability: Original probability estimate as a percentage.
+            new_probability: Updated probability estimate as an integer percentage.
+            probability_shift: Change in probability in percentage points.
+            news_summary: Summary of recent news that informed the re-evaluation.
+
+        Returns:
+            True if the message was sent successfully, False otherwise.
+        """
+        if not self._configured:
+            return False
+        text = self.format_reeval_alert_message(
+            question=question,
+            side=side,
+            original_probability=original_probability,
+            new_probability=new_probability,
+            probability_shift=probability_shift,
+            news_summary=news_summary,
+        )
+        try:
+            return await self._send_message(text)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("send_reeval_alert failed: %s", exc)
             return False
 
     # ---------------------------------------------------------------------------

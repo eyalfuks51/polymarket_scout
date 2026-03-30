@@ -357,11 +357,20 @@ class PositionReEvaluator:
     # Public: evaluate all open positions
     # ------------------------------------------------------------------
 
-    async def evaluate_all_open(self) -> list[ReevalResult]:
+    async def evaluate_all_open(
+        self,
+        notifier: "TelegramNotifier | None" = None,
+    ) -> list[ReevalResult]:
         """Re-evaluate all open positions.
 
         Queries all PositionRow with status="open" and runs evaluate_position()
         for each. Skips positions where Claude returns None (logs warning).
+        Sends a Telegram alert for each material change if a notifier is provided.
+        Alert failures are non-fatal: logged at WARNING level and execution continues.
+
+        Args:
+            notifier: Optional TelegramNotifier for sending re-eval alerts.
+                If None, no alerts are sent.
 
         Returns:
             List of ReevalResult for successfully re-evaluated positions.
@@ -376,6 +385,22 @@ class PositionReEvaluator:
             result = await self.evaluate_position(position)
             if result is not None:
                 results.append(result)
+                if result.material_change and notifier is not None:
+                    try:
+                        await notifier.send_reeval_alert(
+                            question=result.question,
+                            side=position.side,
+                            original_probability=result.original_probability,
+                            new_probability=result.new_probability,
+                            probability_shift=result.probability_shift,
+                            news_summary=result.news_summary,
+                        )
+                    except Exception as exc:  # noqa: BLE001
+                        logger.warning(
+                            "Telegram re-eval alert failed for condition_id=%s: %s",
+                            result.condition_id,
+                            exc,
+                        )
             else:
                 logger.warning(
                     "Skipped re-evaluation for condition_id=%s", position.condition_id

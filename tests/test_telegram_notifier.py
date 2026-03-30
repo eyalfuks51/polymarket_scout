@@ -199,3 +199,83 @@ async def test_unconfigured_notifier_returns_false_without_http_calls():
     mock_client.assert_not_called()
     assert result_rec is False
     assert result_digest is False
+
+
+# ---------------------------------------------------------------------------
+# Reeval alert tests (Plan 13-02)
+# ---------------------------------------------------------------------------
+
+
+def test_format_reeval_alert_message_contains_required_fields():
+    """Test 1: format_reeval_alert_message returns HTML with required fields."""
+    notifier = make_notifier()
+    msg = notifier.format_reeval_alert_message(
+        question="Will X happen?",
+        side="YES",
+        original_probability=65.0,
+        new_probability=78,
+        probability_shift=13.0,
+        news_summary="Recent developments suggest major shift.",
+    )
+    assert "Will X happen?" in msg
+    assert "YES" in msg
+    assert "65%" in msg
+    assert "78%" in msg
+    assert "+13" in msg
+    assert "Recent developments suggest major shift." in msg
+    assert "Re-Evaluation" in msg
+
+
+def test_format_reeval_alert_message_downward_shift():
+    """format_reeval_alert_message shows down indicator for negative shift."""
+    notifier = make_notifier()
+    msg = notifier.format_reeval_alert_message(
+        question="Will Y fall?",
+        side="NO",
+        original_probability=80.0,
+        new_probability=65,
+        probability_shift=-15.0,
+        news_summary="Bad news.",
+    )
+    assert "-15" in msg
+
+
+@pytest.mark.asyncio
+async def test_send_reeval_alert_calls_send_message_when_configured():
+    """Test 2: send_reeval_alert calls _send_message with formatted HTML when configured."""
+    notifier = make_notifier()
+    with patch.object(
+        notifier,
+        "_send_message",
+        new_callable=AsyncMock,
+        return_value=True,
+    ) as mock_send:
+        result = await notifier.send_reeval_alert(
+            question="Will X happen?",
+            side="YES",
+            original_probability=65.0,
+            new_probability=78,
+            probability_shift=13.0,
+            news_summary="Big news.",
+        )
+    assert result is True
+    mock_send.assert_called_once()
+    call_text = mock_send.call_args[0][0]
+    assert "Will X happen?" in call_text
+
+
+@pytest.mark.asyncio
+async def test_send_reeval_alert_returns_false_when_not_configured():
+    """Test 3: send_reeval_alert returns False when Telegram not configured."""
+    notifier = make_notifier(token="", chat_id="")
+    with patch.object(notifier, "_send_message", new_callable=AsyncMock) as mock_send:
+        result = await notifier.send_reeval_alert(
+            question="Will X happen?",
+            side="YES",
+            original_probability=65.0,
+            new_probability=78,
+            probability_shift=13.0,
+            news_summary="Big news.",
+        )
+    assert result is False
+    mock_send.assert_not_called()
