@@ -36,7 +36,20 @@ Detect profitable edges in Polymarket by comparing AI probability estimates to m
 
 ### Active
 
-(Next milestone — to be defined via `/gsd:new-milestone`)
+## Current Milestone: v1.1 Self-Improving Intelligence & Production Hardening
+
+**Goal:** Transform Polymarket Scout from "a tool that scans and suggests" into "a system that improves over time and generates real edge" — across performance (speed), quality (prompts + calibration), and intelligence (self-improvement).
+
+**Target features:**
+- Parallel analysis (3x scan speed)
+- Token usage tracking per run
+- Duplicate position prevention & zero-size trade fix
+- Prompt de-anchoring (independent AI estimates)
+- Short-term market priority for faster calibration
+- Whale tracker debug & fix
+- Brier score tracking per category
+- Nightly self-improving prompt loop (auto-tune agent)
+- Daily position re-evaluation agent
 
 ### Out of Scope
 
@@ -85,4 +98,4 @@ Known tech debt: slippage model parameters not validated against real order book
 | FastAPI BackgroundTasks for scan | Non-blocking POST /scan; avoids asyncio.create_task lifecycle issues | ✓ Good |
 
 ---
-*Last updated: 2026-03-30 after v1.0 milestone*
+*Last updated: 2026-03-30 after v1.1 milestone start*
