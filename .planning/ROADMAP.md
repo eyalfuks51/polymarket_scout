@@ -68,7 +68,9 @@ Plans:
   1. The whale panel on the dashboard shows at least one whale trade entry after a scan that covers active high-volume markets
   2. Whale signal contributes a non-zero value to at least one composite score during a scan run
   3. The root cause (threshold misconfiguration vs API change vs parsing bug) is documented in a code comment at the fix site
-**Plans**: TBD
+**Plans**: 1 plan
+Plans:
+- [ ] 12-01-PLAN.md — Fix timestamp unit mismatch, field name mapping, and lower whale threshold
 
 ### Phase 13: Position Re-Evaluation Agent
 **Goal**: Open positions are automatically re-assessed each day against current news, with Telegram alerts when probability estimates shift materially and all results persisted to the database
@@ -96,5 +98,5 @@ Plans:
 | 9. Fix 409 Scan Conflict UX | v1.0 | 1/1 | Complete | 2026-03-29 |
 | 10. Production Fixes | 1/1 | Complete    | 2026-03-30 | - |
 | 11. Parallel Analysis | 1/1 | Complete    | 2026-03-30 | - |
-| 12. Whale Tracker Restoration | v1.1 | 0/TBD | Not started | - |
+| 12. Whale Tracker Restoration | v1.1 | 0/1 | Not started | - |
 | 13. Position Re-Evaluation Agent | v1.1 | 0/TBD | Not started | - |
