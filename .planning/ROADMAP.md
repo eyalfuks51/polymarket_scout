@@ -28,7 +28,7 @@ See: `.planning/milestones/v1.0-ROADMAP.md` for full details.
 
 **Milestone Goal:** Transform Polymarket Scout from "a tool that scans and suggests" into "a system that improves over time and generates real edge" — hardening production behavior, accelerating scan speed, restoring whale signal, and adding autonomous daily position re-evaluation.
 
-- [ ] **Phase 10: Production Fixes** — Guard clauses preventing bad trades, plus prompt de-anchoring
+- [x] **Phase 10: Production Fixes** — Guard clauses preventing bad trades, plus prompt de-anchoring (completed 2026-03-30)
 - [ ] **Phase 11: Parallel Analysis** — Concurrency refactor reducing scan time from 60 to ~20 minutes
 - [ ] **Phase 12: Whale Tracker Restoration** — Diagnose and fix whale signal contributing zero to composite score
 - [ ] **Phase 13: Position Re-Evaluation Agent** — Daily agent that re-evaluates open positions against fresh news
@@ -92,7 +92,7 @@ Plans:
 | 7. React Dashboard | v1.0 | 3/3 | Complete | 2026-03-29 |
 | 8. Fix CalibrationChart Scale | v1.0 | 1/1 | Complete | 2026-03-29 |
 | 9. Fix 409 Scan Conflict UX | v1.0 | 1/1 | Complete | 2026-03-29 |
-| 10. Production Fixes | v1.1 | 0/1 | Planned | - |
+| 10. Production Fixes | 1/1 | Complete   | 2026-03-30 | - |
 | 11. Parallel Analysis | v1.1 | 0/TBD | Not started | - |
 | 12. Whale Tracker Restoration | v1.1 | 0/TBD | Not started | - |
 | 13. Position Re-Evaluation Agent | v1.1 | 0/TBD | Not started | - |

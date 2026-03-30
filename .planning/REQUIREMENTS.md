@@ -10,12 +10,12 @@ Requirements for milestone v1.1: Self-Improving Intelligence & Production Harden
 ### Performance & Stability
 
 - [ ] **PERF-01**: System analyzes markets in parallel (up to 3 concurrent Claude CLI processes) reducing scan time from 60+ to ~20 minutes
-- [ ] **PERF-02**: System prevents opening duplicate positions on the same market condition_id
-- [ ] **PERF-03**: System skips trades when Kelly sizing returns $0 or below minimum trade size
+- [x] **PERF-02**: System prevents opening duplicate positions on the same market condition_id
+- [x] **PERF-03**: System skips trades when Kelly sizing returns $0 or below minimum trade size
 
 ### Analysis Quality
 
-- [ ] **QUAL-01**: AI analysis prompts forbid referencing betting odds, sportsbook lines, or prediction market prices
+- [x] **QUAL-01**: AI analysis prompts forbid referencing betting odds, sportsbook lines, or prediction market prices
 - [ ] **QUAL-02**: Whale tracker displays data on dashboard (root cause diagnosed, threshold adjusted or API fixed)
 
 ### Intelligence
@@ -61,9 +61,9 @@ Which phases cover which requirements. Updated during roadmap creation.
 | Requirement | Phase | Status |
 |-------------|-------|--------|
 | PERF-01 | Phase 11 | Pending |
-| PERF-02 | Phase 10 | Pending |
-| PERF-03 | Phase 10 | Pending |
-| QUAL-01 | Phase 10 | Pending |
+| PERF-02 | Phase 10 | Complete |
+| PERF-03 | Phase 10 | Complete |
+| QUAL-01 | Phase 10 | Complete |
 | QUAL-02 | Phase 12 | Pending |
 | INTL-01 | Phase 13 | Pending |
 | INTL-02 | Phase 13 | Pending |
