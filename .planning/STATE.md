@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Self-Improving Intelligence & Production Hardening
 status: planning
-stopped_at: Completed 10-production-fixes/10-01-PLAN.md
-last_updated: "2026-03-30T07:22:04.296Z"
+stopped_at: Completed 11-parallel-analysis/11-01-PLAN.md
+last_updated: "2026-03-30T07:45:46.582Z"
 last_activity: 2026-03-30 — v1.1 roadmap created, 4 phases mapped, 8 requirements covered
 progress:
   total_phases: 4
-  completed_phases: 1
-  total_plans: 1
-  completed_plans: 1
+  completed_phases: 2
+  total_plans: 2
+  completed_plans: 2
   percent: 0
 ---
 
@@ -47,6 +47,7 @@ Progress: [░░░░░░░░░░] 0%
 
 *Updated after each plan completion*
 | Phase 10-production-fixes P01 | 18 | 2 tasks | 3 files |
+| Phase 11-parallel-analysis P01 | 7min | 1 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -58,6 +59,8 @@ v1.1 decisions pending ().
 - [Phase 10-production-fixes]: execute_trade returns None (not raises) for skip conditions; callers must handle None
 - [Phase 10-production-fixes]: Min trade size hardcoded at $5 in executor guard matching RulesConfig default
 - [Phase 10-production-fixes]: CONSTRAINTS section placed before INSTRUCTIONS in tier1_scan.md prompt
+- [Phase 11-parallel-analysis]: SCOUT_MAX_PARALLEL as env var (not RulesConfig) — operational tuning knob
+- [Phase 11-parallel-analysis]: Popen replaces subprocess.run for kill-on-cancel in concurrent context
 
 ### Pending Todos
 
@@ -71,6 +74,6 @@ None.
 
 ## Session Continuity
 
-Last session: 2026-03-30T07:18:10.428Z
-Stopped at: Completed 10-production-fixes/10-01-PLAN.md
+Last session: 2026-03-30T07:45:46.581Z
+Stopped at: Completed 11-parallel-analysis/11-01-PLAN.md
 Resume file: None

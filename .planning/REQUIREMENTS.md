@@ -9,7 +9,7 @@ Requirements for milestone v1.1: Self-Improving Intelligence & Production Harden
 
 ### Performance & Stability
 
-- [ ] **PERF-01**: System analyzes markets in parallel (up to 3 concurrent Claude CLI processes) reducing scan time from 60+ to ~20 minutes
+- [x] **PERF-01**: System analyzes markets in parallel (up to 3 concurrent Claude CLI processes) reducing scan time from 60+ to ~20 minutes
 - [x] **PERF-02**: System prevents opening duplicate positions on the same market condition_id
 - [x] **PERF-03**: System skips trades when Kelly sizing returns $0 or below minimum trade size
 
@@ -60,7 +60,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| PERF-01 | Phase 11 | Pending |
+| PERF-01 | Phase 11 | Complete |
 | PERF-02 | Phase 10 | Complete |
 | PERF-03 | Phase 10 | Complete |
 | QUAL-01 | Phase 10 | Complete |
