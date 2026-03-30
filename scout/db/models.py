@@ -184,3 +184,23 @@ class WhaleTradeRow(Base):
     detected_at: Mapped[datetime.datetime] = mapped_column(
         DateTime, nullable=False, default=_utcnow
     )
+
+
+class PositionReevalRow(Base):
+    """Re-evaluation result for an open position against fresh news."""
+
+    __tablename__ = "position_reevals"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    condition_id: Mapped[str] = mapped_column(
+        String, ForeignKey("markets.condition_id"), nullable=False
+    )
+    original_probability: Mapped[float] = mapped_column(Float, nullable=False)
+    new_probability: Mapped[float] = mapped_column(Float, nullable=False)
+    probability_shift: Mapped[float] = mapped_column(Float, nullable=False)
+    reasoning: Mapped[str] = mapped_column(Text, nullable=False)
+    news_summary: Mapped[str] = mapped_column(Text, nullable=False)
+    material_change: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    created_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime, nullable=False, default=_utcnow
+    )
