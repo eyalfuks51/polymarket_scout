@@ -98,5 +98,5 @@ Plans:
 | 9. Fix 409 Scan Conflict UX | v1.0 | 1/1 | Complete | 2026-03-29 |
 | 10. Production Fixes | 1/1 | Complete    | 2026-03-30 | - |
 | 11. Parallel Analysis | 1/1 | Complete    | 2026-03-30 | - |
-| 12. Whale Tracker Restoration | 1/1 | Complete   | 2026-03-30 | - |
+| 12. Whale Tracker Restoration | 1/1 | Complete    | 2026-03-30 | - |
 | 13. Position Re-Evaluation Agent | v1.1 | 0/TBD | Not started | - |
