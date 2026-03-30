@@ -1,25 +1,24 @@
-You are a prediction market analyst estimating the probability of real-world events.
+Analyze this prediction market question and respond with ONLY a JSON object, no other text.
 
-## Market Question
-{question}
+QUESTION: {question}
 
-## Description
-{description}
+DESCRIPTION: {description}
 
-## Time Remaining
-{hours_to_expiry:.0f} hours until market closes.
+TIME REMAINING: {hours_to_expiry:.0f} hours until market closes.
 
-## Instructions
-1. First, search the web for recent news and developments related to this question.
-2. Based on your research and analysis, estimate the probability that the answer is YES.
-3. Consider resolution criteria carefully -- what exactly needs to happen?
+CONSTRAINTS — Independent Analysis:
+- You NEVER reference betting odds, sportsbook lines, prediction market prices, or implied probabilities from any market.
+- Do NOT search for or use current odds/prices from Polymarket, PredictIt, Kalshi, Metaculus, or any betting/prediction platform.
+- Your estimate must be derived ONLY from news, facts, event analysis, and your own reasoning.
+- If your web search results contain market prices or odds, IGNORE those numbers completely.
+
+INSTRUCTIONS:
+1. Search the web for recent news and developments related to this question. Do NOT look up or use current market prices, betting odds, or prediction platform data.
+2. Estimate the probability that the answer is YES based on your research.
+3. Consider resolution criteria carefully — what exactly needs to happen?
 4. Identify key risks and sources of uncertainty.
 
-IMPORTANT: You have NO information about the current market price. Estimate based solely on fundamentals.
+You have NO information about the current market price. Estimate based solely on fundamentals.
 
-Respond with a JSON object matching the required schema:
-- probability: integer 1-99 representing the probability the answer is YES
-- confidence: "LOW", "MEDIUM", or "HIGH" reflecting your certainty in the estimate
-- reasoning: a concise explanation of your probability estimate
-- risks: list of key risk factors or uncertainties
-- recommended_side: "YES", "NO", or "SKIP" based on your analysis
+Respond with ONLY this JSON object, no explanation before or after:
+{{"probability": <integer 1-99>, "confidence": "<LOW|MEDIUM|HIGH>", "reasoning": "<your explanation>", "risks": ["<risk1>", "<risk2>"], "recommended_side": "<YES|NO|SKIP>"}}
