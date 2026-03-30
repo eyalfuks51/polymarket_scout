@@ -2,7 +2,7 @@
 
 ## What This Is
 
-A research, recommendation, and paper trading system for Polymarket prediction markets. Scans active markets via Gamma API, uses two-tier Claude AI analysis (Sonnet scan + Opus deep dive) with price-blind prompts to estimate true probabilities, detects edges against market prices, tracks whale activity for composite signals, and manages a virtual portfolio to validate the strategy. Includes a React dark-mode trading dashboard and Telegram notifications.
+A research, recommendation, and paper trading system for Polymarket prediction markets. Scans active markets via Gamma API, uses two-tier Claude AI analysis (Sonnet scan + Opus deep dive) with price-blind prompts to estimate true probabilities, detects edges against market prices, tracks whale activity for composite signals, and manages a virtual portfolio to validate the strategy. Includes parallel analysis (3 concurrent markets), daily position re-evaluation agent with Telegram alerts for material shifts, a React dark-mode trading dashboard, and Telegram notifications.
 
 ## Core Value
 
@@ -34,22 +34,15 @@ Detect profitable edges in Polymarket by comparing AI probability estimates to m
 - ✓ CLI scripts for one-off scans and daily automated runs — v1.0
 - ✓ APScheduler daemon for unattended daily execution — v1.0
 
+- ✓ Trade guard clauses: duplicate position prevention + zero-size trade rejection — v1.1 Phase 10
+- ✓ Prompt de-anchoring: AI estimates independent of market prices — v1.1 Phase 10
+- ✓ Parallel analysis: 3x scan speed via semaphore-gated concurrency — v1.1 Phase 11
+- ✓ Whale tracker restoration: fixed timestamp units, field mapping, lowered threshold — v1.1 Phase 12
+- ✓ Position re-evaluation agent: daily re-assessment against fresh news with Telegram alerts — v1.1 Phase 13
+
 ### Active
 
-## Current Milestone: v1.1 Self-Improving Intelligence & Production Hardening
-
-**Goal:** Transform Polymarket Scout from "a tool that scans and suggests" into "a system that improves over time and generates real edge" — across performance (speed), quality (prompts + calibration), and intelligence (self-improvement).
-
-**Target features:**
-- Parallel analysis (3x scan speed)
-- Token usage tracking per run
-- Duplicate position prevention & zero-size trade fix
-- Prompt de-anchoring (independent AI estimates)
-- Short-term market priority for faster calibration
-- Whale tracker debug & fix
-- Brier score tracking per category
-- Nightly self-improving prompt loop (auto-tune agent)
-- Daily position re-evaluation agent
+None — v1.1 milestone complete. Next milestone TBD.
 
 ### Out of Scope
 
@@ -67,9 +60,11 @@ Detect profitable edges in Polymarket by comparing AI probability estimates to m
 ## Context
 
 Shipped v1.0 with ~9,600 LOC Python + React/TypeScript dashboard.
+v1.1 hardened production behavior and added intelligence features (4 phases, 5 plans).
 Tech stack: Python 3.12, SQLAlchemy + SQLite (WAL), FastAPI, React + Vite + Tailwind v4 + Recharts, Claude API (Anthropic SDK).
-Built in 2 days (2026-03-28 → 2026-03-30), 110 commits, 9 phases, 19 plans.
+Built in 2 days (2026-03-28 → 2026-03-30), 9 phases for v1.0 + 4 phases for v1.1.
 Two-tier AI: Sonnet for initial scan, Opus for deep analysis (max 5 tier-2 per run).
+Position re-eval agent: independent CLI process (`scout reeval`) with Sonnet-tier analysis.
 Known tech debt: slippage model parameters not validated against real order book depth; dual-session pattern in daily pipeline.
 
 ## Constraints
@@ -96,6 +91,11 @@ Known tech debt: slippage model parameters not validated against real order book
 | Tailwind v4 CSS-first config | No tailwind.config.js needed; @import 'tailwindcss' + vite plugin | ✓ Good |
 | SQLAlchemy event listener for WAL pragma | Ensures WAL mode on every connection without manual post-connect | ✓ Good |
 | FastAPI BackgroundTasks for scan | Non-blocking POST /scan; avoids asyncio.create_task lifecycle issues | ✓ Good |
+| execute_trade returns None for skips | Callers handle None instead of catching exceptions for skip conditions | ✓ Good |
+| SCOUT_MAX_PARALLEL as env var | Operational tuning knob (not in RulesConfig), default 3 | ✓ Good |
+| Popen for concurrent subprocesses | Kill-on-cancel in concurrent context; subprocess.run can't be cancelled | ✓ Good |
+| _invoke_reeval returns raw dict | Captures news_summary field not in ClaudeAnalysis dataclass | ✓ Good |
+| Optional notifier injection | evaluate_all_open(notifier=None) — no Telegram config = no crash | ✓ Good |
 
 ---
-*Last updated: 2026-03-30 after v1.1 milestone start*
+*Last updated: 2026-03-30 after v1.1 milestone complete*
