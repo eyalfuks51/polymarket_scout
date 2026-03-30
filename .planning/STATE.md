@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Self-Improving Intelligence & Production Hardening
 status: planning
-stopped_at: Completed 13-position-re-evaluation-agent/13-01-PLAN.md
-last_updated: "2026-03-30T13:21:33.319Z"
+stopped_at: Completed 13-position-re-evaluation-agent/13-02-PLAN.md
+last_updated: "2026-03-30T13:28:04.112Z"
 last_activity: 2026-03-30 — v1.1 roadmap created, 4 phases mapped, 8 requirements covered
 progress:
   total_phases: 4
-  completed_phases: 3
+  completed_phases: 4
   total_plans: 5
-  completed_plans: 4
+  completed_plans: 5
   percent: 0
 ---
 
@@ -50,6 +50,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 11-parallel-analysis P01 | 7min | 1 tasks | 4 files |
 | Phase 12-whale-tracker-restoration P01 | 15 | 2 tasks | 2 files |
 | Phase 13-position-re-evaluation-agent P01 | 18 | 2 tasks | 4 files |
+| Phase 13-position-re-evaluation-agent P02 | 4 | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -68,6 +69,9 @@ v1.1 decisions pending ().
 - [Phase 12-whale-tracker-restoration]: Token ID read from 'asset' field matching real Polymarket API schema (not legacy 'asset_id')
 - [Phase 13-position-re-evaluation-agent]: _invoke_reeval() returns raw dict instead of ClaudeAnalysis to capture news_summary field not in ClaudeAnalysis dataclass
 - [Phase 13-position-re-evaluation-agent]: material_change threshold is 10 percentage points (abs shift > 10); SCOUT_REEVAL_MODEL env var defaults to sonnet
+- [Phase 13-position-re-evaluation-agent]: TelegramNotifier passed as optional parameter to evaluate_all_open (not stored on evaluator) — keeps notifier optional, no Telegram config = no crash
+- [Phase 13-position-re-evaluation-agent]: Alert failure wrapped in try/except inside evaluate_all_open loop — non-fatal, evaluation results always returned
+- [Phase 13-position-re-evaluation-agent]: scout reeval is a top-level CLI command independent from run-daily, ensuring true process independence
 
 ### Pending Todos
 
@@ -81,6 +85,6 @@ None.
 
 ## Session Continuity
 
-Last session: 2026-03-30T13:21:33.317Z
-Stopped at: Completed 13-position-re-evaluation-agent/13-01-PLAN.md
+Last session: 2026-03-30T13:28:04.110Z
+Stopped at: Completed 13-position-re-evaluation-agent/13-02-PLAN.md
 Resume file: None

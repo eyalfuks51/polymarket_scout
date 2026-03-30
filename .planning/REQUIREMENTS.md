@@ -21,7 +21,7 @@ Requirements for milestone v1.1: Self-Improving Intelligence & Production Harden
 ### Intelligence
 
 - [x] **INTL-01**: Daily agent re-evaluates open positions against fresh news via web search
-- [ ] **INTL-02**: Agent sends Telegram alert when position probability changes >10% from original estimate
+- [x] **INTL-02**: Agent sends Telegram alert when position probability changes >10% from original estimate
 - [x] **INTL-03**: Re-evaluation results are persisted to database with timestamp and reasoning
 
 ## v2 Requirements
@@ -66,7 +66,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | QUAL-01 | Phase 10 | Complete |
 | QUAL-02 | Phase 12 | Complete |
 | INTL-01 | Phase 13 | Complete |
-| INTL-02 | Phase 13 | Pending |
+| INTL-02 | Phase 13 | Complete |
 | INTL-03 | Phase 13 | Complete |
 
 **Coverage:**
