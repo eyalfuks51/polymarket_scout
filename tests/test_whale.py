@@ -13,7 +13,10 @@ from scout.analysis.whale import WhaleSignal, WhaleTracker
 
 
 # ---------------------------------------------------------------------------
-# Helpers
+# Helpers — updated to match REAL Polymarket Data API shape
+#   - timestamp is in SECONDS (int), not milliseconds
+#   - size and price are JSON numbers (float), not strings
+#   - field is "asset" (not "asset_id")
 # ---------------------------------------------------------------------------
 
 def _make_trade(
@@ -24,31 +27,33 @@ def _make_trade(
     token_id: str = "token-abc",
     timestamp: int | None = None,
 ) -> dict:
-    """Build a synthetic trade dict matching the Data API schema."""
+    """Build a synthetic trade dict matching the real Data API schema.
+
+    Uses seconds-based timestamps, numeric size/price, and "asset" field
+    to match the live Polymarket Data API response shape.
+    """
     if timestamp is None:
-        # Default: recent enough (now - 1 hour in ms)
-        ts_ms = int(
+        # Default: recent enough (now - 1 hour in SECONDS)
+        ts_s = int(
             (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=1)).timestamp()
-            * 1000
         )
-        timestamp = ts_ms
+        timestamp = ts_s
     return {
         "proxyWallet": proxy_wallet,
         "side": side,
-        "size": str(size_usd),
-        "price": str(price),
-        "asset_id": token_id,
-        "timestamp": str(timestamp),
+        "size": size_usd,       # numeric float, not string
+        "price": price,         # numeric float, not string
+        "asset": token_id,      # "asset", not "asset_id"
+        "timestamp": timestamp, # seconds int, not milliseconds
     }
 
 
 def _old_trade(proxy_wallet: str, side: str) -> dict:
     """Trade that's 48 hours old — outside the default lookback window."""
-    ts_ms = int(
+    ts_s = int(
         (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=48)).timestamp()
-        * 1000
     )
-    return _make_trade(proxy_wallet, side, timestamp=ts_ms)
+    return _make_trade(proxy_wallet, side, timestamp=ts_s)
 
 
 # ---------------------------------------------------------------------------
@@ -293,3 +298,161 @@ class TestGetSignal:
         # persist should have been called — session.add called at least once
         assert session.add.call_count == 1
         await tracker.close()
+
+
+# ---------------------------------------------------------------------------
+# Bug-fix regression tests (Phase 12 — whale tracker restoration)
+# ---------------------------------------------------------------------------
+
+class TestTimestampSecondsBugFix:
+    """Regression tests for the timestamp unit mismatch bug (Phase 12).
+
+    The original code multiplied the cutoff by 1000 (treating it as ms),
+    but the API returns timestamps in seconds. This caused ALL trades to be
+    silently discarded because 1.77e9 (seconds) < 1.77e12 (ms cutoff).
+    """
+
+    def _make_response(self, trades: list[dict]) -> httpx.Response:
+        return httpx.Response(
+            200,
+            json=trades,
+            request=httpx.Request("GET", "https://data-api.polymarket.com/trades"),
+        )
+
+    @pytest.mark.asyncio
+    async def test_seconds_timestamp_recent_trade_kept(self):
+        """Trade with seconds-based timestamp 1 hour ago must NOT be filtered out."""
+        ts_seconds = int(
+            (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=1)).timestamp()
+        )
+        trade = {
+            "proxyWallet": "wallet-A",
+            "side": "BUY",
+            "size": 8000.0,
+            "price": 0.7,
+            "asset": "tok-1",
+            "timestamp": ts_seconds,  # seconds, NOT milliseconds
+        }
+        transport = httpx.MockTransport(
+            handler=lambda req: self._make_response([trade])
+        )
+        client = httpx.AsyncClient(
+            base_url="https://data-api.polymarket.com", transport=transport
+        )
+        tracker = WhaleTracker(http=client, lookback_hours=24)
+        result = await tracker.fetch_whale_trades("cond-1")
+        # With the bug: 1.77e9 < 1.77e12 → result would be empty
+        # With the fix: comparison is in seconds → result has 1 trade
+        assert len(result) == 1, (
+            f"Expected 1 trade but got {len(result)}. "
+            "Timestamp unit mismatch bug: cutoff must be in seconds, not milliseconds."
+        )
+        await tracker.close()
+
+    @pytest.mark.asyncio
+    async def test_seconds_timestamp_old_trade_filtered(self):
+        """Trade with seconds-based timestamp 48 hours ago must be filtered out."""
+        ts_seconds = int(
+            (datetime.datetime.now(datetime.timezone.utc) - datetime.timedelta(hours=48)).timestamp()
+        )
+        trade = {
+            "proxyWallet": "wallet-B",
+            "side": "SELL",
+            "size": 6000.0,
+            "price": 0.3,
+            "asset": "tok-2",
+            "timestamp": ts_seconds,
+        }
+        transport = httpx.MockTransport(
+            handler=lambda req: self._make_response([trade])
+        )
+        client = httpx.AsyncClient(
+            base_url="https://data-api.polymarket.com", transport=transport
+        )
+        tracker = WhaleTracker(http=client, lookback_hours=24)
+        result = await tracker.fetch_whale_trades("cond-1")
+        assert len(result) == 0, "48-hour-old trade should be filtered out with 24h lookback"
+        await tracker.close()
+
+    @pytest.mark.asyncio
+    async def test_default_min_trade_usd_is_5000(self):
+        """Default min_trade_usd must be $5,000 (not $10,000)."""
+        captured: list[httpx.Request] = []
+
+        def handler(req: httpx.Request) -> httpx.Response:
+            captured.append(req)
+            return httpx.Response(200, json=[], request=req)
+
+        transport = httpx.MockTransport(handler=handler)
+        client = httpx.AsyncClient(
+            base_url="https://data-api.polymarket.com", transport=transport
+        )
+        tracker = WhaleTracker(http=client)
+        await tracker.fetch_whale_trades("cond-xyz")  # use default min_trade_usd
+        await tracker.close()
+
+        assert len(captured) == 1
+        assert "filterAmount=5000" in str(captured[0].url), (
+            "Default filterAmount must be 5000 (not 10000). "
+            "Lower threshold captures more real whale activity."
+        )
+
+
+class TestAssetFieldBugFix:
+    """Regression tests for the asset_id → asset field name bug (Phase 12).
+
+    The original code read trade.get("asset_id", "") but the real API
+    returns the field as "asset". This caused all persisted rows to have
+    an empty token_id.
+    """
+
+    def test_persist_reads_asset_field_not_asset_id(self):
+        """persist_whale_trades must populate token_id from 'asset', not 'asset_id'."""
+        trade = {
+            "proxyWallet": "wallet-A",
+            "side": "BUY",
+            "size": 8000.0,
+            "price": 0.7,
+            "asset": "correct-token-id",   # real API field name
+            # note: no "asset_id" key — real API doesn't have it
+            "timestamp": int(datetime.datetime.now(datetime.timezone.utc).timestamp()),
+        }
+        added_rows = []
+        session = MagicMock()
+        session.add.side_effect = added_rows.append
+
+        tracker = WhaleTracker()
+        tracker.persist_whale_trades([trade], session, condition_id="cond-1")
+
+        assert len(added_rows) == 1
+        row = added_rows[0]
+        assert row.token_id == "correct-token-id", (
+            f"token_id should be 'correct-token-id' but got '{row.token_id}'. "
+            "Bug: code was reading 'asset_id' instead of 'asset'."
+        )
+
+    def test_aggregate_handles_numeric_size(self):
+        """aggregate_whale_signal must handle numeric (float) size values from real API."""
+        trades = [
+            {
+                "proxyWallet": "wallet-A",
+                "side": "BUY",
+                "size": 9576.85,   # float, not string
+                "price": 0.965,
+                "asset": "tok-1",
+                "timestamp": int(datetime.datetime.now(datetime.timezone.utc).timestamp()),
+            },
+            {
+                "proxyWallet": "wallet-B",
+                "side": "BUY",
+                "size": 5432.10,
+                "price": 0.97,
+                "asset": "tok-1",
+                "timestamp": int(datetime.datetime.now(datetime.timezone.utc).timestamp()),
+            },
+        ]
+        tracker = WhaleTracker()
+        sig = tracker.aggregate_whale_signal("cond-1", trades)
+        assert sig.total_volume_usd == pytest.approx(15_008.95, rel=1e-4)
+        assert sig.yes_whale_count == 2
+        assert sig.aligned is True
