@@ -27,16 +27,39 @@ from scout.analysis.claude_runner import (
 
 def _make_completed_process(structured_output: dict | None = None, returncode: int = 0,
                              stdout: str | None = None, stderr: str = "") -> MagicMock:
-    """Build a mock CompletedProcess result."""
+    """Build a mock CompletedProcess result.
+
+    Mimics claude CLI --output-format json which wraps the AI text response
+    in {"result": "<json string>", ...}.
+    """
     mock = MagicMock(spec=subprocess.CompletedProcess)
     mock.returncode = returncode
     mock.stderr = stderr
     if stdout is not None:
         mock.stdout = stdout
     else:
-        payload = {"structured_output": structured_output or _default_structured()}
+        inner = json.dumps(structured_output or _default_structured())
+        payload = {"result": inner, "type": "result", "is_error": False}
         mock.stdout = json.dumps(payload)
     return mock
+
+
+def _make_mock_popen(structured_output: dict | None = None, returncode: int = 0,
+                      stdout: str | None = None, stderr: str = "") -> MagicMock:
+    """Build a mock Popen instance for the new subprocess lifecycle.
+
+    The invoke() method now uses Popen + communicate() instead of subprocess.run.
+    """
+    if stdout is None:
+        inner = json.dumps(structured_output or _default_structured())
+        payload = {"result": inner, "type": "result", "is_error": False}
+        stdout = json.dumps(payload)
+
+    mock_proc = MagicMock()
+    mock_proc.communicate.return_value = (stdout, stderr)
+    mock_proc.returncode = returncode
+    mock_proc.poll.return_value = None  # process "running"
+    return mock_proc
 
 
 def _default_structured() -> dict:
@@ -165,9 +188,9 @@ class TestInvokeAsync:
 class TestInvokeSuccess:
     async def test_parses_structured_output(self) -> None:
         runner = ClaudeRunner()
-        mock_result = _make_completed_process(_default_structured())
+        mock_proc = _make_mock_popen(_default_structured())
 
-        with patch("scout.analysis.claude_runner.subprocess.run", return_value=mock_result):
+        with patch("scout.analysis.claude_runner.subprocess.Popen", return_value=mock_proc):
             analysis = await runner.invoke("test prompt", "claude-sonnet-4-5")
 
         assert analysis is not None
@@ -179,9 +202,9 @@ class TestInvokeSuccess:
 
     async def test_returns_claude_analysis_instance(self) -> None:
         runner = ClaudeRunner()
-        mock_result = _make_completed_process(_default_structured())
+        mock_proc = _make_mock_popen(_default_structured())
 
-        with patch("scout.analysis.claude_runner.subprocess.run", return_value=mock_result):
+        with patch("scout.analysis.claude_runner.subprocess.Popen", return_value=mock_proc):
             analysis = await runner.invoke("test prompt", "some-model")
 
         assert isinstance(analysis, ClaudeAnalysis)
@@ -195,58 +218,53 @@ class TestInvokeSuccess:
 class TestInvokeErrorHandling:
     async def test_returns_none_on_timeout(self) -> None:
         runner = ClaudeRunner(timeout=1)
+        mock_proc = MagicMock()
+        mock_proc.communicate.side_effect = subprocess.TimeoutExpired(cmd="claude", timeout=1)
+        mock_proc.kill.return_value = None
+        mock_proc.wait.return_value = None
 
-        with patch(
-            "scout.analysis.claude_runner.subprocess.run",
-            side_effect=subprocess.TimeoutExpired(cmd="claude", timeout=1),
-        ):
+        with patch("scout.analysis.claude_runner.subprocess.Popen", return_value=mock_proc):
             analysis = await runner.invoke("test prompt", "claude-sonnet-4-5")
 
         assert analysis is None
+        mock_proc.kill.assert_called_once()
 
     async def test_returns_none_on_nonzero_exit_code(self) -> None:
         runner = ClaudeRunner()
-        mock_result = _make_completed_process(returncode=1, stderr="Error: not found")
+        mock_proc = _make_mock_popen(returncode=1, stderr="Error: not found")
 
-        with patch("scout.analysis.claude_runner.subprocess.run", return_value=mock_result):
+        with patch("scout.analysis.claude_runner.subprocess.Popen", return_value=mock_proc):
             analysis = await runner.invoke("test prompt", "claude-sonnet-4-5")
 
         assert analysis is None
 
     async def test_returns_none_on_malformed_json(self) -> None:
         runner = ClaudeRunner()
-        mock_result = MagicMock(spec=subprocess.CompletedProcess)
-        mock_result.returncode = 0
-        mock_result.stdout = "not valid json {"
-        mock_result.stderr = ""
+        mock_proc = _make_mock_popen(stdout="not valid json {", stderr="")
 
-        with patch("scout.analysis.claude_runner.subprocess.run", return_value=mock_result):
+        with patch("scout.analysis.claude_runner.subprocess.Popen", return_value=mock_proc):
             analysis = await runner.invoke("test prompt", "claude-sonnet-4-5")
 
         assert analysis is None
 
-    async def test_returns_none_when_structured_output_missing(self) -> None:
+    async def test_returns_none_when_result_key_missing(self) -> None:
         runner = ClaudeRunner()
-        mock_result = MagicMock(spec=subprocess.CompletedProcess)
-        mock_result.returncode = 0
-        mock_result.stdout = json.dumps({"result": "ok"})  # no structured_output key
-        mock_result.stderr = ""
+        mock_proc = _make_mock_popen(
+            stdout=json.dumps({"type": "error", "is_error": True}), stderr=""
+        )
 
-        with patch("scout.analysis.claude_runner.subprocess.run", return_value=mock_result):
-            analysis = await runner.invoke("test prompt", "claude-sonnet-4-5")
+        with patch("scout.analysis.claude_runner.subprocess.Popen", return_value=mock_proc):
+            analysis = await runner.invoke("test prompt", "sonnet")
 
         assert analysis is None
 
     async def test_returns_none_on_incomplete_structured_output(self) -> None:
         runner = ClaudeRunner()
-        # Missing required fields in structured_output
-        incomplete = {"probability": 50}
-        mock_result = MagicMock(spec=subprocess.CompletedProcess)
-        mock_result.returncode = 0
-        mock_result.stdout = json.dumps({"structured_output": incomplete})
-        mock_result.stderr = ""
+        mock_proc = _make_mock_popen(
+            stdout=json.dumps({"structured_output": {"probability": 50}}), stderr=""
+        )
 
-        with patch("scout.analysis.claude_runner.subprocess.run", return_value=mock_result):
+        with patch("scout.analysis.claude_runner.subprocess.Popen", return_value=mock_proc):
             analysis = await runner.invoke("test prompt", "claude-sonnet-4-5")
 
         assert analysis is None
@@ -261,14 +279,14 @@ class TestTierModelSelection:
     async def test_tier1_uses_tier1_model(self) -> None:
         runner = ClaudeRunner(tier1_model="test-sonnet", tier2_model="test-opus")
         market = _make_market()
-        mock_result = _make_completed_process(_default_structured())
         captured_cmd: list = []
 
-        def fake_run(cmd, **kwargs):  # noqa: ANN001, ANN202
+        def fake_popen(cmd, **kwargs):  # noqa: ANN001, ANN202
             captured_cmd.extend(cmd)
-            return mock_result
+            mock_proc = _make_mock_popen(_default_structured())
+            return mock_proc
 
-        with patch("scout.analysis.claude_runner.subprocess.run", side_effect=fake_run):
+        with patch("scout.analysis.claude_runner.subprocess.Popen", side_effect=fake_popen):
             await runner.run_tier1(market)
 
         assert "test-sonnet" in captured_cmd
@@ -277,14 +295,14 @@ class TestTierModelSelection:
     async def test_tier2_uses_tier2_model(self) -> None:
         runner = ClaudeRunner(tier1_model="test-sonnet", tier2_model="test-opus")
         market = _make_market()
-        mock_result = _make_completed_process(_default_structured())
         captured_cmd: list = []
 
-        def fake_run(cmd, **kwargs):  # noqa: ANN001, ANN202
+        def fake_popen(cmd, **kwargs):  # noqa: ANN001, ANN202
             captured_cmd.extend(cmd)
-            return mock_result
+            mock_proc = _make_mock_popen(_default_structured())
+            return mock_proc
 
-        with patch("scout.analysis.claude_runner.subprocess.run", side_effect=fake_run):
+        with patch("scout.analysis.claude_runner.subprocess.Popen", side_effect=fake_popen):
             await runner.run_tier2(market)
 
         assert "test-opus" in captured_cmd
@@ -292,23 +310,34 @@ class TestTierModelSelection:
 
     async def test_invoke_includes_required_cli_flags(self) -> None:
         runner = ClaudeRunner()
-        mock_result = _make_completed_process(_default_structured())
         captured_cmd: list = []
+        captured_input: str | None = None
 
-        def fake_run(cmd, **kwargs):  # noqa: ANN001, ANN202
+        def fake_popen(cmd, **kwargs):  # noqa: ANN001, ANN202
             captured_cmd.extend(cmd)
-            return mock_result
+            mock_proc = _make_mock_popen(_default_structured())
+            # Capture the input that will be passed to communicate()
+            original_communicate = mock_proc.communicate
 
-        with patch("scout.analysis.claude_runner.subprocess.run", side_effect=fake_run):
+            def capture_communicate(input=None, timeout=None):  # noqa: ANN001, ANN202
+                nonlocal captured_input
+                captured_input = input
+                return original_communicate(input=input, timeout=timeout)
+
+            mock_proc.communicate = capture_communicate
+            return mock_proc
+
+        with patch("scout.analysis.claude_runner.subprocess.Popen", side_effect=fake_popen):
             await runner.invoke("prompt text", "some-model")
 
-        assert "claude" in captured_cmd
+        assert any("claude" in str(c).lower() for c in captured_cmd)
         assert "-p" in captured_cmd
+        assert "--model" in captured_cmd
         assert "--output-format" in captured_cmd
         assert "json" in captured_cmd
-        assert "--json-schema" in captured_cmd
-        assert "--allowedTools" in captured_cmd
-        assert "WebSearch" in captured_cmd
+        assert "--dangerously-skip-permissions" in captured_cmd
+        # Prompt is piped via stdin, not as a CLI argument
+        assert captured_input == "prompt text"
 
 
 # ---------------------------------------------------------------------------

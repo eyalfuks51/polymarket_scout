@@ -7,16 +7,57 @@ event loop is never blocked during long-running (60-180s) Claude calls.
 from __future__ import annotations
 
 import asyncio
-import functools
 import json
 import logging
 import os
+import platform
 import re
+import shutil
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
 
 logger = logging.getLogger("scout.analysis.claude_runner")
+
+# On Windows, subprocess.run(["claude", ...]) can't find "claude.cmd".
+# Resolve the full path once at import time via shutil.which.
+_CLAUDE_BIN = shutil.which("claude") or "claude"
+_IS_WINDOWS = platform.system() == "Windows"
+
+
+def _extract_json(text: str) -> dict | list | None:
+    """Extract a JSON object from text that may contain preamble or markdown.
+
+    Tries a direct parse first. If that fails, finds the first '{' and last '}'
+    and parses the substring — handles cases where the CLI wraps JSON in
+    markdown fences or explanatory text.
+    """
+    text = text.strip()
+    # Fast path: output is already clean JSON
+    try:
+        return json.loads(text)
+    except (json.JSONDecodeError, ValueError):
+        pass
+
+    # Strip markdown code fences if present
+    if "```" in text:
+        # Remove ```json ... ``` wrappers
+        text = re.sub(r"```(?:json)?\s*\n?", "", text).strip()
+        try:
+            return json.loads(text)
+        except (json.JSONDecodeError, ValueError):
+            pass
+
+    # Last resort: extract the outermost { ... } substring
+    first = text.find("{")
+    last = text.rfind("}")
+    if first != -1 and last > first:
+        try:
+            return json.loads(text[first : last + 1])
+        except (json.JSONDecodeError, ValueError):
+            pass
+
+    return None
 
 # ---------------------------------------------------------------------------
 # Paths
@@ -113,10 +154,10 @@ class ClaudeRunner:
             max_description_chars: Truncation limit for market descriptions.
         """
         self.tier1_model = tier1_model or os.environ.get(
-            "SCOUT_TIER1_MODEL", "claude-sonnet-4-5"
+            "SCOUT_TIER1_MODEL", "sonnet"
         )
         self.tier2_model = tier2_model or os.environ.get(
-            "SCOUT_TIER2_MODEL", "claude-opus-4-5"
+            "SCOUT_TIER2_MODEL", "opus"
         )
         self.timeout = timeout
         self.max_description_chars = max_description_chars
@@ -192,10 +233,10 @@ class ClaudeRunner:
     async def invoke(self, prompt: str, model: str) -> ClaudeAnalysis | None:
         """Invoke the claude CLI and parse the structured JSON response.
 
-        CRITICAL: This method is async and uses asyncio.run_in_executor to
-        offload the blocking subprocess.run call to a thread pool.  This
-        prevents the event loop from freezing for the 60-180 seconds that
-        Claude takes to respond (RESEARCH.md Pitfall 2).
+        Uses subprocess.Popen (not subprocess.run) so the process handle is
+        accessible for cancellation cleanup — when the asyncio task is
+        cancelled (e.g. Ctrl+C, pipeline shutdown), the subprocess is killed
+        immediately to prevent orphaned processes.
 
         Args:
             prompt: Rendered prompt string to send via -p.
@@ -205,34 +246,49 @@ class ClaudeRunner:
             ClaudeAnalysis dataclass on success, or None on any error.
         """
         cmd = [
-            "claude",
+            _CLAUDE_BIN,
             "-p",
-            prompt,
             "--model",
             model,
             "--output-format",
             "json",
-            "--json-schema",
-            json.dumps(JSON_SCHEMA),
-            "--allowedTools",
-            "WebSearch",
+            "--dangerously-skip-permissions",
         ]
 
         loop = asyncio.get_event_loop()
-        try:
-            result = await loop.run_in_executor(
-                None,
-                functools.partial(
-                    subprocess.run,
-                    cmd,
-                    capture_output=True,
-                    text=True,
-                    timeout=self.timeout,
-                ),
+        proc = None
+
+        def _run_subprocess():
+            nonlocal proc
+            proc = subprocess.Popen(
+                cmd,
+                stdin=subprocess.PIPE,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
+                text=True,
+                encoding="utf-8",
+                shell=_IS_WINDOWS,
             )
+            try:
+                stdout, stderr = proc.communicate(input=prompt, timeout=self.timeout)
+            except subprocess.TimeoutExpired:
+                proc.kill()
+                proc.wait()
+                raise
+            return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
+
+        try:
+            result = await loop.run_in_executor(None, _run_subprocess)
         except subprocess.TimeoutExpired:
             logger.error("claude CLI timed out after %ds for model %s", self.timeout, model)
             return None
+        except asyncio.CancelledError:
+            # Kill subprocess if task is cancelled (Ctrl+C, pipeline shutdown)
+            if proc is not None and proc.poll() is None:
+                proc.kill()
+                proc.wait()
+                logger.warning("Killed claude subprocess due to task cancellation")
+            raise
 
         if result.returncode != 0:
             logger.error(
@@ -242,25 +298,48 @@ class ClaudeRunner:
             )
             return None
 
-        try:
-            data = json.loads(result.stdout)
-        except json.JSONDecodeError as exc:
-            logger.error("Failed to parse claude CLI output as JSON: %s", exc)
+        stdout = result.stdout or ""
+        logger.debug("Raw claude output: %s", stdout[:500])
+
+        data = _extract_json(stdout)
+        if data is None:
+            logger.error(
+                "Failed to parse claude CLI output as JSON. First 300 chars: %s",
+                stdout[:300],
+            )
             return None
 
-        try:
-            structured = data["structured_output"]
-        except KeyError:
+        # --output-format json wraps the AI response in {"result": "...", ...}.
+        # The "result" value is a text string containing the JSON we asked for.
+        if isinstance(data, dict) and "result" in data:
+            result_text = data["result"]
+            logger.debug("claude result field (first 300 chars): %s", str(result_text)[:300])
+            # result is a text string — parse the inner JSON
+            if isinstance(result_text, str):
+                structured = _extract_json(result_text)
+            elif isinstance(result_text, dict):
+                structured = result_text
+            else:
+                logger.error("Unexpected result type: %s", type(result_text))
+                return None
+        elif isinstance(data, dict) and "probability" in data:
+            # Direct analysis object (no wrapper)
+            structured = data
+        else:
             logger.error(
-                "claude CLI output missing 'structured_output' key. Keys: %s",
+                "claude CLI output missing 'result' key. Keys: %s",
                 list(data.keys()) if isinstance(data, dict) else type(data),
             )
+            return None
+
+        if structured is None or not isinstance(structured, dict):
+            logger.error("Failed to parse analysis JSON from result field")
             return None
 
         try:
             return ClaudeAnalysis(**structured)
         except (TypeError, KeyError) as exc:
-            logger.error("Failed to construct ClaudeAnalysis from structured_output: %s", exc)
+            logger.error("Failed to construct ClaudeAnalysis from result: %s", exc)
             return None
 
     # ------------------------------------------------------------------

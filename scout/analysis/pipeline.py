@@ -11,6 +11,7 @@ Wires together all Phase 2 components:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import os
 
@@ -65,7 +66,69 @@ class AnalysisPipeline:
         # Guard: max Tier 2 calls per run to prevent runaway Opus usage
         self._max_tier2_per_run = int(os.environ.get("SCOUT_MAX_TIER2", "5"))
 
-    async def run(self, candidates: list[dict]) -> list[dict]:
+        # Concurrency control for Tier 1 analysis (default 3, set to 1 for debug)
+        self._max_parallel = int(os.environ.get("SCOUT_MAX_PARALLEL", "3"))
+
+    async def _analyze_tier1(
+        self, candidate: dict, semaphore: asyncio.Semaphore
+    ) -> dict | None:
+        """Run Tier 1 analysis for a single candidate under semaphore control.
+
+        Returns:
+            Dict with 'analyzed' entry and optional 'tier1' pass-through,
+            or None if the invocation returned no result.
+        """
+        condition_id = candidate.get("condition_id", "?")
+
+        async with semaphore:
+            try:
+                analysis = await self._claude_runner.run_tier1(candidate)
+            except Exception as exc:  # noqa: BLE001
+                logger.error("Tier 1 error for %s: %s", condition_id, exc)
+                return None
+
+        if analysis is None:
+            logger.info("Skipped %s: Tier 1 invocation returned None", condition_id)
+            return None
+
+        edge = calculate_edge(analysis.probability, candidate["yes_price"])
+
+        analyzed_entry = {
+            "condition_id": condition_id,
+            "question": candidate.get("question", ""),
+            "yes_price": candidate.get("yes_price", 0.0),
+            "edge": edge,
+            "ai_probability": analysis.probability,
+            "confidence": analysis.confidence,
+            "recommended_side": analysis.recommended_side,
+            "volume_24h": candidate.get("volume_24h", 0.0),
+            "liquidity": candidate.get("liquidity", 0.0),
+            "hours_to_expiry": candidate.get("hours_to_expiry", 0.0),
+        }
+
+        # Filter: LOW confidence
+        if analysis.confidence == "LOW":
+            logger.info("Skipped %s: Tier 1 LOW confidence (AI-04)", condition_id)
+            return {"analyzed": analyzed_entry, "tier1": None}
+
+        # Filter: insufficient edge
+        if edge < self.config.min_edge:
+            logger.info(
+                "Skipped %s: Tier 1 no edge (edge=%.3f, min=%.3f)",
+                condition_id,
+                edge,
+                self.config.min_edge,
+            )
+            return {"analyzed": analyzed_entry, "tier1": None}
+
+        tier1_item = {
+            **candidate,
+            "tier1_analysis": analysis,
+            "tier1_edge": edge,
+        }
+        return {"analyzed": analyzed_entry, "tier1": tier1_item}
+
+    async def run(self, candidates: list[dict]) -> tuple[list[dict], list[dict]]:
         """Orchestrate the full two-tier analysis pipeline.
 
         Steps:
@@ -80,50 +143,33 @@ class AnalysisPipeline:
             candidates: List of candidate market dicts from get_candidates_from_db.
 
         Returns:
-            List of recommendation dicts ready for upsert_recommendations.
+            Tuple of (recommendations, all_analyzed) where all_analyzed
+            contains every market that got a Tier 1 result with its edge.
         """
         # ----------------------------------------------------------------
-        # Step 1: Tier 1 scan (Sonnet) — filters by confidence + edge
+        # Step 1: Tier 1 scan (Sonnet) — concurrent with semaphore gate
         # ----------------------------------------------------------------
+        semaphore = asyncio.Semaphore(self._max_parallel)
+        tier1_tasks = [self._analyze_tier1(c, semaphore) for c in candidates]
+        results = await asyncio.gather(*tier1_tasks, return_exceptions=True)
+
         tier1_results: list[dict] = []
-
-        for candidate in candidates:
-            condition_id = candidate.get("condition_id", "?")
-            analysis = await self._claude_runner.run_tier1(candidate)
-
-            if analysis is None:
-                logger.info("Skipped %s: Tier 1 invocation returned None", condition_id)
+        all_analyzed: list[dict] = []
+        for r in results:
+            if isinstance(r, Exception):
+                logger.error("Tier 1 task exception: %s", r)
                 continue
-
-            if analysis.confidence == "LOW":
-                logger.info(
-                    "Skipped %s: Tier 1 LOW confidence (AI-04)", condition_id
-                )
+            if r is None:
                 continue
-
-            edge = calculate_edge(analysis.probability, candidate["yes_price"])
-
-            if edge < self.config.min_edge:
-                logger.info(
-                    "Skipped %s: Tier 1 no edge (edge=%.3f, min=%.3f)",
-                    condition_id,
-                    edge,
-                    self.config.min_edge,
-                )
-                continue
-
-            tier1_results.append(
-                {
-                    **candidate,
-                    "tier1_analysis": analysis,
-                    "tier1_edge": edge,
-                }
-            )
+            all_analyzed.append(r["analyzed"])
+            if r["tier1"] is not None:
+                tier1_results.append(r["tier1"])
 
         logger.info(
-            "Tier 1: %d/%d candidates passed confidence+edge filter",
+            "Tier 1: %d/%d candidates passed confidence+edge filter (max_parallel=%d)",
             len(tier1_results),
             len(candidates),
+            self._max_parallel,
         )
 
         # ----------------------------------------------------------------
@@ -280,7 +326,7 @@ class AnalysisPipeline:
             len(recommendations),
             len(candidates),
         )
-        return recommendations
+        return recommendations, all_analyzed
 
     async def close(self) -> None:
         """Close the whale tracker HTTP client."""
@@ -295,7 +341,7 @@ class AnalysisPipeline:
 async def run_analysis(
     config: RulesConfig | None = None,
     balance: float = 200.0,
-) -> list[dict]:
+) -> tuple[list[dict], list[dict]]:
     """Run the full analysis pipeline and persist recommendations to DB.
 
     This is the single entry point the Phase 4 CLI scheduler will call.
@@ -308,7 +354,8 @@ async def run_analysis(
         balance: Portfolio balance in USD for Kelly sizing.
 
     Returns:
-        List of recommendation dicts that were upserted.
+        Tuple of (recommendations, all_analyzed) where all_analyzed
+        contains every market that got a Tier 1 result.
     """
     if config is None:
         config = RulesConfig()
@@ -320,13 +367,13 @@ async def run_analysis(
         candidates = get_candidates_from_db(session)
         logger.info("Fetched %d candidates from DB", len(candidates))
 
-        recommendations = await pipeline.run(candidates)
+        recommendations, all_analyzed = await pipeline.run(candidates)
 
         if recommendations:
             count = upsert_recommendations(session, recommendations)
             logger.info("Upserted %d recommendation(s)", count)
 
-        return recommendations
+        return recommendations, all_analyzed
     finally:
         await pipeline.close()
         session.close()
