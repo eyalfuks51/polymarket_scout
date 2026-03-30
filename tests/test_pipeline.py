@@ -6,6 +6,8 @@ use in-memory SQLite so no real network calls or disk I/O are needed.
 
 from __future__ import annotations
 
+import asyncio
+import os
 from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
@@ -135,7 +137,7 @@ class TestPipelineHappyPath:
         pipeline._whale_tracker.close = AsyncMock()
 
         candidates = [_make_candidate(yes_price=0.45)]
-        recommendations = await pipeline.run(candidates)
+        recommendations, all_analyzed = await pipeline.run(candidates)
 
         assert len(recommendations) == 1
         rec = recommendations[0]
@@ -162,7 +164,7 @@ class TestPipelineHappyPath:
         pipeline._whale_tracker.get_signal = AsyncMock(return_value=whale)
         pipeline._whale_tracker.close = AsyncMock()
 
-        recs = await pipeline.run([_make_candidate(yes_price=0.40)])
+        recs, _ = await pipeline.run([_make_candidate(yes_price=0.40)])
         assert len(recs) == 1
 
         required_fields = {
@@ -202,7 +204,7 @@ class TestTier1Filtering:
         pipeline._whale_tracker.get_signal = AsyncMock(return_value=_make_whale_signal())
         pipeline._whale_tracker.close = AsyncMock()
 
-        recs = await pipeline.run([_make_candidate()])
+        recs, _ = await pipeline.run([_make_candidate()])
 
         assert len(recs) == 0
         tier2_mock.assert_not_called()
@@ -223,7 +225,7 @@ class TestTier1Filtering:
         pipeline._whale_tracker.get_signal = AsyncMock(return_value=_make_whale_signal())
         pipeline._whale_tracker.close = AsyncMock()
 
-        recs = await pipeline.run([_make_candidate(yes_price=0.49)])
+        recs, _ = await pipeline.run([_make_candidate(yes_price=0.49)])
 
         assert len(recs) == 0
         tier2_mock.assert_not_called()
@@ -239,7 +241,7 @@ class TestTier1Filtering:
         pipeline._whale_tracker = MagicMock()
         pipeline._whale_tracker.close = AsyncMock()
 
-        recs = await pipeline.run([_make_candidate()])
+        recs, _ = await pipeline.run([_make_candidate()])
         assert len(recs) == 0
 
 
@@ -264,7 +266,7 @@ class TestTier2Filtering:
         pipeline._whale_tracker.get_signal = AsyncMock(return_value=_make_whale_signal())
         pipeline._whale_tracker.close = AsyncMock()
 
-        recs = await pipeline.run([_make_candidate(yes_price=0.45)])
+        recs, _ = await pipeline.run([_make_candidate(yes_price=0.45)])
         assert len(recs) == 0
 
     async def test_max_tier2_limit_is_respected(self, session) -> None:
@@ -342,9 +344,9 @@ class TestRunAnalysisUsesbridge:
                 "composite_score": 0.7,
                 "position_size_usd": 10.0,
             }
-            with patch.object(AnalysisPipeline, "run", AsyncMock(return_value=[fake_rec])):
+            with patch.object(AnalysisPipeline, "run", AsyncMock(return_value=([fake_rec], []))):
                 with patch.object(AnalysisPipeline, "close", AsyncMock()):
-                    result = await run_analysis()
+                    result, _ = await run_analysis()
 
         mock_get_candidates.assert_called_once()
         mock_upsert.assert_called_once()
@@ -367,6 +369,176 @@ class TestEmptyCandidates:
         pipeline._whale_tracker = MagicMock()
         pipeline._whale_tracker.close = AsyncMock()
 
-        recs = await pipeline.run([])
+        recs, analyzed = await pipeline.run([])
         assert recs == []
+        assert analyzed == []
         pipeline._claude_runner.run_tier1.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# Tests: parallel Tier 1 execution
+# ---------------------------------------------------------------------------
+
+
+class TestParallelTier1:
+    """Tests for asyncio.Semaphore-gated concurrent Tier 1 analysis."""
+
+    async def test_parallel_tier1_respects_concurrency_limit(self, session) -> None:
+        """With max_parallel=2 and 5 candidates, never exceeds 2 concurrent."""
+        config = _make_rules_config()
+        pipeline = AnalysisPipeline(config=config, balance=1000.0, session=session)
+        pipeline._max_parallel = 2
+
+        max_concurrent = 0
+        current = 0
+        lock = asyncio.Lock()
+
+        async def _mock_tier1(market: dict) -> ClaudeAnalysis:
+            nonlocal max_concurrent, current
+            async with lock:
+                current += 1
+                if current > max_concurrent:
+                    max_concurrent = current
+            await asyncio.sleep(0.01)
+            async with lock:
+                current -= 1
+            return _make_analysis(probability=65, confidence="MEDIUM")
+
+        pipeline._claude_runner = MagicMock()
+        pipeline._claude_runner.run_tier1 = _mock_tier1
+        pipeline._claude_runner.run_tier2 = AsyncMock(return_value=_make_analysis())
+        pipeline._whale_tracker = MagicMock()
+        pipeline._whale_tracker.get_signal = AsyncMock(return_value=_make_whale_signal())
+        pipeline._whale_tracker.close = AsyncMock()
+
+        candidates = [
+            _make_candidate(condition_id=f"cond-{i:03d}", yes_price=0.40)
+            for i in range(5)
+        ]
+        recs, all_analyzed = await pipeline.run(candidates)
+
+        assert max_concurrent <= 2, f"Concurrency exceeded limit: {max_concurrent}"
+        assert len(all_analyzed) == 5
+
+    async def test_parallel_tier1_sequential_mode(self, session) -> None:
+        """With max_parallel=1, concurrency never exceeds 1 (sequential)."""
+        config = _make_rules_config()
+        pipeline = AnalysisPipeline(config=config, balance=1000.0, session=session)
+        pipeline._max_parallel = 1
+
+        max_concurrent = 0
+        current = 0
+        lock = asyncio.Lock()
+
+        async def _mock_tier1(market: dict) -> ClaudeAnalysis:
+            nonlocal max_concurrent, current
+            async with lock:
+                current += 1
+                if current > max_concurrent:
+                    max_concurrent = current
+            await asyncio.sleep(0.01)
+            async with lock:
+                current -= 1
+            return _make_analysis(probability=65, confidence="MEDIUM")
+
+        pipeline._claude_runner = MagicMock()
+        pipeline._claude_runner.run_tier1 = _mock_tier1
+        pipeline._claude_runner.run_tier2 = AsyncMock(return_value=_make_analysis())
+        pipeline._whale_tracker = MagicMock()
+        pipeline._whale_tracker.get_signal = AsyncMock(return_value=_make_whale_signal())
+        pipeline._whale_tracker.close = AsyncMock()
+
+        candidates = [
+            _make_candidate(condition_id=f"cond-{i:03d}", yes_price=0.40)
+            for i in range(3)
+        ]
+        recs, all_analyzed = await pipeline.run(candidates)
+
+        assert max_concurrent == 1, f"Sequential mode violated: max_concurrent={max_concurrent}"
+
+    async def test_parallel_tier1_results_correctness(self, session) -> None:
+        """Parallel Tier 1 produces correct filtering: LOW confidence and insufficient edge are filtered."""
+        config = _make_rules_config(min_edge=0.05)
+        pipeline = AnalysisPipeline(config=config, balance=1000.0, session=session)
+        pipeline._max_parallel = 3
+
+        # Candidate 0: prob=65, MEDIUM, yes_price=0.40 → edge ~0.248 → passes
+        # Candidate 1: prob=50, LOW, yes_price=0.45 → filtered by confidence
+        # Candidate 2: prob=70, HIGH, yes_price=0.40 → edge ~0.298 → passes
+        call_count = 0
+
+        async def _mock_tier1(market: dict) -> ClaudeAnalysis:
+            nonlocal call_count
+            cid = market["condition_id"]
+            if cid == "cond-000":
+                return _make_analysis(probability=65, confidence="MEDIUM")
+            elif cid == "cond-001":
+                return _make_analysis(probability=50, confidence="LOW")
+            else:
+                return _make_analysis(probability=70, confidence="HIGH")
+
+        tier2_mock = AsyncMock(return_value=_make_analysis(probability=65, confidence="MEDIUM"))
+        pipeline._claude_runner = MagicMock()
+        pipeline._claude_runner.run_tier1 = _mock_tier1
+        pipeline._claude_runner.run_tier2 = tier2_mock
+        pipeline._whale_tracker = MagicMock()
+        pipeline._whale_tracker.get_signal = AsyncMock(return_value=_make_whale_signal())
+        pipeline._whale_tracker.close = AsyncMock()
+
+        candidates = [
+            _make_candidate(condition_id="cond-000", yes_price=0.40),
+            _make_candidate(condition_id="cond-001", yes_price=0.45),
+            _make_candidate(condition_id="cond-002", yes_price=0.40),
+        ]
+        recs, all_analyzed = await pipeline.run(candidates)
+
+        # All 3 got Tier 1 results (none returned None) → 3 in all_analyzed
+        assert len(all_analyzed) == 3
+        # Only cond-000 and cond-002 pass confidence+edge filter → 2 passed to Tier 2
+        assert tier2_mock.call_count == 2
+
+    async def test_parallel_tier1_fault_isolation(self, session) -> None:
+        """If one Tier 1 call returns None, other candidates still complete."""
+        config = _make_rules_config()
+        pipeline = AnalysisPipeline(config=config, balance=1000.0, session=session)
+        pipeline._max_parallel = 3
+
+        async def _mock_tier1(market: dict) -> ClaudeAnalysis | None:
+            if market["condition_id"] == "cond-001":
+                return None  # Simulate failure
+            return _make_analysis(probability=65, confidence="MEDIUM")
+
+        pipeline._claude_runner = MagicMock()
+        pipeline._claude_runner.run_tier1 = _mock_tier1
+        pipeline._claude_runner.run_tier2 = AsyncMock(return_value=_make_analysis())
+        pipeline._whale_tracker = MagicMock()
+        pipeline._whale_tracker.get_signal = AsyncMock(return_value=_make_whale_signal())
+        pipeline._whale_tracker.close = AsyncMock()
+
+        candidates = [
+            _make_candidate(condition_id="cond-000", yes_price=0.40),
+            _make_candidate(condition_id="cond-001", yes_price=0.40),
+            _make_candidate(condition_id="cond-002", yes_price=0.40),
+        ]
+        recs, all_analyzed = await pipeline.run(candidates)
+
+        # Only 2 of 3 got non-None results
+        assert len(all_analyzed) == 2
+        analyzed_ids = {a["condition_id"] for a in all_analyzed}
+        assert "cond-001" not in analyzed_ids
+
+    async def test_max_parallel_env_var_default(self) -> None:
+        """SCOUT_MAX_PARALLEL defaults to 3 when env var not set."""
+        with patch.dict(os.environ, {}, clear=False):
+            # Ensure it's not set
+            os.environ.pop("SCOUT_MAX_PARALLEL", None)
+            config = _make_rules_config()
+            pipeline = AnalysisPipeline(config=config, balance=1000.0)
+            assert pipeline._max_parallel == 3
+
+    async def test_max_parallel_env_var_override(self) -> None:
+        """SCOUT_MAX_PARALLEL env var overrides the default."""
+        with patch.dict(os.environ, {"SCOUT_MAX_PARALLEL": "5"}):
+            config = _make_rules_config()
+            pipeline = AnalysisPipeline(config=config, balance=1000.0)
+            assert pipeline._max_parallel == 5
