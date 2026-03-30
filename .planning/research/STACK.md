@@ -1,157 +1,232 @@
 # Stack Research
 
 **Domain:** Prediction market analysis + paper trading system (Python backend, React frontend)
-**Researched:** 2026-03-28
-**Confidence:** HIGH (all versions verified against PyPI/npm as of research date)
+**Researched:** 2026-03-30 (v1.1 additions — do not replace, appended below v1.0 section)
+**Confidence:** HIGH (all new versions verified against PyPI/official docs as of research date)
 
-## Recommended Stack
+---
 
-### Core Technologies
+## v1.0 Stack (Validated — Do Not Re-Research)
 
-| Technology | Version | Purpose | Why Recommended |
-|------------|---------|---------|-----------------|
-| Python | 3.12+ | Backend runtime | Official Polymarket SDKs target Python; 3.12 brings performance improvements and better error messages. Avoid 3.13 until library ecosystem catches up. |
-| py-clob-client | 0.34.6 | Polymarket CLOB API — order books, prices, trades (whale data) | Official Polymarket Python SDK. Read endpoints are public (no auth needed for Phase 1). Actively maintained (last release Feb 2026). |
-| httpx | >=0.27,<0.29 | HTTP client for Gamma API (and general API calls) | The official Polymarket agents repo uses httpx. Supports both sync and async. Fully type-annotated. Required by python-telegram-bot as a hard dependency. |
-| anthropic | 0.86.0 | Claude AI probability estimation | Project constraint: Claude API only. Latest SDK as of Mar 2026. Supports structured outputs via tool use for reliable JSON responses from LLM. |
-| FastAPI | 0.135.2 | Backend REST API serving dashboard data | Project constraint. Async-native, auto-generates OpenAPI docs, Pydantic integration is first-class. Actively maintained. |
-| SQLAlchemy | 2.0.48 | ORM for SQLite persistence | Project constraint. Version 2.0 API is the current standard — use mapped_column() not Column(). Avoid 2.1 (beta) until stable. |
-| pydantic | 2.12.x | Data validation and market/trade models | FastAPI depends on it; use v2 API exclusively (BaseModel with model_validator, not validator). Pydantic v1 compatibility shims slow everything down. |
-| pydantic-settings | 2.13.1 | Config management via .env file | Replaces python-dotenv for typed config. Reads from .env automatically, supports field_validator, perfect for ANTHROPIC_API_KEY, TELEGRAM_BOT_TOKEN, risk params. |
-| python-telegram-bot | 22.7 | Telegram notifications and daily digest | Project constraint. v20+ uses async natively; v22.7 is current stable. Use Bot.send_message() directly (no Updater needed for send-only). Requires Python >=3.10. |
-| APScheduler | 3.11.2 | Daily automated scan scheduling | BackgroundScheduler runs in a thread alongside FastAPI. Cron triggers for daily digest. Simpler than Celery for a single-machine personal tool. |
-| React | 19.2.4 | Dashboard UI | Project constraint. v19 stable since Dec 2024, latest is 19.2.4. Server Components not needed here — standard SPA is correct. |
-| Vite | 8.x | Frontend build tool | Project constraint. v8 uses Rolldown for 10-30x faster builds. Standard for React + Tailwind in 2026. |
-| Tailwind CSS | 4.x | Dashboard styling | Project constraint. v4 changed setup completely — uses @tailwindcss/vite plugin, no tailwind.config.js needed. |
-| Recharts | 3.8.1 | Performance charts and P&L visualization | Project constraint. Composable, React-native charting. AreaChart for P&L over time, BarChart for edge scores. Works cleanly with Tailwind. |
+Already in production. See original research from 2026-03-28 above this section.
 
-### Supporting Libraries
+**Core runtime:** Python 3.12, FastAPI 0.135.x, SQLAlchemy 2.0.x + SQLite WAL, APScheduler 3.x
+**AI:** Claude CLI via subprocess (Anthropic SDK not used directly — `claude -p` invocations)
+**Frontend:** React 19 + Vite 8 + Tailwind v4 + Recharts 3.x
+**Notifications:** python-telegram-bot 22.x
+**HTTP:** httpx >=0.27,<0.29
 
-| Library | Version | Purpose | When to Use |
-|---------|---------|---------|-------------|
-| uvicorn | >=0.30 | ASGI server for FastAPI | Always — FastAPI requires an ASGI server. Use uvicorn[standard] for watchfiles-based reload in dev. |
-| python-dotenv | 2.x | Load .env in CLI scripts | For standalone CLI scripts that don't use the full FastAPI app context. pydantic-settings already handles .env for the app. |
-| tenacity | 8.x | Retry logic with exponential backoff | Wrap all Polymarket API calls and Claude API calls. Use @retry(wait=wait_exponential, stop=stop_after_attempt(3)). Do NOT write manual retry loops. |
-| structlog or logging | stdlib | Structured application logging | Project constraint specifies Python logging module. Use logging.getLogger(__name__) in every module with a common formatter configured at app startup. |
-| pytest | 8.x | Test framework | Unit tests for rules engine, Kelly Criterion calculations, and P&L math — pure functions that need correctness guarantees before paper trading. |
-| pytest-asyncio | 0.23.x | Async test support | Required for testing async FastAPI endpoints and any async service functions. |
+---
 
-### Development Tools
+## v1.1 Stack Additions
 
-| Tool | Purpose | Notes |
-|------|---------|-------|
-| uv | Python package manager and venv | Dramatically faster than pip. Use `uv sync` with pyproject.toml. Replaces pip + virtualenv combo on Windows. |
-| pyproject.toml | Project metadata and dependency pinning | Modern standard. Declare dependencies with version ranges here; use uv.lock for reproducible installs. |
-| pathlib.Path | All file path operations | Project constraint. Never use string paths or os.path on Windows — pathlib handles separators correctly. |
-| npm / node | Frontend package management | Standard; use `npm create vite@latest` to scaffold frontend. |
+What's NEW for self-improving intelligence features. Everything below integrates with the existing stack above.
 
-## Installation
+### New Python Dependencies
 
-```bash
-# Python backend (using uv)
-uv init polymarket-scout
-uv add fastapi[standard] uvicorn[standard]
-uv add sqlalchemy pydantic pydantic-settings
-uv add py-clob-client httpx
-uv add anthropic
-uv add python-telegram-bot
-uv add apscheduler tenacity
-uv add python-dotenv
+| Library | Version | Purpose | Why This One |
+|---------|---------|---------|--------------|
+| scikit-learn | >=1.6,<2.0 | `brier_score_loss()` for Brier score computation per category | Standard implementation, zero extra dependencies beyond numpy/scipy which are already pulled in transitively. One function call: `brier_score_loss(y_true, y_proba)`. No external service needed. Current stable is 1.8.0. |
+| GitPython | >=3.1.40,<4.0 | Auto-commit prompt versions from nightly auto-tune agent | Git operations from Python without shelling out. Used by the auto-tune agent to `git add` + `git commit` updated prompt files. Current stable is 3.1.46 (Jan 2026). |
 
-# Dev/test dependencies
-uv add --dev pytest pytest-asyncio
+**Verdict on scikit-learn:** Use `sklearn.metrics.brier_score_loss`. Do NOT implement the formula manually — off-by-one errors in binary classification handling are common. The function handles the `(1/N) * Σ(f - o)²` formula correctly including edge cases. Use `y_proba` parameter (not deprecated `y_prob`).
 
-# Frontend (from project root)
-npm create vite@latest frontend -- --template react-ts
-cd frontend
-npm install
-npm install recharts
-npm install -D tailwindcss @tailwindcss/vite
+**Verdict on GitPython:** Only needed for auto-tune agent's git commit step. If you prefer no extra dependency, `subprocess.run(["git", "add", ..., "git", "commit", ...])` is a valid alternative. GitPython is cleaner for error handling and return values.
+
+### No New Frontend Dependencies
+
+The Brier score chart reuses the existing Recharts `LineChart` component — no new npm packages needed. The existing `CalibrationChart.tsx` component will be extended, not replaced.
+
+### No New Scheduling Infrastructure
+
+Auto-tune and re-eval agents are invoked via Windows Task Scheduler calling `claude -p ... < prompts/auto-tune-task.md`. This is a subprocess call, not an APScheduler job. Rationale: Claude Code sessions need a clean process context, not one inherited from a running Python daemon.
+
+---
+
+## Parallel Analysis (A1) — No New Libraries
+
+The existing `claude_runner.py` already uses `asyncio.run_in_executor` + `loop.run_in_executor`. Parallelism is implemented by wrapping Tier 1 calls in `asyncio.gather()` with an `asyncio.Semaphore`.
+
+**Pattern:**
+```python
+# In pipeline.py — replace the sequential for-loop with:
+sem = asyncio.Semaphore(int(os.environ.get("SCOUT_MAX_PARALLEL", "3")))
+
+async def analyze_one(candidate):
+    async with sem:
+        return await self._claude_runner.run_tier1(candidate)
+
+results = await asyncio.gather(*[analyze_one(c) for c in candidates], return_exceptions=True)
 ```
 
-## Alternatives Considered
+**Windows note (MEDIUM confidence):** `asyncio.run_in_executor` uses `ThreadPoolExecutor` by default. On Windows, `ProactorEventLoop` is the default (Python 3.8+), which supports subprocess. The existing `subprocess.run(shell=True)` inside `run_in_executor` is safe for concurrency — each call runs in its own thread. No changes to the subprocess invocation needed.
 
-| Recommended | Alternative | When to Use Alternative |
-|-------------|-------------|-------------------------|
-| py-clob-client (official) | aiopolymarket | If you need fully async CLOB client; aiopolymarket is async-native but less battle-tested than the official SDK |
-| py-clob-client + httpx for Gamma | polymarket-apis (PyPI) | polymarket-apis wraps both APIs with Pydantic validation; useful for teams but adds abstraction that makes debugging harder for a solo project |
-| APScheduler | Celery + Redis | Only if you need distributed task queues across multiple workers — massively over-engineered for a single-machine personal tool |
-| APScheduler | schedule (stdlib-style) | schedule is simpler but lacks cron syntax and misses jobs if the process is sleeping |
-| SQLAlchemy 2.0 ORM | raw sqlite3 module | Use raw sqlite3 only for quick one-off migration scripts — ORM gives you type safety and future portability |
-| pydantic-settings | python-dotenv alone | python-dotenv loads strings only; pydantic-settings gives you typed config with validation (int risk params, Decimal balances) |
-| python-telegram-bot | Telegram httpx calls | Direct HTTP calls work but you lose rate limiting, retry handling, and the clean send_message API |
-| Recharts | Chart.js / Plotly | Recharts is React-native (no useEffect wiring needed). Chart.js requires imperative canvas management. Plotly is too heavy for a simple P&L line chart. |
-| Vite 8 | Create React App | CRA is unmaintained since 2023. Vite 8 is the unambiguous standard. |
-| Tailwind v4 | Tailwind v3 | v3 works but v4 setup is simpler with Vite (one plugin, no config file). Don't start new projects on v3. |
+**Semaphore value:** Start at 3. Each Claude subprocess consumes ~200MB RAM and one API connection. At 3 concurrent, a 500-market scan drops from ~60 min to ~20 min (3x speedup). Do not set higher than 5 without testing memory pressure on the Windows host.
 
-## What NOT to Use
+---
 
-| Avoid | Why | Use Instead |
-|-------|-----|-------------|
-| requests (sync) | Blocks the event loop inside FastAPI async endpoints; also not used by official Polymarket repos | httpx (supports both sync and async, same API) |
-| aiohttp | More complex API than httpx for mixed sync/async needs; no sync mode | httpx |
-| OpenAI SDK | Project constraint: Claude API only | anthropic SDK |
-| PostgreSQL | Zero benefit over SQLite for a single-user tool — adds a running service process on Windows with no upside | SQLite via SQLAlchemy |
-| Celery | Distributed task queue requiring Redis/RabbitMQ broker; massive operational overhead for scheduling one daily job | APScheduler BackgroundScheduler |
-| SQLAlchemy 2.1 (beta) | Beta as of Jan 2026; API changes from 2.0 could break things mid-project | SQLAlchemy 2.0.48 (stable) |
-| python-telegram-bot v13 or below | Pre-async architecture; v20+ broke the API intentionally. All docs you find from pre-2022 are wrong. | python-telegram-bot 22.x |
-| Pydantic v1 compatibility layer | `from pydantic.v1 import ...` is a migration shim — using it means writing throwaway code | Native pydantic v2 API from the start |
-| ChromaDB / vector stores | The Polymarket agents repo uses Chroma for news retrieval — overkill for this project which uses Claude directly without RAG | Direct Claude API calls with market data in the prompt |
+## Token Usage Tracking (A2) — No New Libraries
 
-## Stack Patterns by Variant
+The Claude CLI JSON response already contains the usage data. The existing `_extract_json` in `claude_runner.py` parses the outer JSON wrapper. The `usage` field is present on the wrapper object.
 
-**For the Gamma API (market scanning):**
-- Use httpx directly with a thin GammaClient class (modeled after the official agents/polymarket/gamma.py)
-- Paginate with `limit` and `offset` query params
-- Return typed Pydantic models, not raw dicts
+**Actual JSON response schema** (confirmed via official Agent SDK docs, HIGH confidence):
+```json
+{
+  "type": "result",
+  "subtype": "success",
+  "result": "{ ...AI analysis JSON... }",
+  "total_cost_usd": 0.0045,
+  "session_id": "...",
+  "usage": {
+    "input_tokens": 1200,
+    "output_tokens": 350,
+    "cache_creation_input_tokens": 0,
+    "cache_read_input_tokens": 0
+  }
+}
+```
 
-**For the CLOB API (whale/order book data):**
-- Use py-clob-client's public read methods (get_order_book, get_trades)
-- No L1/L2 auth needed for Phase 1 (read-only)
-- Only add wallet key setup when Phase 2 live trading begins
+**Integration point:** In `claude_runner.py`, the `invoke()` method parses `data["result"]` but currently discards `data["total_cost_usd"]` and `data["usage"]`. Extend `ClaudeAnalysis` dataclass or return a wrapper that carries these fields alongside the analysis.
 
-**For Claude AI analysis:**
-- Use tool_use (structured outputs) to get back typed JSON probability estimates — never parse free-form text
-- Define a fixed Pydantic schema for the response (probability, confidence, reasoning)
-- Batch market context in a single prompt where possible to reduce API calls
+**Recommended approach:** Return a `(ClaudeAnalysis | None, TokenUsage)` tuple from `invoke()`, where `TokenUsage` is a simple dataclass. Accumulate in `AnalysisPipeline.run()` and log at the end.
 
-**For FastAPI + SQLAlchemy:**
-- Use async SQLAlchemy sessions (AsyncSession) with asyncpg-style sqlite+aiosqlite if you want full async
-- OR use sync sessions in a threadpool (run_in_executor) — simpler for SQLite
-- For a personal tool, sync SQLAlchemy sessions are fine; SQLite has no connection pool benefits to gain from async
+---
 
-**For Windows compatibility:**
-- Use pathlib.Path everywhere — never hardcode separators
-- APScheduler works fine on Windows (no fork issues like on Linux)
-- Run uvicorn dev server with `uvicorn app.main:app --reload` — works identically on Windows/Unix
+## Brier Score Tracking (C1) — scikit-learn
 
-## Version Compatibility
+**Data already exists:** `calibration_logs` table has `ai_probability`, `actual_outcome`, `condition_id`. `markets` table has `category`.
+
+**New DB column needed:** `calibration_logs.category` — add via SQLAlchemy migration (ALTER TABLE or recreate). Populated when writing calibration entries from the recommendation flow.
+
+**Computation:**
+```python
+from sklearn.metrics import brier_score_loss
+
+# For each category with resolved markets:
+score = brier_score_loss(y_true, y_proba)
+# y_true: list of 0.0/1.0 outcomes
+# y_proba: list of AI probability estimates (0-1 floats, NOT integers)
+```
+
+**Important:** Current `ai_probability` in DB is stored as integer (1-99). Divide by 100 before passing to `brier_score_loss`. Do not change the storage format — the conversion is cheap and changing storage would break existing queries.
+
+**No minimum sample size guard:** Brier score is meaningless with < 5 resolved markets per category. Add a `MIN_CALIBRATION_SAMPLES = 5` guard before computing — display "insufficient data" otherwise.
+
+---
+
+## Nightly Auto-Tune Agent (C2) — Claude Code as Subprocess
+
+**The agent IS the Claude CLI.** No new Python library for the agent itself.
+
+**Invocation pattern:**
+```python
+# scout/cli/bridge.py or a standalone script
+cmd = [
+    _CLAUDE_BIN,
+    "--bare",                          # skip hooks/CLAUDE.md for clean execution
+    "-p",
+    "--model", "opus",
+    "--dangerously-skip-permissions",
+    "--output-format", "json",
+    "--max-turns", "10",               # guard against runaway execution
+    "--max-budget-usd", "2.00",        # cost ceiling per nightly run
+]
+# pipe prompts/auto-tune-task.md as stdin
+result = subprocess.run(cmd, input=task_prompt, ...)
+```
+
+**Key flags for autonomous agents:**
+- `--bare`: Recommended for scripted calls (avoids loading local ~/.claude config which could differ between machines). Confirmed in official docs.
+- `--max-turns`: Hard stop on agentic loop. Without it, a confused agent can run indefinitely.
+- `--max-budget-usd`: Hard cost ceiling. Prevents runaway Opus spend on a nightly cron.
+- `--dangerously-skip-permissions`: Required for headless operation. The agent needs to read/write prompt files.
+
+**Prompt versioning — pure filesystem + git:**
+- Save to `prompts/versions/tier1_scan_YYYYMMDD_HHMMSS.md`
+- Copy to `prompts/tier1_scan.md` (active prompt)
+- Git commit via GitPython or subprocess
+
+No dedicated prompt management framework needed. The files ARE the version history. Git IS the version control.
+
+---
+
+## Position Re-Evaluation Agent (C3) — Claude Code as Subprocess
+
+Same invocation pattern as auto-tune agent above. Same `--bare --max-turns --max-budget-usd` flags apply.
+
+**New bridge commands needed:**
+- `scout export-positions` — dumps open positions as JSON to stdout (no new libraries)
+- `scout import-reeval` — reads JSON from stdin, writes re-evaluation records to DB (no new libraries)
+
+**JSON format for agent I/O:** Use Python's stdlib `json` module (already imported everywhere). No new serialization library.
+
+---
+
+## What NOT to Add
+
+| Avoid | Why | What to Use Instead |
+|-------|-----|---------------------|
+| LangChain / LlamaIndex | Adds a 50+ dependency tree for abstraction that hides what the agent is doing; overkill for prompt file management | Direct subprocess + file I/O |
+| PromptLayer / Weights & Biases | External SaaS for prompt tracking; adds network dependency and account management | Git + `prompts/versions/` directory |
+| numpy (directly) | scikit-learn pulls it in as a dependency; no need to pin numpy separately | Let scikit-learn manage numpy version |
+| asyncio.create_subprocess_exec | More complex API than run_in_executor for this use case; also requires ProactorEventLoop on Windows which is already the default but adds complexity | `subprocess.run` inside `loop.run_in_executor` (existing pattern) |
+| APScheduler for auto-tune/reeval | These agents need a clean process context, not one inside the running FastAPI daemon | Windows Task Scheduler calling the script directly |
+| DSPy | Replaces prompt files with compiled signatures; incompatible with the file-versioning approach in the brief | Plain markdown prompt files with git versioning |
+| Redis / Celery | Distributed queue for a single-machine personal tool | In-process asyncio.Semaphore for parallelism |
+| Any vector DB (ChromaDB, Pinecone) | No RAG needed — prompts are fed directly to Claude | Direct Claude CLI calls |
+
+---
+
+## Installation (New Dependencies Only)
+
+```bash
+# Add to existing pyproject.toml dependencies:
+uv add "scikit-learn>=1.6,<2.0"
+uv add "GitPython>=3.1.40,<4.0"
+
+# Verify no conflicts (python-telegram-bot pins httpx; scikit-learn has no httpx dep)
+uv tree
+```
+
+**No frontend npm additions needed.**
+
+---
+
+## Integration Points with Existing Stack
+
+| New Feature | Integrates With | Integration Method |
+|-------------|----------------|--------------------|
+| Parallel analysis | `pipeline.py` Tier 1 loop | Replace `for` loop with `asyncio.gather` + `Semaphore` |
+| Token tracking | `claude_runner.py` `invoke()` | Parse `total_cost_usd` + `usage` from outer JSON wrapper |
+| Brier score | `calibration.py` + `CalibrationChart.tsx` | New `compute_brier_by_category()` function; existing Recharts `LineChart` |
+| Auto-tune agent | `cli/bridge.py` + `prompts/` | New `export-calibration` Click command; subprocess call to Claude CLI |
+| Re-eval agent | `cli/bridge.py` + `notifications/telegram.py` | New `export-positions` / `import-reeval` commands; reuse existing `send_message()` |
+| Prompt versioning | `prompts/versions/` + git | GitPython commit after each auto-tune run |
+
+---
+
+## Version Compatibility (New)
 
 | Package | Compatible With | Notes |
 |---------|-----------------|-------|
-| python-telegram-bot 22.x | httpx >=0.27,<0.29 | PTB pins httpx; match this range for all httpx usage in the project to avoid conflicts |
-| pydantic-settings 2.13.x | pydantic 2.x | pydantic-settings 2.x requires pydantic 2.x — they must be in sync |
-| FastAPI 0.135.x | pydantic 2.x | FastAPI 0.100+ dropped pydantic v1 support; v2 only |
-| SQLAlchemy 2.0.x | Python 3.12 | Fully compatible; mapped_column() is the 2.0 API standard |
-| APScheduler 3.x | Python 3.12 | APScheduler 4.x (alpha) has a completely redesigned API — stay on 3.x stable |
-| Tailwind CSS 4.x | Vite 8.x | Requires @tailwindcss/vite plugin (not postcss config). No tailwind.config.js. |
-| Recharts 3.x | React 19.x | Recharts 3 supports React 18+; confirmed compatible with React 19 |
+| scikit-learn 1.6-1.8 | Python 3.12 | Fully supported. Uses `y_proba` not deprecated `y_prob`. |
+| scikit-learn 1.6-1.8 | numpy (any recent) | scikit-learn manages numpy version; do not pin numpy separately |
+| GitPython 3.1.46 | Python 3.12 | Fully supported. Requires git binary in PATH (already present on dev machine). |
+| asyncio.Semaphore | Python 3.12 | stdlib, no version concern |
+
+---
 
 ## Sources
 
-- [py-clob-client GitHub releases](https://github.com/Polymarket/py-clob-client/releases) — v0.34.6 confirmed, Feb 2026
-- [anthropic PyPI](https://pypi.org/project/anthropic/) — v0.86.0 confirmed, Mar 18, 2026
-- [python-telegram-bot PyPI](https://pypi.org/project/python-telegram-bot/) — v22.7 confirmed, Mar 16, 2026
-- [FastAPI PyPI](https://pypi.org/project/fastapi/) — v0.135.2 confirmed
-- [SQLAlchemy GitHub releases](https://github.com/sqlalchemy/sqlalchemy/releases) — v2.0.48 stable, v2.1.0b1 beta (avoid)
-- [pydantic-settings PyPI](https://pypi.org/project/pydantic-settings/) — v2.13.1, Feb 19, 2026
-- [APScheduler PyPI](https://pypi.org/project/APScheduler/) — v3.11.2 stable
-- [React npm](https://www.npmjs.com/package/react) — v19.2.4 (Jan 26, 2026)
-- [Vite releases](https://vite.dev/releases) — v8.0.3 (uses Rolldown)
-- [Recharts npm](https://www.npmjs.com/package/recharts) — v3.8.1
-- [Polymarket/agents gamma.py](https://github.com/Polymarket/agents/blob/main/agents/polymarket/gamma.py) — confirms httpx usage for Gamma API
-- [Polymarket CLOB docs](https://docs.polymarket.com/developers/CLOB/clients/methods-overview) — confirms read endpoint availability without auth
+- [Claude Code Agent SDK — cost-tracking](https://platform.claude.com/docs/en/agent-sdk/cost-tracking) — confirmed `total_cost_usd` + `usage` fields in JSON response (HIGH confidence)
+- [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference) — confirmed `--bare`, `--max-turns`, `--max-budget-usd` flags (HIGH confidence)
+- [Claude Code headless docs](https://code.claude.com/docs/en/headless) — confirmed `-p --output-format json` response schema (HIGH confidence)
+- [scikit-learn 1.8.0 docs — brier_score_loss](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.brier_score_loss.html) — confirmed function signature, `y_proba` parameter (HIGH confidence)
+- [GitPython 3.1.46 PyPI](https://pypi.org/project/GitPython/) — version confirmed Jan 2026 (HIGH confidence)
+- [Python asyncio-sync docs](https://docs.python.org/3/library/asyncio-sync.html) — Semaphore pattern confirmed (HIGH confidence)
+- [Python asyncio-subprocess docs 3.12](https://docs.python.org/3.12/library/asyncio-subprocess.html) — Windows ProactorEventLoop compatibility confirmed (HIGH confidence)
+- [scikit-learn PyPI](https://pypi.org/project/scikit-learn/) — v1.8.0 is current stable as of March 2026 (HIGH confidence)
 
 ---
-*Stack research for: Polymarket prediction market analysis and paper trading system*
-*Researched: 2026-03-28*
+*Stack research for: Polymarket Scout v1.1 — self-improving intelligence additions*
+*Researched: 2026-03-30*

@@ -1,17 +1,17 @@
 # Project Research Summary
 
-**Project:** Polymarket Scout
-**Domain:** Prediction market analysis and paper trading system
-**Researched:** 2026-03-28
+**Project:** Polymarket Scout v1.1 — Self-Improving Intelligence & Production Hardening
+**Domain:** Prediction market analysis + autonomous prompt optimization (v1.1 additions to working v1.0)
+**Researched:** 2026-03-30
 **Confidence:** HIGH
 
 ## Executive Summary
 
-Polymarket Scout is a personal AI-backed prediction market analysis tool that scans Polymarket for mispriced markets, estimates true probability via Claude, and executes paper trades to validate the strategy before any real capital is deployed. The research confirms this is a well-understood problem space with multiple open-source reference implementations and a clear build pattern: a layered pipeline (API ingestion → market filtering → AI analysis → signal composition → rules engine → paper trading) backed by SQLite, exposed through FastAPI and Telegram, and optionally visualized in a React dashboard. The core loop — scan, analyze, paper-trade, track — can be validated entirely from the command line and should be before building any UI.
+Polymarket Scout v1.0 is a working 4-stage pipeline (scan → analyze → trade → notify) built on Python/FastAPI/SQLite/React. The v1.1 milestone extends it with five categories of work: production bug fixes (zero-size trades, duplicate positions), performance improvements (parallel Claude CLI execution), calibration infrastructure (Brier score per category), and two autonomous agents (nightly auto-tune, daily position re-evaluation). The research confirms this is an integration project — no new architectural paradigms, no new runtimes, minimal new dependencies. The system is already close to production quality; v1.1 makes it self-improving.
 
-The recommended approach is Python 3.12 for the backend using the official `py-clob-client` and `httpx` for Polymarket APIs, `anthropic` SDK for Claude AI analysis, SQLAlchemy 2.0 + SQLite for persistence, FastAPI for the REST API, and React 19 + Vite 8 + Recharts for the optional dashboard. All versions are confirmed current as of March 2026. The build order should follow strict dependency layering: API clients first, then DB layer, then pipeline, then paper trading engine, then CLI scripts, and only then notifications and dashboard. This order means a fully working paper trading loop is live after Phase 5, with Phases 6-8 adding observability on top of something already proven.
+The recommended approach mirrors what the two leading Polymarket AI systems (Polystrat, Polymarket Quant Trader) have proven in production: use Brier score as the objective function for prompt optimization, prioritize short-term markets to compress the calibration feedback loop, and store prompt versions in git for rollback. The implementation stack adds only two new Python packages (scikit-learn for Brier computation, GitPython for auto-commit). All agent execution uses the Claude CLI subprocess pattern already established in v1.0 — no LangChain, no vector DBs, no additional infrastructure.
 
-The two highest-impact risks are LLM anchoring (Claude's estimates cluster near market prices when prices are included in the prompt, producing false edges) and thin-market edge mirages (apparent mispricing in illiquid markets is spread, not alpha). Both are prevented architecturally: split the probability estimation prompt into a price-blind phase, and apply hard liquidity filters before any AI call. A third structural risk — SQLite locking under concurrent FastAPI + scheduler writes — is prevented by enabling WAL mode at DB creation. All three must be addressed in the first two phases of the build, not retrofitted.
+The dominant risks are concurrency-related: parallelizing Claude CLI calls through asyncio requires careful SQLAlchemy session isolation (one session per thread, not a shared session), a dedicated ThreadPoolExecutor for Claude workers, proper semaphore placement in the event loop (not inside executor threads), and explicit zombie process cleanup on Windows. The auto-tune agent carries secondary risk from circular feedback and thin sample sizes — both addressable with minimum-sample guards (N≥20 per category), per-run correction caps (±10%), and git-backed rollback.
 
 ---
 
@@ -19,149 +19,129 @@ The two highest-impact risks are LLM anchoring (Claude's estimates cluster near 
 
 ### Recommended Stack
 
-The stack is primarily constrained by project requirements (Python + FastAPI + React + Claude API), and the research confirms these constraints align well with ecosystem standards. The official Polymarket Python SDKs target Python, `httpx` is used in the official Polymarket agents repo, and the entire React ecosystem has settled on Vite 8 + Tailwind 4 as the default setup. One version compatibility constraint to observe: `python-telegram-bot 22.x` pins `httpx` to `>=0.27,<0.29` — all httpx usage in the project must stay within this range to avoid dependency conflicts.
+The v1.1 stack is the v1.0 stack plus two targeted additions. The existing runtime (Python 3.12, FastAPI, SQLAlchemy 2.0 + SQLite WAL, APScheduler, React 19 + Vite + Recharts, python-telegram-bot) requires no changes. The two new Python packages are `scikit-learn>=1.6,<2.0` for `brier_score_loss()` (one function call, no external service) and `GitPython>=3.1.40,<4.0` for auto-commit from the auto-tune agent. No new npm packages are needed — the existing Recharts `LineChart` handles the new Brier chart.
 
-The only non-obvious stack decision is APScheduler 3.x over Celery for the daily scan scheduler. Celery requires a Redis or RabbitMQ broker and is massively over-engineered for one scheduled job on a personal tool. APScheduler's `BackgroundScheduler` runs in-process alongside FastAPI with zero operational overhead. Stay on APScheduler 3.x stable — APScheduler 4.x is alpha with a redesigned API.
+**Core technologies (v1.1 additions):**
+- `scikit-learn 1.6-1.8`: Brier score per category — standard implementation, avoids manual formula errors; `brier_score_loss(y_true, y_proba)`; divide stored integer probabilities by 100 before calling
+- `GitPython 3.1.46`: Auto-commit prompt versions from nightly agent — cleaner error handling than subprocess git calls; optional (subprocess fallback valid)
+- `asyncio.Semaphore` (stdlib): Parallel Claude CLI rate-limiting — gates concurrent Tier 1 calls at `SCOUT_MAX_PARALLEL=3`; must be placed in event loop coroutine, never inside executor thread
+- `subprocess.Popen` + dedicated `ThreadPoolExecutor`: Claude subprocess lifecycle — prevents zombie processes and thread pool starvation
+- Windows Task Scheduler (existing): Auto-tune (02:00) and re-eval (12:00) agents — separate from APScheduler daemon to ensure clean process context per agent run
 
-**Core technologies:**
-- Python 3.12 + uv: backend runtime and package management — avoid 3.13 until ecosystem catches up
-- py-clob-client 0.34.6: official Polymarket CLOB SDK for prices and whale trade data (read-only, no auth needed in Phase 1)
-- httpx >=0.27,<0.29: Gamma API client — matches python-telegram-bot's pinned range
-- anthropic 0.86.0: Claude AI integration — use `tool_use` structured output, never free-text parsing
-- FastAPI 0.135.2 + SQLAlchemy 2.0.48 + pydantic 2.x: backend API, ORM, and validation
-- pydantic-settings 2.13.1: typed config management from `.env` (replaces plain python-dotenv for app config)
-- python-telegram-bot 22.7: notifications — async v22 API only; all pre-2022 docs describe the wrong API
-- APScheduler 3.11.2: daily scan scheduler — BackgroundScheduler, not Celery
-- React 19.2.4 + Vite 8 + Tailwind CSS 4 + Recharts 3.8.1: dashboard frontend
-- pytest 8.x + pytest-asyncio 0.23.x: tests for pure functions (Kelly math, rules engine, P&L calculations)
+**Critical version note:** `ai_probability` is stored as integer 1–99 in DB. Divide by 100 before `brier_score_loss()`. Do not change storage format.
 
 ### Expected Features
 
-The feature research identified a clear dependency chain: the entire system flows from market scanning through filtering through AI analysis through edge scoring through rules evaluation through paper trade execution. Nothing downstream works without the upstream step. The MVP is the full chain end-to-end, not a subset of it.
-
-The competitive landscape (PolySimulator, Polywhaler, dylanpersonguy's AI bot) confirms the feature set is well-established. This tool's differentiation is Claude single-model structured analysis + fractional Kelly sizing + configurable rules engine + free Telegram alerts — a simpler, more focused version of the open-source AI trading bot reference implementations.
+The v1.1 feature set has clear priority and strict dependency ordering. The dependency chain is: fix zero-size trades first (A4) → then duplicate prevention (A3) → then parallel analysis (A1) → then token tracking (A2). Calibration (C1) requires short-term market prioritization (B2) to accumulate resolved samples fast enough to be useful. The auto-tune agent (C2) requires C1 Brier data. These dependencies are strict — violating the order creates race conditions or produces meaningless metrics.
 
 **Must have (table stakes):**
-- Market scanner with Gamma API polling and quality pre-filter (volume, liquidity, expiry) — nothing else runs without this
-- AI probability estimation via Claude with structured confidence output — core value proposition
-- Edge calculation (AI probability vs. market price) with configurable minimum threshold
-- Rules engine with dataclass-based configurable parameters — prevents bad trades, enables strategy tuning
-- Paper trade execution with fractional Kelly sizing — validates the strategy
-- Portfolio P&L tracker with open/closed positions and balance — measures whether the strategy works
-- Resolved market settlement and P&L finalization — closes the feedback loop
-- Telegram new-recommendation alerts — real-time awareness
-- CLI scripts for one-off scan and daily automated run
-- FastAPI backend exposing portfolio and market data
+- Duplicate position prevention (A3) — basic data integrity; same market appearing twice breaks P&L stats
+- Zero-size trade fix (A4) — $0.00 paper trades distort win rate and portfolio P&L
+- Token usage logging (A2) — any system consuming a paid API must track its own costs
+- Parallel analysis via asyncio.gather (A1) — 60-min sequential scan is unusable at daily frequency; target 20 min
+- Brier score per category (C1) — standard calibration metric required before self-improvement loop can operate
+- Prompt de-anchoring (B1) — AI returning market-price-mirroring estimates observed in v1.0 production; makes edge detection useless
 
-**Should have (competitive):**
-- Whale activity tracking via CLOB API trade history — adds signal conviction, feeds composite score
-- Composite signal scoring (edge + confidence + whale alignment) — single actionable number
-- React dashboard (markets table, portfolio summary, P&L chart) — visual summary after data accumulates
-- Daily Telegram performance digest — periodic summary without dashboard polling
-- Performance attribution by market category — identifies where the strategy wins
-- Win rate and ROI trend chart via Recharts — distinguishes skill from luck over time
+**Should have (competitive differentiators):**
+- Nightly auto-tune agent (C2) — compounding accuracy improvement overnight; mirrors Polymarket Quant Trader's autoresearch loop with Brier as objective
+- Daily position re-evaluation agent (C3) — open positions go stale against breaking news; noon re-eval with web search + Telegram alert on >15% drift
+- Short-term market priority / SCOUT_SHORT_TERM_BOOST=1.5 (B2) — compresses calibration feedback loop from months to weeks
+- Prompt version history in git (bundled with C2) — rollback on regression; auditable improvement trail
+- Token usage in Telegram daily digest — cost visibility without dashboard access
 
 **Defer (v2+):**
-- Live trading with real money — requires proven paper trading ROI over 2-4 weeks minimum
-- Historical backtesting — Polymarket data is sparse; forward testing via paper trades is the right validation method
-- Cross-platform arbitrage detection (Kalshi) — requires legal review, significant scope expansion
-- Mobile app or PWA — localhost dashboard is sufficient for a personal tool
+- Multi-model AI ensemble — tripled cost, dual prompt maintenance burden; better single-model calibration beats this
+- Real-time WebSocket position monitoring — prediction market edges are accuracy-based, not latency-based
+- Automatic live trading — requires Brier < 0.22, positive paper ROI, win rate > 55% over 30+ resolved trades first
+- Cross-platform arbitrage (Kalshi) — legal review required; out of scope per PROJECT.md
+- Social/sentiment scraping — high noise, low signal, already priced in; Claude web search covers relevant news
 
 ### Architecture Approach
 
-The system is structured as a layered monolith with clearly separated concerns: API clients handle all I/O and return typed Pydantic models; a pipeline layer (market filter → analyzer → whale tracker → signal composer → rules engine) does pure analysis with no side effects; a separate trading layer handles stateful portfolio operations; a repository layer owns all SQL; and FastAPI + React sit on top reading from SQLite. The pipeline and FastAPI server are completely decoupled — FastAPI only reads from the database and never triggers analysis runs. Analysis runs happen via CLI scripts or APScheduler, never from within a route handler.
+This is an integration architecture — five features wire into the existing 4-stage pipeline at specific seams without altering the pipeline's public interface. Pipeline A1/A2 changes touch only `pipeline.py` and `claude_runner.py`. The two agents (C2, C3) run as separate Windows Task Scheduler processes communicating with the main system through the DB (via new `bridge.py` CLI commands) and the filesystem (prompt files). This clean separation means agent failures never corrupt the main daily pipeline, and the agents run on independent schedules (02:00 and 12:00) rather than being embedded in the 08:00/14:00/21:00 scan cycle.
 
-**Major components:**
-1. Gamma API Client + CLOB API Client — all external I/O, isolated and mockable, retry logic lives here only
-2. Market Filter + Claude Analyzer + Whale Tracker + Signal Composer + Rules Engine — stateless analysis pipeline, pure functions
-3. Position Sizer + Portfolio Manager + P&L Calculator — stateful paper trading engine, all DB writes
-4. SQLite via SQLAlchemy 2.0 + repositories.py — single source of truth, WAL mode required from creation
-5. Notification Service (Telegram) — side-effect only, failure must not fail the pipeline
-6. FastAPI backend (read-only routes) + React frontend — dashboard, decoupled from scan pipeline
+**Major components modified:**
+1. `pipeline.py` — Replace sequential Tier 1 `for` loop with `asyncio.gather` + `Semaphore(3)`; Tier 2 stays sequential (5 calls max, no bottleneck to parallelize)
+2. `claude_runner.py` — Extract `usage` + `total_cost_usd` from CLI JSON envelope; add `TokenUsage` dataclass; accumulate on runner instance
+3. `calibration.py` + `executor.py` + `models.py` — Add `category` column to `calibration_logs`; add `compute_brier_by_category()` method
+4. `bridge.py` — Three new Click commands: `export-calibration`, `export-positions`, `import-reeval`
+5. `prompts/auto-tune-task.md` + `prompts/reeval-task.md` — New task prompts for Claude Code agents; picked up fresh by `ClaudeRunner.render_prompt()` each invocation with no restart required
+6. `models.py` — New `PositionReevalRow` table (separate re-eval history table, not inline updates on `PositionRow`)
+
+**One schema migration required:** ADD `category` (nullable String) to `calibration_logs` before any new trades execute. ADD `position_reevals` table for C3.
 
 ### Critical Pitfalls
 
-1. **LLM price anchoring** — Claude's probability estimate is meaningless as an edge signal if the market price is included in the analysis prompt. Use a two-phase prompt design: Phase 1 gives Claude only the question, resolution criteria, and news context (no price); Phase 2 optionally presents the price for market-wisdom adjustment. Use Phase 1 as the primary edge signal. Verified finding from arXiv research on LLM anchoring bias.
+10 pitfalls identified across 4 categories. The top 5 by severity:
 
-2. **Thin market edge mirage** — Markets under $10K 24h volume show 61% accuracy (near coin-flip). The apparent edge in illiquid markets is spread and noise, not exploitable alpha. Apply hard minimum filters ($10K volume, $5K order book depth, >7 days to expiry) as the very first pipeline step before any AI calls.
+1. **SQLAlchemy session shared across parallel threads** — The current pipeline injects a single `Session` at construction. Adding `asyncio.gather` + `run_in_executor` corrupts the identity map under concurrency. Fix: pass `Engine` to pipeline; each `_analyze_one` task calls `get_session()` locally and closes it in `finally`. Fetch `open_positions` count once before launching parallel tasks and pass as an integer. (Phase 2)
 
-3. **Kelly overbetting on miscalibrated AI estimates** — LLM probability estimates carry ±5–15 percentage point calibration errors. Full-Kelly on a miscalibrated edge recommendation produces positions 2-4x too large. Use Quarter-Kelly (0.25x multiplier), cap at 5-10% of balance hard maximum, and apply a confidence discount to the edge before sizing. Never let the formula override the hard cap.
+2. **Auto-tune overwrites prompts on insufficient data** — With <20 resolved markets per category, Brier score variance (~±0.07 std error on 5 samples) produces noise masquerading as signal. Fix: enforce N≥20 per category in `auto-tune-task.md`; output `{"category": {"bias": null}}` below threshold; cap correction magnitude at ±10% per run. (Phase 4)
 
-4. **SQLite locking under concurrent writes** — FastAPI async writes and APScheduler background writes arriving simultaneously produce `OperationalError: database is locked` and silently drop scan results. Enable WAL mode (`PRAGMA journal_mode=WAL`) and a 30-second busy timeout at connection creation. This must be done in the database layer phase before any concurrent code runs against it.
+3. **Auto-tune circular feedback drift** — The agent changes the measurement instrument (prompt) while also producing the thing being measured (predictions). Fix: save versioned prompt before overwriting; validate against held-out 10-market test set; auto-revert if Brier worsens; ±10% correction cap limits damage per run. (Phase 4)
 
-5. **CLOB `/book` endpoint returns stale ghost-market data** — `get_order_book()` is confirmed to return cached snapshots with 0.01 bid / 0.99 ask on active markets (py-clob-client issue #180). Use `/midpoint` or `/prices` endpoints for all pricing and edge detection. Use the order book only for depth visualization, and validate it against `/midpoint` before trusting spread calculations.
+4. **Zombie Claude processes on Windows** — `subprocess.run(timeout=N)` raises `TimeoutExpired` but does not reliably terminate the subprocess tree on Windows. In parallel mode, 3 concurrent timeouts leave 3 zombies per failed scan. Fix: use `subprocess.Popen` with explicit `proc.kill()` + `proc.wait()` in `except TimeoutExpired`; periodic `psutil` health check. (Phase 2)
+
+5. **Brier score selection bias** — Calibration log only records predictions that resulted in trades (passed rules engine), producing an optimistic Brier estimate. Fix: log calibration rows after Tier 1 for ALL analyzed markets, tagged `source="tier1_unfiltered"` vs `source="traded"`; use unfiltered rows as auto-tune objective. (Phase 3)
 
 ---
 
 ## Implications for Roadmap
 
-Based on research, suggested phase structure:
+Based on the dependency chain, migration requirements, and pitfall surface area, a 5-phase build sequence is recommended.
 
-### Phase 1: Project Foundation and API Clients
-**Rationale:** All downstream components require typed, working API clients. Building clients first with proper retry logic, pagination, and Pydantic models means every subsequent phase receives clean data. This phase also sets up the project scaffold, secret management, and SQLite with WAL mode — all of which must be done before any other code is written.
-**Delivers:** Working Gamma API client (market discovery with pagination), CLOB API client (prices and trade data), domain Pydantic models, SQLite DB with WAL mode enabled, `.env` / `.gitignore` / `pyproject.toml` setup.
-**Addresses:** Market list and filtering prerequisites; CLOB price data for edge calculation.
-**Avoids:** API key committed to Git (Pitfall 7), CLOB ghost-market data (Pitfall 2), Windows path breakage (Pitfall 9), SQLite locking (Pitfall 6 — WAL mode set here).
+### Phase 1: Production Fixes
+**Rationale:** These are pure guard-clause additions with no schema changes and no behavior modifications to existing flows. They unblock everything downstream: without the zero-size fix, duplicate prevention logic encounters $0 ghosts; without duplicate prevention, parallel execution creates race-condition duplicates. All three are also text or single-condition changes — safest things to do first.
+**Delivers:** Clean positions table, honest P&L stats, independent AI estimates free of anchoring.
+**Addresses:** A4 (zero-size fix), A3 (duplicate prevention), B1 (prompt de-anchoring)
+**Avoids:** Race-condition duplicates under later parallelism; anchor bias in all subsequent AI outputs
+**Research flags:** No deeper research needed — these are single guard-clause changes in known files (`executor.py`, `sizing.py`, `prompts/tier1_scan.md`).
 
-### Phase 2: Market Filter and Analysis Pipeline
-**Rationale:** The pre-filter gate is the highest-leverage component in the system — it eliminates 90% of markets before expensive Claude API calls. Building the filter before the analyzer enforces the correct architecture pattern and prevents the anti-pattern of calling Claude for all markets. The analysis pipeline must be built as pure stateless functions to enable testing and retry isolation.
-**Delivers:** Market quality filter (volume, liquidity, expiry thresholds), Claude analyzer with two-phase prompt design (price-blind phase 1), whale tracker signal, signal composer, rules engine with RulesConfig dataclass.
-**Addresses:** AI probability estimation, edge calculation, composite scoring, configurable rules engine.
-**Avoids:** LLM price anchoring (Pitfall 1 — two-phase prompt design), thin market false edges (Pitfall 8 — filter applied first), over-calling Claude (Architecture Anti-Pattern 1).
+### Phase 2: Performance & Observability
+**Rationale:** Parallelism is a pipeline refactor that must be validated in isolation before calibration infrastructure is layered on. Token tracking is bundled here because it touches the same files (`claude_runner.py`, `pipeline.py`). Four of the ten identified pitfalls cluster in this phase.
+**Delivers:** Scan time drops from ~60 min to ~20 min; per-run cost visibility in Telegram daily digest.
+**Addresses:** A1 (parallel analysis), A2 (token tracking)
+**Avoids:** Session corruption (Pitfall 1 — session-per-task), ThreadPool starvation (Pitfall 2 — dedicated executor), wrong-level semaphore (Pitfall 3 — placed in coroutine not executor), zombie processes (Pitfall 4 — Popen + explicit cleanup)
+**Research flags:** Highest-risk phase. Recommended build order within phase: session isolation first → dedicated executor → semaphore placement → zombie cleanup. Run integration test with `SCOUT_MAX_PARALLEL=3` before proceeding to Phase 3.
 
-### Phase 3: Paper Trading Engine and Portfolio Management
-**Rationale:** The paper trading engine is the primary validation mechanism — it is the reason the project exists. It must be built after the analysis pipeline produces recommendations, and it must include slippage modeling from the start (adding it later means historical paper P&L is unreliable). Kelly sizing must be capped immediately to prevent overbetting.
-**Delivers:** Position sizer with fractional Kelly and hard position cap, portfolio manager (open/close positions, balance tracking), P&L calculator (mark-to-market, ROI, win rate), resolved market settlement, performance snapshot persistence for chart history.
-**Addresses:** Paper trade execution, portfolio P&L tracking, resolved market settlement, Kelly criterion sizing, win rate and ROI tracking.
-**Avoids:** Kelly overbetting (Pitfall 5 — 0.25x fraction + hard cap), instant-fill assumption (Pitfall 4 — slippage model from day 1), missing settlement (FEATURES.md dependency: P&L meaningless without resolution).
+### Phase 3: Calibration Infrastructure
+**Rationale:** Schema migration required (add `category` to `calibration_logs`). Must run before any new trades execute to ensure complete data from the start. Short-term market priority (B2) is bundled here because without it, the resolved-market sample grows too slowly to feed Phase 4 agents.
+**Delivers:** Per-category Brier score computation, dashboard chart, faster calibration data accumulation, `tier1_unfiltered` calibration source tagging.
+**Addresses:** C1 (Brier per category), B2 (short-term market priority)
+**Avoids:** Selection bias in Brier score (Pitfall 7 — log tier1_unfiltered rows); perverse incentives from composite score boost (Pitfall 10 — decouple `calibration_priority` from `composite_score`)
+**Research flags:** Schema migration on SQLite — DROP+RECREATE is acceptable on a personal tool but must be scripted. Dashboard chart uses existing Recharts `LineChart`; no new npm deps.
 
-### Phase 4: CLI Scripts and Scheduler
-**Rationale:** This phase wires Phases 1-3 together into a complete, runnable end-to-end loop. After this phase the core paper trading system is fully functional from the command line. This is the first phase where the system can be actually run and validated. The scheduler enables unattended daily runs without any dashboard required.
-**Delivers:** `scripts/scan.py` (one-off scan + paper trade), `scripts/update_prices.py` (mark-to-market refresh), `scripts/daily_run.py` (full pipeline), APScheduler integration for automated daily runs.
-**Addresses:** CLI script requirement, daily automated scan.
-**Avoids:** Blocking the FastAPI event loop (Architecture Anti-Pattern 4 — pipeline only runs from CLI, never from API routes).
+### Phase 4: Self-Improving Agents
+**Rationale:** Both agents require Phase 3 data to be meaningful. C2 (auto-tune) needs Brier-by-category as its objective function — without it the agent has no signal. C3 (re-eval) benefits from having several open positions. Most complex features; isolating them here means failures don't block earlier functionality.
+**Delivers:** Nightly prompt improvement without manual intervention; midday position re-assessment with Telegram alerts on significant news (>15% probability drift with explicit news evidence required).
+**Addresses:** C2 (auto-tune agent + prompt versioning), C3 (re-eval agent)
+**Avoids:** Thin-sample auto-tune (Pitfall 5 — N≥20 gate), circular drift (Pitfall 6 — ±10% cap + rollback), re-eval false-positive flood (Pitfall 9 — 15% threshold + require explicit news evidence), Windows Task Scheduler PATH issue (use absolute path to `claude.cmd`)
+**Research flags:** The `auto-tune-task.md` and `reeval-task.md` prompt content is the most consequential artifact in this phase. These must encode data thresholds, correction caps, and validation logic explicitly. Recommend dry-run against an empty DB before scheduling. Consider human-review gate on auto-tune (manual `scout apply-tune` command) for the first 4 weeks until stable Brier improvement is demonstrated.
 
-### Phase 5: Telegram Notifications
-**Rationale:** Telegram alerts can be added once the pipeline produces real recommendations. Built after the pipeline so there is real data to notify about. Must be built with rate limiting and batching from the start to prevent bot throttling.
-**Delivers:** Telegram bot setup, new-recommendation alerts (max 5 immediate per scan run), daily performance digest, resolution updates.
-**Addresses:** Telegram notification requirement, daily digest.
-**Avoids:** Telegram flooding (Pitfall 10 — rate limiting and batched digest built in from the start).
-
-### Phase 6: FastAPI Backend
-**Rationale:** FastAPI is purely an observation layer — it reads from SQLite and serves data to the dashboard. It can be built independently of the pipeline (no dependency on Phases 2-4 except the DB schema). Build it after Phases 1-4 so there is real data in SQLite to expose and test the endpoints against.
-**Delivers:** `GET /markets`, `GET /recommendations`, `GET /portfolio`, `GET /positions`, `GET /performance`, `GET /chart-data` endpoints; CORS configured for localhost:5173; read-only in v1.
-**Addresses:** FastAPI backend requirement, dashboard data API.
-**Uses:** SQLAlchemy 2.0, FastAPI 0.135.2, pydantic 2.x serialization.
-**Avoids:** FastAPI as a scan trigger (it is never a write path for analysis results).
-
-### Phase 7: React Dashboard
-**Rationale:** The dashboard is the last piece because it has the highest observability value only after paper trading history has accumulated. Building it last means there is 1-2 weeks of real data to visualize. The dashboard is a personal tool UI — keep it simple (4 components, 2 pages) and resist scope creep.
-**Delivers:** Markets table, recommendation history, portfolio summary view, P&L trend chart (Recharts), whale activity panel.
-**Addresses:** React dashboard, P&L trend chart, performance visualization.
-**Uses:** React 19, Vite 8, Tailwind CSS 4, Recharts 3.8.1.
-**Avoids:** Over-engineering for v1 (Architecture Anti-Pattern 5 — no WebSocket, no real-time push, polling every 30s is sufficient).
+### Phase 5: Polish & Signal Restoration
+**Rationale:** Whale tracker debug (B3) is diagnostic — must inspect raw CLOB response before changing any threshold. Dashboard improvements depend on Phase 3 API being live. Bundling these as a final phase avoids premature optimization.
+**Delivers:** Restored whale signal (currently contributing zero to composite score), dashboard polish (Brier chart labels, token usage display, calibration source breakdown).
+**Addresses:** B3 (whale tracker debug and threshold fix)
+**Avoids:** Fixing the wrong thing in B3 — diagnose raw API response first, then lower threshold from $10K toward $1K–$5K range (community default $500–$1K, not $10K as currently configured)
+**Research flags:** B3 fix depends on live API diagnosis. Run `scout` equivalent debug command to inspect raw CLOB response before writing fix code.
 
 ### Phase Ordering Rationale
 
-- **Phases 1-4 form the core loop** — the system is end-to-end functional after Phase 4 with no UI required. This mirrors the architecture's build order exactly and ensures early validation of the strategy.
-- **Phase 2 splits cleanly from Phase 1** — clients can be built and tested with real API calls before any analysis logic exists, making debugging straightforward.
-- **Phase 3 requires Phase 2** — the paper trading engine needs recommendations from the pipeline to have anything to act on.
-- **Phase 5 (Telegram) is intentionally before Phase 6 (FastAPI)** — notifications are more immediately useful for a daily-use tool than a local dashboard, and they can be added to Phase 4 scripts with minimal coupling.
-- **Phase 6 (FastAPI) before Phase 7 (React)** — React depends on working API endpoints; FastAPI can be built and tested independently with curl/httpie.
-- **The architecture enforces a hard boundary** between the scan pipeline (CLI + scheduler) and the API server (FastAPI). This is the single most important architectural decision and must be reflected in the roadmap.
+- **Dependencies are strict:** A4 before A3 before A1 is enforced by race condition logic, not just convention. C2 requires C1 Brier data to have any signal. B2 is operationally required by C1 (sample accumulation speed).
+- **Schema migration before new trades:** C1 adds a `category` column to `calibration_logs`. Migrating before any v1.1 trades execute ensures complete data from day one.
+- **Agents are external processes, not pipeline stages:** C2 and C3 follow the pattern: Task Scheduler → `claude -p < prompts/task.md` → `bridge.py` CLI → DB. This keeps `run_daily_async()` clean and agent failures isolated from scan pipeline.
+- **Tier 2 stays sequential:** Only Tier 1 (~50 candidates) is parallelized. Tier 2 (max 5 Opus calls, already priority-ordered by edge) gains minimal speedup and requires buffering all Tier 1 results before dispatch. Defer to v1.2 if needed.
 
 ### Research Flags
 
-Phases likely needing deeper research during planning:
-- **Phase 2 (Analysis Pipeline):** The two-phase prompt design for LLM probability estimation is documented in research but the exact prompt structure, context format, and Claude tool-use schema need to be designed during planning. The whale signal weighting formula also needs specific parameter values.
-- **Phase 3 (Paper Trading):** Slippage model formula parameters (what fraction of spread to apply, how to estimate fill impact) need validation against real Polymarket order book depth data.
-- **Phase 6 (FastAPI):** Pagination strategy for performance history endpoints needs design — the query patterns for cumulative P&L chart data may need specific index design.
+Phases needing deeper research during planning:
+- **Phase 2 (Parallel Analysis):** Four concurrency pitfalls cluster here. Before coding, confirm the exact session injection point in `AnalysisPipeline.__init__` and enumerate all `run_in_executor` call sites to prevent pool starvation. High implementation risk despite straightforward pattern.
+- **Phase 4 (Auto-Tune + Re-Eval Agents):** The `auto-tune-task.md` prompt structure is the most consequential artifact. It must encode the N≥20 gate, ±10% correction cap, and validation logic as explicit instructions. Dry-run against empty DB is required before scheduling.
 
 Phases with standard patterns (skip research-phase):
-- **Phase 1 (API Clients):** Gamma API and CLOB API are fully documented with official Python SDKs and reference implementations. httpx + Pydantic pattern is standard.
-- **Phase 4 (CLI Scripts):** APScheduler BackgroundScheduler + argparse is a standard pattern with no surprises. APScheduler docs are comprehensive.
-- **Phase 5 (Telegram):** python-telegram-bot 22.x async API is well-documented; send-only bot pattern is simple.
-- **Phase 7 (React Dashboard):** React 19 + Vite 8 + Tailwind 4 + Recharts is a standard SPA pattern. No novel architecture needed.
+- **Phase 1 (Production Fixes):** Pure guard clauses in known files. No research needed.
+- **Phase 3 (Calibration):** SQLite ALTER TABLE + one new method + one new API endpoint. Well-documented patterns.
+- **Phase 5 (Polish):** Dashboard extension using existing Recharts components. Whale threshold adjustment after live diagnosis.
 
 ---
 
@@ -169,51 +149,49 @@ Phases with standard patterns (skip research-phase):
 
 | Area | Confidence | Notes |
 |------|------------|-------|
-| Stack | HIGH | All versions verified against PyPI/npm as of 2026-03-28; compatibility matrix confirmed; official Polymarket repos used as reference |
-| Features | HIGH | Multiple open-source reference implementations reviewed; competitor feature analysis confirmed table stakes; dependency chain verified against real API capabilities |
-| Architecture | HIGH | Official Polymarket agents repo and two community reference implementations reviewed; component boundaries match canonical pipeline patterns for this type of system |
-| Pitfalls | HIGH | Critical pitfalls verified against official GitHub issues (py-clob-client #180, #292), arXiv LLM anchoring research, and SQLite WAL mode documentation; not speculative |
+| Stack | HIGH | All packages verified against PyPI/official docs as of 2026-03-30. Version ranges confirmed. No conflicts with existing httpx pin. |
+| Features | HIGH | Competitive references (Polystrat, Polymarket Quant Trader) verified via web. Technical patterns verified via multiple sources. All features map to concrete code files. |
+| Architecture | HIGH | Based on direct reading of existing source files, not inference. Integration points are specific (file + function names). No speculative components. |
+| Pitfalls | HIGH | 7 of 10 pitfalls sourced from official docs or GitHub issues with issue numbers. 3 from well-documented asyncio/SQLite patterns (MEDIUM confidence flagged in source). |
 
 **Overall confidence:** HIGH
 
 ### Gaps to Address
 
-- **Claude prompt structure:** The research confirms the two-phase price-blind prompt pattern is necessary but does not specify the exact prompt text, context fields, or `tool_use` schema. This needs to be designed in Phase 2 planning and validated empirically in the first week of paper trading by checking if AI estimates diverge meaningfully from market prices.
-- **Gamma API rate limits:** The Polymarket rate limits documentation covers CLOB endpoints; Gamma API rate limits are less clearly documented. The safe assumption is to add standard exponential backoff via `tenacity` and paginate conservatively (100 markets per page, 1-second delay between pages). Validate in Phase 1 implementation.
-- **Slippage model calibration:** The paper recommends modeling fill slippage as `midpoint + (X / D) * spread` or a flat 0.5-1% penalty. The right value depends on typical Polymarket order book depth for the filtered market set. This should be a configurable parameter in `RulesConfig` with a conservative default (1%) that can be tuned after observing real order book data in Phase 1.
-- **Kelly calibration period:** The research recommends starting at 0.25x Kelly and tuning upward. The decision criteria for when/whether to increase the multiplier should be defined during Phase 3 planning — likely tied to minimum resolved trades (e.g., 20+ resolved positions with positive expected value).
+- **Whale tracker root cause unknown:** B3 fix requires live diagnostic before code changes. Research identifies likely threshold problem ($10K too high, community default is $500–$1K), but raw CLOB API response must be inspected to confirm whether it is a threshold issue, an API change, or a parsing bug. Flag at start of Phase 5.
+- **Auto-tune task prompt content:** `auto-tune-task.md` is identified as needed but not written by research. Its effectiveness determines whether C2 produces real improvement or noise. Requires careful iteration during Phase 4 — treat as a design artifact, not just a config file.
+- **N≥20 gate timeline:** The minimum resolved market threshold means C2 auto-tune is inert until enough markets resolve per category. With short-term market prioritization (Phase 3), this could take 1–4 weeks depending on trade frequency. System remains functional; auto-tune simply waits. Document this expected delay.
+- **Brier selection bias as known technical debt:** Logging calibration only for traded positions is explicitly flagged as acceptable for v1.1 if noted, but must be fixed before any live trading decisions. The `tier1_unfiltered` source tagging in Phase 3 is the mitigation — validate it is implemented correctly before enabling C2.
 
 ---
 
 ## Sources
 
 ### Primary (HIGH confidence)
-- [Polymarket/py-clob-client GitHub](https://github.com/Polymarket/py-clob-client) — CLOB API client, confirmed issues #180 (stale book) and #292 (WebSocket freeze)
-- [Polymarket/agents GitHub](https://github.com/Polymarket/agents) — official component architecture, httpx for Gamma API, reference implementation patterns
-- [Polymarket CLOB Docs](https://docs.polymarket.com/developers/CLOB/introduction) — endpoint auth requirements, rate limits, token ID mapping
-- [Polymarket Gamma Docs](https://docs.polymarket.com/developers/gamma-markets-api/gamma-structure) — market structure, pagination, filter params
-- [anthropic PyPI](https://pypi.org/project/anthropic/) — v0.86.0, Mar 18, 2026
-- [python-telegram-bot PyPI](https://pypi.org/project/python-telegram-bot/) — v22.7, Mar 16, 2026
-- [FastAPI PyPI](https://pypi.org/project/fastapi/) — v0.135.2 confirmed
-- [SQLAlchemy GitHub releases](https://github.com/sqlalchemy/sqlalchemy/releases) — v2.0.48 stable, v2.1.0b1 beta (avoid)
-- [React npm](https://www.npmjs.com/package/react) — v19.2.4
-- [arXiv 2412.06593](https://arxiv.org/html/2412.06593v1) — LLM anchoring bias research
-- [SQLite WAL Mode Documentation](https://www.sqlite.org/wal.html) — WAL mode and busy timeout behavior
+- [Claude Code Agent SDK — cost-tracking](https://platform.claude.com/docs/en/agent-sdk/cost-tracking) — `total_cost_usd` + `usage` field schema confirmed
+- [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference) — `--bare`, `--max-turns`, `--max-budget-usd`, `--dangerously-skip-permissions` flags confirmed
+- [scikit-learn 1.8.0 docs — brier_score_loss](https://scikit-learn.org/stable/modules/generated/sklearn.metrics.brier_score_loss.html) — function signature, `y_proba` parameter confirmed
+- [SQLAlchemy 2.0 — Session Basics](https://docs.sqlalchemy.org/en/20/orm/session_basics.html) — Session thread safety explicitly documented
+- [Python asyncio-sync docs](https://docs.python.org/3/library/asyncio-sync.html) — Semaphore must not be used for OS thread synchronization
+- [SQLite WAL Documentation](https://www.sqlite.org/wal.html) — single concurrent writer limitation confirmed
+- [GitPython 3.1.46 PyPI](https://pypi.org/project/GitPython/) — version confirmed Jan 2026
+- [Python concurrent.futures docs](https://docs.python.org/3/library/concurrent.futures.html) — ThreadPoolExecutor default pool size (min(32, cpu_count + 4))
 
 ### Secondary (MEDIUM confidence)
-- [dylanpersonguy/Fully-Autonomous-Polymarket-AI-Trading-Bot](https://github.com/dylanpersonguy/Fully-Autonomous-Polymarket-AI-Trading-Bot) — component organization, Kelly sizing reference
-- [b1rdmania/polymarket-ai-trading](https://github.com/b1rdmania/polymarket-ai-trading) — FastAPI + SQLite + paper trading reference
-- [PolySimulator](https://polysimulator.com) — competitor paper trading feature set
-- [Polywhaler / Prediedge](https://polymark.et/product/prediedge) — competitor whale tracking feature set
-- [Polymarket Accuracy Report 2026](https://www.tradetheoutcome.com/polymarket-accuracy-report-data/) — thin market accuracy data (61% under $100K volume)
-- [Kelly Criterion for Polymarket](https://www.mintlify.com/joicodev/polymarket-bot/risk/kelly-criterion) — Kelly formula and fractional Kelly rationale
-- [Paper Trading vs Live Trading: Slippage Analysis](https://markrbest.github.io/paper-vs-live/) — slippage modeling approaches
+- [anthropics/claude-code Issue #18666](https://github.com/anthropics/claude-code/issues/18666) — zombie Claude processes on Windows (GitHub issue)
+- [anthropics/claude-agent-sdk-python Issue #208](https://github.com/anthropics/claude-agent-sdk-python/issues/208) — Windows stdin buffering hang with asyncio subprocess API
+- [Polystrat / Olas — "Introducing Polystrat"](https://olas.network/blog/introducing-polystrat-an-autonomous-ai-prediction-agent-on-polymarket) — competitor reference; 4,200+ trades, 59-64% win rate
+- [Polymarket Quant Trader — Termo](https://termo.ai/skills/polymarket-quant-trader) — competitor reference; Brier score 0.18 in production
+- [polymarket-whales open source tracker](https://github.com/al1enjesus/polymarket-whales) — community default $500 threshold vs our $10K
+- [SQLAlchemy Discussion #10362](https://github.com/sqlalchemy/sqlalchemy/discussions/10362) — session sharing across threads
+- [Polymarket CLOB Trades API docs](https://docs.polymarket.com/developers/CLOB/trades/trades-overview) — whale tracking endpoint confirmed
 
 ### Tertiary (LOW confidence)
-- [Best Polymarket Analysis Tools 2026 (Medium)](https://prediction-market.medium.com/best-polymarket-analysis-tools-2026-the-6-800-mistake-that-led-me-to-the-only-stack-that-actually-68d082aafa7a) — market landscape overview; single author, verify independently
-- [The Complete Polymarket Playbook (Medium/The Capital)](https://medium.com/thecapital/the-complete-polymarket-playbook-finding-real-edges-in-the-9b-prediction-market-revolution-a2c1d0a47d9d) — strategy guidance; useful directionally but not independently verified
+- [On misconceptions about the Brier score](https://pmc.ncbi.nlm.nih.gov/articles/PMC12818272/) — small sample standard error estimate (~0.07 on N=5)
+- [Do prediction markets produce well-calibrated probability forecasts?](https://people.duke.edu/~clemen/bio/Published%20Papers/45.PredictionMarkets-Page&Clemen-EJ-2013.pdf) — short-term markets more efficiently priced near resolution
+- [Self-evolving autonomous agent retraining — OpenAI Cookbook](https://developers.openai.com/cookbook/examples/partners/self_evolving_agents/autonomous_agent_retraining) — circular feedback mitigation patterns
 
 ---
 
-*Research completed: 2026-03-28*
+*Research completed: 2026-03-30*
 *Ready for roadmap: yes*

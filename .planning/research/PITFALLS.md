@@ -1,221 +1,266 @@
 # Pitfalls Research
 
-**Domain:** Polymarket prediction market analysis and paper trading tool
-**Researched:** 2026-03-28
-**Confidence:** HIGH (most pitfalls verified against official docs, GitHub issues, and peer-reviewed research)
+**Domain:** Polymarket Scout v1.1 — Parallel AI Execution, Self-Improving Prompt Loops, Brier Scoring, Autonomous Agents
+**Researched:** 2026-03-30
+**Confidence:** HIGH (verified against official docs, GitHub issues, and peer-reviewed research where available; training data used for well-known patterns, flagged as MEDIUM)
+
+> **Note:** This file replaces and supersedes the v1.0 PITFALLS.md, which covered general prediction market pitfalls (anchoring, order book staleness, paper trading slippage). Those pitfalls remain valid. This file focuses exclusively on pitfalls introduced by v1.1 features.
 
 ---
 
 ## Critical Pitfalls
 
-### Pitfall 1: LLM Anchoring on Market Prices When Estimating Probability
+### Pitfall 1: SQLAlchemy Session Shared Across Parallel Threads
 
 **What goes wrong:**
-Claude is given the current market price (e.g., "YES is trading at 0.72") alongside the question context, and its probability estimate anchors to that number rather than forming an independent assessment. The "edge" computed is then nearly zero by construction — the AI is just echoing the market.
+The current `AnalysisPipeline` receives a single `Session` object at construction time and uses it throughout the run. When parallel execution is added (`asyncio.gather` + semaphore), multiple concurrent tasks share the same session. SQLAlchemy Session is explicitly **not thread-safe** — its identity map is stateful and will be corrupted by concurrent access. Symptoms include `DetachedInstanceError`, silent data corruption, and intermittent `SQLITE_BUSY` even with WAL mode.
 
 **Why it happens:**
-Research across GPT-4, Claude 2, Gemini Pro, and GPT-3.5 confirms that all LLMs show measurable anchoring bias — forecasts are significantly influenced by prior mention of high or low values. This is not a model deficiency that can be prompted away entirely; it is a documented property of transformer architectures.
+The v1.0 pipeline was sequential — one `await` at a time, one thread. Adding `asyncio.gather` with `run_in_executor` spawns multiple OS threads for Claude CLI subprocesses, all of which can call back into the coroutine's continuation and touch the shared session. The developer assumes asyncio = single-threaded and forgets that `run_in_executor` breaks that assumption.
 
 **How to avoid:**
-Design the analysis prompt in two separate phases. Phase 1: give Claude only the question text, resolution criteria, and relevant news/context — no price information. Record Claude's independent probability estimate. Phase 2: optionally present the market price and ask Claude to update given market wisdom. Use Phase 1 as the primary edge signal. Never include the current price in the same prompt as the probability estimation task.
+Each parallel analysis task must create its own Session from the engine, not receive a shared one. Move from `session: Session` injection to `engine: Engine` injection in the pipeline; let each worker call `get_session()` locally. Pattern:
+```python
+async def _analyze_one(self, candidate: dict) -> dict | None:
+    session = get_session()   # own session per task
+    try:
+        ...
+    finally:
+        session.close()
+```
+The `open_positions` count needed by the rules engine should be fetched once before launching parallel tasks, cached as an integer, and passed in — not re-queried per task.
 
 **Warning signs:**
-- Claude's estimates cluster tightly around the market midpoint
-- Edge distributions are normally distributed around 0 with small variance (expected for noise; suspicious if systematic)
-- Running the same prompt twice with different "current prices" injected produces proportionally shifted estimates
+- `sqlalchemy.orm.exc.DetachedInstanceError` in logs
+- Intermittent `OperationalError: database is locked` despite WAL + 30s timeout
+- Position counts or calibration logs that are missing or duplicated non-deterministically
 
 **Phase to address:**
-Phase that builds the AI analysis module (market analysis / Claude integration phase)
+Phase 2 (Parallel Analysis — A1)
 
 ---
 
-### Pitfall 2: Order Book Data Staleness — `/book` Returns Ghost Markets
+### Pitfall 2: ThreadPoolExecutor Exhaustion Under Parallel Claude CLI Calls
 
 **What goes wrong:**
-`py-clob-client`'s `get_order_book()` uses the `/book` endpoint, which is documented as returning stale snapshot data in many cases (best bid 0.01, best ask 0.99 — the "ghost market" state). Meanwhile `get_price()` returns accurate live prices. Code that reads spread or depth from the order book will see artificially wide spreads and conclude the market is illiquid or unpriceable.
+`asyncio.run_in_executor(None, ...)` uses the event loop's **default** ThreadPoolExecutor. On Python 3.12, the default pool size is `min(32, cpu_count + 4)`. If `SCOUT_MAX_PARALLEL=3` and each Claude call takes 60–180 seconds, three threads are occupied for the full duration. Other background tasks (whale tracker HTTP calls, portfolio update) that also use `run_in_executor` will queue behind them and appear to hang or time out — not because of any logic error but because the thread pool is saturated.
 
 **Why it happens:**
-This is a confirmed bug in Polymarket's CLOB infrastructure (GitHub issue #180 in py-clob-client). The `/book` endpoint serves cached snapshots that are not always fresh, while `/price` and `/midpoint` endpoints serve live data.
+The default executor is shared across all `run_in_executor` calls in the process. Each Claude subprocess holds a thread for its entire runtime (60–180s), not just for CPU work. The developer sets `SCOUT_MAX_PARALLEL=3` believing only 3 threads will be used, not realizing the pool also serves other I/O.
 
 **How to avoid:**
-Use `/midpoint` or `/prices` for pricing and edge detection. Only use `/book` for depth-of-market visualizations, and always validate order book data against `/midpoint` — if the spread implied by the book is > 20%, treat the book data as stale and fall back to the price endpoint.
+Create a **dedicated** `ThreadPoolExecutor` for Claude CLI calls, sized to `SCOUT_MAX_PARALLEL + 1`. Pass it explicitly to `run_in_executor`. Leave the default pool free for other I/O:
+```python
+self._claude_executor = ThreadPoolExecutor(
+    max_workers=int(os.environ.get("SCOUT_MAX_PARALLEL", "3")) + 1,
+    thread_name_prefix="claude_worker",
+)
+result = await loop.run_in_executor(self._claude_executor, functools.partial(...))
+```
+Shut down the executor in `pipeline.close()`.
 
 **Warning signs:**
-- Order books showing 0.01 bid / 0.99 ask on markets known to be active
-- Spread metric that appears permanently wide across multiple markets
-- `get_order_book()` and `get_price()` returning contradictory values for the same token_id
+- Whale tracker HTTP calls timing out during parallel scan runs
+- `asyncio` warnings about coroutines taking > N seconds
+- Scan runtime not improving proportionally to parallelism (e.g., 3x parallel → only 1.5x speedup)
 
 **Phase to address:**
-Phase building the market data ingestion layer
+Phase 2 (Parallel Analysis — A1)
 
 ---
 
-### Pitfall 3: WebSocket Silent Freeze — Connection Accepted, No Data Sent
+### Pitfall 3: Semaphore Placed at the Wrong Level — Rate Limiting Not Applied
 
 **What goes wrong:**
-The CLOB WebSocket (`wss://ws-subscriptions-clob.polymarket.com/ws/market`) accepts TCP connections and subscription acknowledgments but silently stops emitting market events. Code appears healthy (no errors, no disconnection), but the data pipeline stops receiving updates. Paper trades execute on stale prices.
+The developer adds `asyncio.Semaphore(max_parallel)` around the Claude invocation function (`invoke()`), but the semaphore context only covers the `asyncio.gather` task, not the actual subprocess execution. Because the subprocess runs in a thread (not in the event loop), the semaphore is acquired and released almost instantly before the thread even starts. Result: all 3 tasks fire their subprocesses simultaneously (correct), but if `SCOUT_MAX_PARALLEL` is set high (e.g., 10), all 10 fire at once — defeating the purpose.
+
+More subtly: if the semaphore is placed inside `run_in_executor`, it is called from a thread, and `asyncio.Semaphore` is **not thread-safe** — this causes silent race conditions on the semaphore's internal counter.
 
 **Why it happens:**
-Documented Polymarket infrastructure behavior (GitHub issue #292 in py-clob-client). The connection enters a zombie state after 15–30 minutes. The server never sends a disconnect; the client must detect data inactivity.
+Mixing asyncio primitives with thread-based execution is non-obvious. Official Python docs warn that asyncio primitives must not be used for OS thread synchronization, but this is easy to miss.
 
 **How to avoid:**
-Implement a data inactivity watchdog: if no message is received within 120 seconds, force-close and reconnect. Supplement WebSocket prices with periodic REST `/midpoint` polling (every 60 seconds) as a fallback and freshness validator. This project is a CLI-driven scanner, not a real-time stream — REST polling is sufficient for the initial phases and avoids this entire class of bug.
+Place the semaphore in the **coroutine** that calls `run_in_executor`, wrapping the entire `await run_in_executor(...)` call — not inside the function passed to the executor:
+```python
+async def _invoke_with_semaphore(self, semaphore, prompt, model):
+    async with semaphore:               # acquired in event loop thread (safe)
+        return await loop.run_in_executor(
+            self._claude_executor,
+            functools.partial(subprocess.run, ...)
+        )
+```
+This way the semaphore is only ever touched from the event loop thread.
 
 **Warning signs:**
-- Prices in the UI stop updating but the WebSocket connection indicator shows green
-- Last-updated timestamps on market prices becoming stale (> 5 minutes old)
-- No 1006 disconnect events in logs for extended periods during active monitoring
+- More Claude processes running simultaneously than `SCOUT_MAX_PARALLEL` (check with `psutil`)
+- `ValueError: semaphore count exceeded max` exceptions
+- Unpredictable parallelism — sometimes 1 process, sometimes 5
 
 **Phase to address:**
-Phase building real-time data feeds (if WebSocket is used); otherwise addressed in REST polling implementation phase
+Phase 2 (Parallel Analysis — A1)
 
 ---
 
-### Pitfall 4: Paper Trading Assumes Instant Fill at Midprice
+### Pitfall 4: Claude CLI Zombie Processes Accumulating on Windows
 
 **What goes wrong:**
-Paper trade execution records the midpoint price at scan time as the fill price. In reality, prediction market order books are thin. A $20 position (10% of the $200 paper balance) on a market with $5,000 volume/day would move the price by 1–3 cents. Cumulative fill slippage causes paper P&L to be materially better than live performance would be, invalidating the paper trading validation premise.
+On Windows, if a Claude CLI subprocess times out or errors, the `subprocess.run` call with `timeout=` raises `TimeoutExpired`, but the child process is not guaranteed to be terminated. Repeated scan runs accumulate orphaned `claude.cmd` processes that hold file handles and memory. This is a documented issue in `anthropics/claude-code` GitHub Issue #18666: zombie Claude processes consume 60–70% CPU and eventually block new connection attempts.
 
 **Why it happens:**
-Paper trading systems default to idealized execution because it is simpler to implement. The developer sees the quoted price in the API and uses it directly.
+`subprocess.run(..., timeout=N)` raises the exception but only calls `process.kill()` after the exception is raised — and on Windows, `kill()` may not reliably terminate the subprocess tree (child processes of claude.cmd may linger). In parallel mode with 3 concurrent workers, if all 3 time out, 3 zombie processes are left per failed scan.
 
 **How to avoid:**
-Model fill slippage explicitly: for a paper trade of size $X in a market with ask depth $D, estimate fill price as `midpoint + (X / D) * spread`. A simple approximation: add 0.5–1.0% price penalty per paper trade. Document this assumption. Track "slippage-adjusted P&L" vs "idealized P&L" as separate metrics so the comparison to live trading is honest.
+Wrap all `subprocess.run` calls in explicit try/finally that calls `process.kill()` and then `process.wait()`. Use `subprocess.Popen` instead of `subprocess.run` for finer lifecycle control:
+```python
+proc = subprocess.Popen(cmd, ...)
+try:
+    stdout, stderr = proc.communicate(input=prompt, timeout=self.timeout)
+except subprocess.TimeoutExpired:
+    proc.kill()
+    proc.wait()   # reaps the zombie
+    logger.error("Claude CLI timed out")
+    return None
+```
+Add a periodic health check that logs the count of running `claude` processes (`psutil.process_iter()`). Alert if count exceeds `SCOUT_MAX_PARALLEL * 2`.
 
 **Warning signs:**
-- Paper ROI exceeds 20%+ over 2–4 weeks (too good — real markets have friction)
-- All paper trades fill at exactly the API midpoint
-- No fill quality tracking in the portfolio schema
+- `tasklist | findstr claude` showing processes that persist after scan completes
+- Machine RAM climbing over multiple scan runs
+- New scan attempts taking longer than expected (process table congestion)
 
 **Phase to address:**
-Phase building the paper trading engine and portfolio schema
+Phase 2 (Parallel Analysis — A1)
 
 ---
 
-### Pitfall 5: Kelly Criterion Overbetting on Overestimated Edge
+### Pitfall 5: Auto-Tune Agent Overwrites Prompts Based on Insufficient Data
 
 **What goes wrong:**
-Kelly Criterion position sizing is mathematically optimal only when the win probability input is accurate. If Claude estimates 65% probability and the market prices 55%, the apparent edge is 10 points. If Claude's estimate is miscalibrated by even 5 points (true probability is 60%), the edge drops to 5 points. Full-Kelly on a 10-point edge with a $200 balance can recommend $40+ positions; the same formula on a 5-point edge recommends $10. Using the AI estimate directly as input to Kelly produces positions that are 2–4x too large, causing ruinous drawdowns during the paper period.
+The nightly auto-tune agent runs after every night and modifies `tier1_scan.md` based on calibration data. If only 3–5 markets have resolved in a category (e.g., "crypto"), the correction factor computed from those 5 data points has extreme variance. Brier score on 5 samples has a standard error of ~0.07 — the agent might see `sports bias = -0.15` when the true bias is near zero. The next morning, the prompt tells Claude to artificially lower all sports estimates by 15%, which introduces real bias into a previously unbiased prompt.
 
 **Why it happens:**
-Kelly's sensitivity to input error is nonlinear. A 50% overestimate of edge doubles the recommended position size. LLM probability estimates have documented calibration errors of ±5–15 percentage points.
+The agent is designed to be "self-improving" and has permission to write files. It will find patterns in the data and report them — even if those patterns are noise. Without a minimum sample size gate, every calibration finding gets applied.
 
 **How to avoid:**
-Use fractional Kelly (Half-Kelly or Quarter-Kelly). Cap individual position size at a hard maximum (e.g., 5% of portfolio = $10 on $200 balance). Apply a confidence discount to the edge: `effective_edge = claude_edge * confidence_multiplier` where `confidence_multiplier` starts at 0.5 and can be tuned upward based on backtesting. Never let Kelly recommend more than max_position_pct regardless of computed edge.
+Enforce a **minimum resolved-market threshold** before allowing corrections per category: require at least 20 resolved markets in a category before applying any correction factor for that category. Below that threshold, the correction JSON should contain `{"sports": {"bias": null, "note": "insufficient data — N=3, minimum 20 required"}}`. The prompt rewrite step must check for `null` bias and skip that category's adjustment entirely. Build this gate into `auto-tune-task.md` as an explicit instruction.
 
 **Warning signs:**
-- Kelly formula recommending positions > 10% of portfolio balance
-- Single market capturing > 15% of total paper portfolio
-- P&L variance so high that win/loss determination is statistically ambiguous after 4 weeks
+- Correction factors changing dramatically (>10%) between consecutive nights
+- Edge values dropping to near-zero after an auto-tune run
+- AI estimates for sports/politics clustering at unusual values after prompt update
 
 **Phase to address:**
-Phase implementing position sizing and rules engine
+Phase 4 (Auto-Tune Agent — C2)
 
 ---
 
-### Pitfall 6: SQLite "Database Is Locked" Under Concurrent FastAPI + Scheduler Writes
+### Pitfall 6: Circular Dependency — Auto-Tune Degrades What It Measures
 
 **What goes wrong:**
-The FastAPI server and the CLI scan scheduler both write to the SQLite database. FastAPI is async (multiple concurrent write sessions possible), and the scheduler runs as a background process. Without WAL mode and a busy timeout, concurrent writes produce `OperationalError: database is locked` at runtime, often silently dropping market scan results.
+The auto-tune loop reads calibration data, computes bias, and rewrites the prompt. The rewritten prompt produces new estimates. The new estimates are logged as calibration data. If the rewrite introduces new bias (see Pitfall 5), the next auto-tune run will find that bias and try to correct it — possibly overcorrecting. This circular feedback loop can cause prompt quality to oscillate or drift monotonically toward extreme probability estimates over multiple weeks.
 
 **Why it happens:**
-SQLite's default journal mode allows only one writer and fails immediately (SQLITE_BUSY) when a second write attempt arrives while a write lock is held. FastAPI's async model means multiple request handlers can attempt writes in the same millisecond. Even `BEGIN IMMEDIATE` transactions fail this way.
+Each auto-tune iteration changes the measurement instrument (the prompt) while also producing the thing being measured (predictions). The system has no fixed reference to detect whether the prompt is improving or degrading. It can only compare Brier scores, but if the sample of resolved markets changes each night (different categories resolving), Brier score changes may reflect dataset shift rather than prompt quality changes.
 
 **How to avoid:**
-Set SQLite WAL mode (`PRAGMA journal_mode=WAL`) and a high busy timeout (`PRAGMA busy_timeout=5000`) at connection creation. In SQLAlchemy, configure this via `connect_args={"timeout": 30}` and a `@event.listens_for(engine, "connect")` hook that issues the WAL pragma. Route all writes through a single connection pool with `check_same_thread=False`. For the scheduler, use a dedicated write queue if concurrent pressure becomes observable.
+Three safeguards:
+1. **Version locking**: Save each prompt version with timestamp in `prompts/versions/`. Add a git auto-commit with diff. If the Brier score on a held-out test set (use the last 10 resolved markets as validation) *worsens* after a tune, restore the previous version automatically.
+2. **Change bounds**: Cap correction factors at ±10% per category per run. Refuse to apply any single-run correction > 10 percentage points. This limits the damage from a bad calibration sample.
+3. **Human review gate** (optional but recommended for early weeks): The auto-tune agent generates a proposed diff but requires a manual `scout apply-tune` command before it is applied. Remove the gate once the system has demonstrated stable improvement over 4 weeks.
 
 **Warning signs:**
-- `OperationalError: database is locked` in FastAPI logs
-- Scan results not appearing in the database despite the scanner reporting success
-- Intermittent failures that are hard to reproduce (concurrency-timing-dependent)
+- Correction factors flipping sign between consecutive nights (e.g., sports was -0.15, now +0.12)
+- Brier score trending worse over multiple weeks despite more data
+- All probability estimates from Claude clustering near 50% (maximum entropy — means the prompt is fighting itself)
 
 **Phase to address:**
-Phase building the database layer and FastAPI server
+Phase 4 (Auto-Tune Agent — C2)
 
 ---
 
-### Pitfall 7: API Keys Committed to Git or Logged
+### Pitfall 7: Brier Score Computed on a Biased Sample (Selection Effect)
 
 **What goes wrong:**
-`ANTHROPIC_API_KEY` or `TELEGRAM_BOT_TOKEN` ends up in `config.py`, a hardcoded default in `settings.py`, or printed in debug logging. Once pushed to any Git remote (including private repos), the key is effectively compromised — Git history retains it forever even after deletion in a new commit.
+The calibration log only records predictions for markets where the pipeline executed a paper trade — i.e., markets that passed the rules engine (min edge, min confidence, min liquidity). This is a **selected sample**, not a random sample. The rules engine selects markets where the AI is most confident and disagrees most with the market. Computing Brier score on this selected sample will produce an optimistic estimate of AI calibration quality, because easy predictions (where the AI agrees with the market) are excluded.
+
+Worse: prioritizing short-term markets for calibration (Feature B2) compounds this. Short-term markets tend to be less uncertain (outcome is already largely determined), so the AI will appear well-calibrated on them simply because there is less uncertainty, not because the probability estimation is good.
 
 **Why it happens:**
-Personal tools frequently skip secret hygiene steps taken in production systems. Debug logging of "loaded config" objects serializes all fields including secrets. The Telegram token is often treated as "less sensitive" than the Anthropic key, but it grants full bot control.
+Calibration logging was added as a side effect of trade execution. It never had a mandate to track all predictions — only traded predictions. The developer assumes Brier score on traded positions = Brier score on all predictions.
 
 **How to avoid:**
-`python-dotenv` loads `.env` at startup; `.env` is in `.gitignore` from day one (before any initial commit). Never log config objects. Use a `Settings` dataclass/Pydantic BaseSettings that masks secret fields in `__repr__`. Add a pre-commit hook or GitHub secret scanning. Verify `.gitignore` covers `.env` before `git init && git add .`.
+Log calibration data for **all** markets that receive a Tier 1 analysis result, not just those that result in trades. Add a separate `calibration_logs` insert path in the pipeline that fires after Tier 1, before the rules engine filters. Tag rows with `source: "tier1_unfiltered"` vs `source: "traded"`. Report Brier score separately for each group. Use the `"tier1_unfiltered"` Brier score for prompt tuning — it is less biased.
 
 **Warning signs:**
-- `.env` appears in `git status` output (not ignored)
-- Log output contains 40+ character strings that look like API keys
-- Config object is printed with `print(settings)` or `logger.debug(settings)` anywhere in codebase
-- `grep -r "ANTHROPIC" src/` finds hardcoded values
+- Brier score on traded positions looks excellent (< 0.15) but win rate on paper trades is still near 50%
+- Short-term market Brier score is significantly better than long-term without any prompt changes
+- Calibration chart shows different curves for different categories but trade win rate doesn't correlate
 
 **Phase to address:**
-Project initialization phase — before any code is written
+Phase 3 (Calibration Infrastructure — C1, B2)
 
 ---
 
-### Pitfall 8: Thin Market Edge Mirage — Low Liquidity Creates False Edges
+### Pitfall 8: Token Usage Parsing Fails Silently on Output Format Changes
 
 **What goes wrong:**
-The scanner identifies a market where Claude estimates 70% and the market price is 55% — a 15-point edge. But the market has $800 total liquidity. The apparent mispricing is not exploitable alpha; it is the spread and thinness of the market. Whale activity signals in thin markets are also unreliable — a single $500 order creates "unusual volume" that the whale tracker flags as a signal.
+Token usage tracking relies on parsing the `usage` and `total_cost_usd` fields from the Claude CLI JSON response. The current code wraps the subprocess result parsing in `_extract_json` which handles several formats, but the `usage` field is only present in the outer JSON envelope (the `{"result": ..., "usage": {...}}` wrapper). If the `--output-format json` response structure changes — or if the invocation fails partway through and returns a partial response — the usage data will be silently `None`, and the tracking code will not log any usage stats for that run.
 
 **Why it happens:**
-Edge detection algorithms applied uniformly across all markets treat price as equally meaningful regardless of liquidity depth. Research confirms markets under $100K total volume have 61% accuracy (near coin-flip), versus 94%+ for liquid markets.
+The `invoke()` method currently discards the outer envelope after extracting `result`. The usage data inside that envelope is thrown away. Developers add token tracking as an afterthought, not realizing the data was always there but never captured.
 
 **How to avoid:**
-Apply hard liquidity filters before any edge analysis: minimum volume filter (e.g., $10,000 24h volume), minimum liquidity depth (e.g., $5,000 order book depth), minimum time-to-expiry (e.g., > 7 days). Do not apply whale activity signals to markets below $50,000 total volume. These filters should be the first step in the scan pipeline, not a post-processing step.
+Before discarding the outer JSON envelope, extract and return the `usage` field alongside the `ClaudeAnalysis` result. Change `invoke()` to return a `tuple[ClaudeAnalysis | None, dict | None]` where the second element is the raw usage dict. Accumulate usage across all calls in the pipeline; log the summary at the end. Do not fail hard if `usage` is missing — log a warning and continue.
 
 **Warning signs:**
-- Scanner consistently flagging the same low-volume markets as high-edge opportunities
-- Whale tracker firing alerts on markets with < $5,000 volume
-- Recommended markets that fail to resolve within expected timeframes
+- Token usage summary showing 0 tokens for a run that clearly produced analysis results
+- `total_cost_usd` appearing as $0.00 in Telegram digest
+- Usage stats that are inconsistent between runs (present sometimes, missing others)
 
 **Phase to address:**
-Phase building the market scanning and filtering engine
+Phase 2 (Token Usage Tracking — A2)
 
 ---
 
-### Pitfall 9: Windows Path Handling Breaking Subprocess and Shell Commands
+### Pitfall 9: Position Re-Evaluation Agent Triggers False-Positive Alerts at Scale
 
 **What goes wrong:**
-`pathlib.Path` on Windows produces `WindowsPath` objects with backslash separators. When passed to `subprocess`, `os.system`, or string-interpolated into shell commands, backslashes either escape the next character or cause "file not found" errors. Python scripts that work in the Windows shell break in CI or when ported to Linux.
+The re-evaluation agent runs Claude on each open position independently, asking "has the probability changed by >10%?" If there are 15 open positions and Claude estimates a 10–15% change on 4–5 of them based on ambiguous news, the user receives 4–5 Telegram alerts in rapid succession. Since the original estimate is in the `positions` table but the new estimate comes from a fresh Claude invocation (no shared context with the original tier2 analysis), the two estimates are not directly comparable — the new estimate may differ by 10% simply due to Claude's inherent variance on the same question, not because any news changed.
 
 **Why it happens:**
-`str(Path("C:/data/file.json"))` returns `C:\data\file.json` on Windows. Subprocess commands and some libraries (including certain database URL constructors) interpret backslashes as escape sequences.
+LLMs have non-deterministic output even at temperature=0 in some implementations. The variance of a single Claude probability estimate on a medium-uncertainty question (30–70% range) can be ±5–8 percentage points on repeated calls. An alert threshold of 10% change means roughly 1-in-4 positions will trigger an alert every day due to noise alone.
 
 **How to avoid:**
-Use `Path.as_posix()` when constructing strings for subprocess commands, database URLs, or any shell-facing API. Use `pathlib.Path` for all file operations internally; only convert to string at the point of external interface. For SQLAlchemy SQLite URLs: `f"sqlite:///{db_path.as_posix()}"`. Set `PYTHONPATH` with forward slashes in `.env`.
+Two mitigations: (1) **Raise the threshold**: use 15% change as the alert threshold, not 10%. (2) **Require explicit news evidence**: the re-evaluation prompt should only generate a re-estimate if it finds a specific, dated news item published since the original prediction. If no new news found, return `{"changed": false}` without a probability estimate. This prevents pure-noise alerts when no new information exists.
 
 **Warning signs:**
-- `FileNotFoundError` or `No such file or directory` when the file visibly exists
-- SQLAlchemy `sqlite:///` connection string errors on Windows
-- Scripts work in PowerShell but fail when run via `subprocess.run()`
+- Telegram flooded with re-evaluation alerts on days with no major news
+- The same position appearing in multiple consecutive daily re-evaluation alerts with oscillating estimates
+- User muting the Telegram bot — the final failure mode
 
 **Phase to address:**
-Project initialization and database layer phases
+Phase 4 (Position Re-Evaluation Agent — C3)
 
 ---
 
-### Pitfall 10: Telegram Notification Flooding Causing Bot Throttling
+### Pitfall 10: Short-Term Market Boost Creates Perverse Incentives in Portfolio
 
 **What goes wrong:**
-The scanner runs and finds 20+ markets meeting criteria. Each recommendation fires a Telegram notification immediately. Telegram's Bot API has a 30 messages/second global rate limit and a 1 message/second per-chat limit. Rapid-fire notifications either get silently dropped by Telegram or trigger a 429 error that causes the scanner to crash mid-run.
+Adding a `SCOUT_SHORT_TERM_BOOST=1.5` multiplier on composite scores for markets expiring within 30 days inflates their ranking. This means the system preferentially takes positions in markets that are about to expire. If these markets are already highly liquid and efficiently priced (which short-term markets tend to be — see Polymarket research confirming better calibration near resolution), the AI has *less* edge on them, not more. The boost creates a portfolio biased toward short-term positions with smaller actual edges, while filtering out longer-term positions that may have genuine mispricing.
 
 **Why it happens:**
-Notification code is typically implemented as a fire-and-forget call per recommendation. Testing with 2–3 markets does not surface the throttling behavior. Production scans against 500+ markets can generate 10–30 alerts in seconds.
+The rationale for the boost is faster calibration feedback, not better edge. But the composite score is also the primary filter for trade execution. Conflating "good for calibration" with "good for trading" in the same score produces suboptimal trade selection.
 
 **How to avoid:**
-Batch notifications: collect all recommendations from a scan run, then send a single digest message or rate-limit sends to one per 1.5 seconds with a queue. The daily digest requirement already exists in the project spec — extend this pattern to real-time alerts with a `max_immediate_alerts=5` cap and overflow going to the digest. Implement retry with exponential backoff on Telegram 429 errors.
+Decouple calibration priority from trade execution priority. Add a separate `calibration_priority` field to analyzed markets — set it high for short-term markets — but do not include it in `composite_score`. Instead, use it only for logging and display: show short-term markets prominently in the calibration chart. Only apply the boost if the market also has demonstrable edge (e.g., `edge > 0.05` before the boost is applied) to avoid prioritizing efficiently-priced short-term markets.
 
 **Warning signs:**
-- Some recommendations appear in database but have no corresponding Telegram notification
-- `RetryAfter` exceptions in logs from python-telegram-bot
-- Telegram bot stops responding after a scan run
+- Portfolio filled entirely with markets expiring within 2 weeks
+- Average edge on open positions dropping after B2 is deployed
+- Long-term high-conviction opportunities consistently ranked below mediocre short-term markets
 
 **Phase to address:**
-Phase building notifications / Telegram integration
+Phase 3 (Short-Term Market Priority — B2)
 
 ---
 
@@ -223,12 +268,11 @@ Phase building notifications / Telegram integration
 
 | Shortcut | Immediate Benefit | Long-term Cost | When Acceptable |
 |----------|-------------------|----------------|-----------------|
-| Fetch all markets without pagination | Simpler initial code | Breaks when Gamma API returns 1000+ markets; memory spike | Never — implement pagination from the start |
-| Store AI probability as a string in DB | Avoids schema design | Cannot run statistical queries; must re-parse everywhere | Never |
-| Single global SQLAlchemy session | No dependency injection | Thread-unsafe with FastAPI; "database is locked" errors | Never in async context |
-| Log raw API responses in DEBUG mode | Useful for debugging | Exposes token_ids, prices, volumes in log files; log files grow unbounded | Only in local dev, gated behind a flag, never in CI/prod |
-| Hard-code min_edge threshold | Faster to prototype | Cannot tune strategy without code changes; defeats the rules engine purpose | Never — use the dataclass config from day one |
-| Skip slippage modeling in paper trades | Simpler paper engine | Paper P&L is systematically optimistic; live trading will underperform | Acceptable only for first 1-week smoke test; implement before evaluation |
+| Single shared Session in parallel pipeline | No refactoring of pipeline constructor | Silent data corruption under concurrency; eventually crashes | Never — fix before enabling parallelism |
+| Auto-tune applies corrections on <5 resolved markets | Agent looks "active" after first run | Prompt quality degrades toward noise; erases real signal | Never — gate on N>=20 |
+| Correction factors stored only in JSON file | Simple implementation | File gets overwritten; no history; can't rollback after bad tune | Only if git-committed with every write (auto-commit in agent flow) |
+| Calibration only on traded positions | No pipeline changes needed | Brier score is selection-biased; tuning the wrong signal | OK for v1.1 if noted, but fix before using Brier score for live trading decisions |
+| Token tracking via best-effort field parsing | Fast to add | Miss real cost on parse failures; budget tracking unreliable | Acceptable if warning is logged on missing data |
 
 ---
 
@@ -236,12 +280,12 @@ Phase building notifications / Telegram integration
 
 | Integration | Common Mistake | Correct Approach |
 |-------------|----------------|------------------|
-| Gamma API `/markets` | Fetching without `active=true` filter returns resolved and expired markets, polluting the scan pipeline | Always pass `active=true&closed=false` query params; also filter by `end_date_iso > now` |
-| CLOB API token_id vs condition_id | `condition_id` is the market identifier in Gamma; `token_id` is the specific outcome identifier in CLOB (YES/NO are separate token_ids). Using condition_id in CLOB price calls returns 404 | Map Gamma `condition_id` → CLOB `token_id` by fetching `GET /markets?condition_id={id}` from CLOB before price lookups |
-| Claude API | Sending all market analysis in a single mega-prompt to reduce API calls; results in context window exhaustion and degraded per-market accuracy | One market per Claude call; use a retry wrapper with exponential backoff on 529 (overloaded) errors |
-| Telegram Bot | Using `bot.send_message()` synchronously inside an async FastAPI route | Use `await bot.send_message()` with python-telegram-bot v20+ async API, or run sync calls in `run_in_threadpool` |
-| SQLAlchemy + SQLite on Windows | Default `sqlite:///relative_path.db` fails depending on working directory at server start | Always use absolute paths: `sqlite:///` + `str(BASE_DIR / "data" / "scout.db").replace("\\", "/")` |
-| Polymarket resolution | Treating market prices near 0.99 as "near certain" and skipping analysis | Prices near 0.99 are unresolved markets — the market resolves to 1.0 only on-chain. A 0.99 YES is still open and tradeable |
+| Claude CLI + asyncio + Windows | Using `asyncio.create_subprocess_exec` directly — hangs on Windows stdin buffering (GitHub Issue anthropics/claude-agent-sdk-python #208) | Use `subprocess.run` via `run_in_executor` (already implemented correctly in v1.0) — do not switch to asyncio subprocess API |
+| Claude CLI JSON output | Parsing `result` field and discarding envelope | Extract `usage` from envelope before discarding; return alongside analysis |
+| SQLAlchemy + ThreadPoolExecutor | Passing `Session` into thread-pool tasks | Pass `Engine` only; each thread creates its own session |
+| SQLite WAL + parallel writes | Assuming WAL eliminates write conflicts | WAL allows 1 concurrent writer. With 3 parallel tasks doing DB writes, still need write serialization. Use session-per-task with immediate commit to minimize contention window |
+| Windows Task Scheduler + Claude CLI | Scheduler runs without the correct PATH, can't find `claude.cmd` | Use full absolute path to `claude.cmd` in the task definition; log `_CLAUDE_BIN` at startup to verify |
+| Auto-tune git commit | Agent commits with no user email/name configured on machine | Set `git config user.email` and `git config user.name` in project repo before expecting auto-commits to succeed |
 
 ---
 
@@ -249,11 +293,10 @@ Phase building notifications / Telegram integration
 
 | Trap | Symptoms | Prevention | When It Breaks |
 |------|----------|------------|----------------|
-| Fetching all CLOB prices sequentially per market | Scan of 100 markets takes 10+ minutes | Use `/prices` batch endpoint (up to 500 token_ids in one call) instead of 100 individual `/price` calls | At > 20 markets in the scan set |
-| Claude API call per market with no concurrency | Analysis phase takes 5+ minutes for 50 markets | Use `asyncio.gather()` with a semaphore (max 5 concurrent Claude calls) to parallelize; respect API rate limits | At > 10 markets |
-| Storing full market metadata JSON in every DB row | DB file grows > 500MB after 30 days | Store only the fields needed for display and analysis; fetch full metadata on demand | After ~2 weeks of daily scans |
-| No index on `market_id` in positions/recommendations tables | Dashboard queries slow as history grows | Add SQLAlchemy index on `market_id`, `created_at`, and `resolved_at` at schema creation time | After ~1,000 records |
-| Loading entire scan history into memory for P&L chart | FastAPI response time exceeds 5 seconds | Paginate history queries; compute rolling P&L incrementally with a running total column | After ~500 paper trades |
+| `asyncio.gather` on 100+ candidates without semaphore | 100 Claude processes spawn simultaneously; machine OOM kills Python | Always use `asyncio.Semaphore(SCOUT_MAX_PARALLEL)` | Immediately on any run with >10 candidates |
+| ThreadPool default executor shared with Claude workers | Whale tracker HTTP calls queue behind 3-minute Claude threads | Dedicated `ThreadPoolExecutor` for Claude calls | When > 4 parallel Claude calls overlap with other I/O tasks |
+| Nightly auto-tune + morning scan overlap | Both try to write `tier1_scan.md` simultaneously; scan reads half-written prompt | Use a lock file; auto-tune writes to temp file, then renames atomically | If scheduler timing drifts (auto-tune takes > 6h) |
+| Per-run Brier score recalculated from all logs | Brier query scans full `calibration_logs` table on every API call | Compute once per pipeline run; cache in `portfolio_snapshots` or as a separate Brier table | > 10,000 calibration rows (unlikely in v1.1 timeframe) |
 
 ---
 
@@ -261,35 +304,23 @@ Phase building notifications / Telegram integration
 
 | Mistake | Risk | Prevention |
 |---------|------|------------|
-| Committing `.env` file to Git | `ANTHROPIC_API_KEY` and `TELEGRAM_BOT_TOKEN` permanently exposed in history even after deletion | `.gitignore` must include `.env` before `git init && git add .`; verify with `git check-ignore -v .env` |
-| Printing full config object in logs | Secrets visible in log files; log files may be shared for debugging | Use `__repr__` override that masks secret fields; use Pydantic `SecretStr` type |
-| Phase 1 read-only assumption leading to no auth on FastAPI | Dashboard accessible by anyone on the local network | Add `--host 127.0.0.1` (not `0.0.0.0`) to `uvicorn` startup; or add simple API key header check |
-| Trusting `POLYMARKET_API_KEY` env var contains actual Polymarket credentials when none are needed for Phase 1 | Confusion causes developers to accidentally implement auth for read-only endpoints, wasting time | Document clearly: Gamma API and CLOB read endpoints require no auth in Phase 1; no Polymarket API key needed until live trading |
-
----
-
-## UX Pitfalls
-
-| Pitfall | User Impact | Better Approach |
-|---------|-------------|-----------------|
-| Displaying raw probability (0.72) without confidence interval | User treats AI estimate as precise; makes decisions on noise | Display as range: "65–79% (Claude estimate)" based on temperature/retry variance |
-| Dashboard showing edge score without liquidity context | User paper-trades a 15-point edge market with $800 volume | Show liquidity tier badge next to each market; suppress edge score if below liquidity threshold |
-| Daily digest with raw P&L but no benchmark | User cannot tell if +$8 is good or bad | Include benchmark: "Market returned X% if you'd held cash"; show win rate and expectation value |
-| No last-scan timestamp visible | User cannot tell if dashboard shows current data or stale data from 3 hours ago | Prominent "Last scanned: X minutes ago" indicator on every dashboard page |
-| Recommendations with no expiration-date context | User paper-trades a market expiring in 2 days with a 20-point edge | Show time-to-expiry prominently; filter out markets expiring < 3 days unless edge is very high |
+| Auto-tune agent writes arbitrary content to `tier1_scan.md` | Prompt injection if calibration data contains adversarial market descriptions | Validate correction_factors.json schema before applying; sanity-check that the rewritten prompt still contains the mandatory CRITICAL RULES section |
+| Claude agent runs with `--dangerously-skip-permissions` in scheduled task | Agent can read/write any file on the machine | This is unavoidable for the auto-tune use case; ensure the auto-tune task prompt explicitly bounds what files it may write (`prompts/` only) |
+| Correction factors JSON stored in `data/` next to SQLite DB | A corrupted DB restore might overwrite correction_factors.json with old version | Store `data/correction_factors.json` in git (already planned via auto-commit) — git is the authoritative source |
 
 ---
 
 ## "Looks Done But Isn't" Checklist
 
-- [ ] **Market Scanner:** Often missing pagination loop — verify that > 100 markets are returned correctly (Gamma API defaults to 100 per page)
-- [ ] **Edge Detection:** Often missing the two-phase prompt design — verify Claude is NOT seeing market prices when producing its probability estimate
-- [ ] **Paper Trading Engine:** Often missing slippage model — verify fill prices are not exactly equal to API midpoint
-- [ ] **Position Sizing:** Often missing the fractional Kelly cap — verify no single position exceeds `max_position_pct` regardless of computed edge
-- [ ] **Portfolio P&L:** Often missing resolved-market settlement — verify that when a market resolves YES, paper positions holding YES shares actually credit the portfolio balance
-- [ ] **SQLite Setup:** Often missing WAL pragma — verify `PRAGMA journal_mode` returns `wal` not `delete` at application startup
-- [ ] **Telegram Notifications:** Often missing rate limiting — verify that a 30-market scan run sends at most 5 immediate notifications, not 30
-- [ ] **Windows Paths:** Often missing `as_posix()` on DB URL — verify SQLAlchemy connection string has forward slashes on Windows
+- [ ] **Parallel analysis:** Verify each worker task creates its own Session — check logs for `DetachedInstanceError` and confirm DB write counts match expectation
+- [ ] **Token tracking:** Check Telegram daily digest for a run where one Claude call times out — verify the token summary still appears (even if partial), not silently missing
+- [ ] **Auto-tune agent:** Confirm auto-tune does NOT rewrite the prompt when `N < 20` for all categories — test with fresh DB that has zero resolved markets
+- [ ] **Brier per category:** Confirm the chart shows all 5 categories, not just categories with resolved markets — empty categories should show "no data" rather than disappearing from the chart
+- [ ] **Re-eval agent:** Confirm the agent returns `{"changed": false}` on a market with no recent news, and that no Telegram alert is sent in that case
+- [ ] **Short-term boost:** Confirm long-term markets with edge > 10% still beat short-term markets with edge 3% even after the boost is applied — test with contrived data
+- [ ] **Zombie process cleanup:** After a scan with 1 timeout-forced kill, verify `tasklist | findstr claude` returns 0 processes
+- [ ] **Prompt versioning:** After an auto-tune run, confirm `prompts/versions/` contains a new file and `git log` shows an auto-commit with the correct message format
+- [ ] **Duplicate position prevention:** Run two consecutive scans in rapid succession on the same market — confirm the second scan does not open a second position
 
 ---
 
@@ -297,11 +328,12 @@ Phase building notifications / Telegram integration
 
 | Pitfall | Recovery Cost | Recovery Steps |
 |---------|---------------|----------------|
-| API key committed to Git | HIGH | Immediately revoke key in Anthropic/Telegram console; generate new key; use `git filter-repo` to scrub from history; force-push (if private repo only) |
-| Stale order book data caused wrong edge signals | MEDIUM | Invalidate all paper trades from affected time window; add staleness validation to data layer; re-run analysis with corrected price source |
-| SQLite corruption from concurrent write crashes | MEDIUM | SQLite WAL mode is crash-safe; run `PRAGMA integrity_check`; if corrupt, restore from daily backup (implement backup as part of the database phase) |
-| Paper trading P&L inflated due to no slippage | LOW | Add slippage model; recalculate historical paper P&L with slippage applied retrospectively using stored entry price and market volume at time of entry |
-| Kelly overbetting caused deep paper drawdown | LOW | Adjust `kelly_fraction` parameter in config dataclass; paper portfolio resets are acceptable — it's paper money |
+| Session corruption from parallel access | MEDIUM | Stop scan; run `sqlite3 scout.db "PRAGMA integrity_check"` — if fails, restore from last good backup in `data/`; fix session-per-task before re-enabling parallelism |
+| Bad auto-tune prompt (Brier score spikes) | LOW | `git checkout prompts/tier1_scan.md` to restore previous version; delete `data/correction_factors.json`; next auto-tune run starts fresh |
+| Zombie Claude processes accumulating | LOW | `taskkill /f /im claude.cmd` on Windows; add explicit process cleanup to pipeline `close()` method |
+| Auto-tune overwrote prompt with garbage | LOW | Restore from `prompts/versions/` — the auto-commit provides a rollback point for any version |
+| Re-eval flood of false-positive alerts | LOW | Temporarily set `SCOUT_REEVAL_THRESHOLD=0.25` in `.env` to silence alerts; fix news detection logic; reset threshold |
+| Brier score appears perfect but win rate is poor | MEDIUM | Audit `calibration_logs` — confirm `source` tagging is implemented; recalculate Brier on `tier1_unfiltered` rows only; adjust prompt tuning target |
 
 ---
 
@@ -309,38 +341,33 @@ Phase building notifications / Telegram integration
 
 | Pitfall | Prevention Phase | Verification |
 |---------|------------------|--------------|
-| LLM anchoring on market price | AI analysis module phase | Run A/B test: same market with/without price in prompt; verify estimates diverge meaningfully |
-| Order book staleness | Data ingestion phase | Assert `abs(book_midpoint - price_endpoint) < 0.02` in data validation layer |
-| WebSocket silent freeze | Real-time data phase (if applicable) | Inactivity watchdog fires in integration test with mocked silent server |
-| Paper trading instant fill | Paper trading engine phase | Unit test: fill price != midpoint for any non-zero position size |
-| Kelly overbetting | Position sizing phase | Unit test: position size capped at `max_position_pct` regardless of edge input |
-| SQLite database locked | Database layer phase | Stress test: concurrent FastAPI writes + scheduler writes under load; zero `OperationalError` |
-| API keys in Git | Project initialization | `git log --all -- .env` returns no results; `git check-ignore -v .env` confirms ignored |
-| Thin market false edge | Market filtering phase | Scanner unit test: markets below liquidity threshold never reach edge analysis step |
-| Windows path breaking | Project initialization + database phase | Run full test suite via `pytest` in Windows PowerShell; verify no path-related errors |
-| Telegram flooding | Notifications phase | Integration test: 30-market scan produces <= 5 immediate Telegram messages |
+| Session shared across parallel threads (Pitfall 1) | Phase 2: Parallel Analysis (A1) | Run scan with `SCOUT_MAX_PARALLEL=3`; check for `DetachedInstanceError` in logs; confirm position counts are correct |
+| ThreadPool exhaustion (Pitfall 2) | Phase 2: Parallel Analysis (A1) | Time whale tracker calls during a parallel scan; confirm no timeout increase |
+| Semaphore at wrong level (Pitfall 3) | Phase 2: Parallel Analysis (A1) | Monitor running claude processes during scan; confirm count never exceeds `SCOUT_MAX_PARALLEL` |
+| Zombie processes on Windows (Pitfall 4) | Phase 2: Parallel Analysis (A1) | Induce a timeout; verify `tasklist` shows 0 claude.cmd after pipeline close |
+| Auto-tune on insufficient data (Pitfall 5) | Phase 4: Auto-Tune Agent (C2) | Run auto-tune with empty DB; confirm no corrections applied; confirm `correction_factors.json` contains `null` biases |
+| Auto-tune circular feedback drift (Pitfall 6) | Phase 4: Auto-Tune Agent (C2) | Inspect correction_factors.json after 3 nightly runs; confirm no factor exceeds ±10% |
+| Brier score selection bias (Pitfall 7) | Phase 3: Calibration Infrastructure (C1) | Confirm `calibration_logs` has rows with `source="tier1_unfiltered"` after a scan that produces no trades |
+| Token tracking silent failure (Pitfall 8) | Phase 2: Token Tracking (A2) | Force a Claude timeout; check Telegram digest for partial usage stats |
+| Re-eval false positives (Pitfall 9) | Phase 4: Re-Evaluation Agent (C3) | Run re-eval on a position with no recent news; confirm no Telegram alert sent |
+| Short-term boost perverse incentives (Pitfall 10) | Phase 3: Short-Term Priority (B2) | Verify composite_score calculation excludes calibration_priority field; verify trade selection is not dominated by soon-expiring markets |
 
 ---
 
 ## Sources
 
-- [Polymarket Rate Limits — Official Docs](https://docs.polymarket.com/quickstart/introduction/rate-limits)
-- [Polymarket CLOB Introduction](https://docs.polymarket.com/developers/CLOB/introduction)
-- [py-clob-client Issue #180: /book returns stale data while /price is accurate](https://github.com/Polymarket/py-clob-client/issues/180)
-- [py-clob-client Issue #292: WebSocket silent freeze](https://github.com/Polymarket/py-clob-client/issues/292)
-- [py-clob-client Issues: Authentication, balance, precision errors](https://github.com/Polymarket/py-clob-client/issues)
-- [Anchoring Bias in LLMs — arXiv 2412.06593](https://arxiv.org/html/2412.06593v1)
-- [LLM Forecasting Evaluation Pitfalls — SPY Lab](https://spylab.ai/blog/forecasting-pitfalls/)
-- [SQLite Concurrent Writes and Database Is Locked Errors](https://tenthousandmeters.com/blog/sqlite-concurrent-writes-and-database-is-locked-errors/)
-- [SQLite WAL Mode Documentation](https://www.sqlite.org/wal.html)
-- [The Complete Polymarket Playbook — Medium/The Capital](https://medium.com/thecapital/the-complete-polymarket-playbook-finding-real-edges-in-the-9b-prediction-market-revolution-a2c1d0a47d9d)
-- [Why Are Polymarket Bettors Losing Money? — Medium](https://medium.com/@balajibal/why-are-polymarket-betters-losing-money-af3cc506fd9a)
-- [Kelly Criterion: Why Even Excellent Traders Go Broke — Medium](https://medium.com/@idsts2670/why-do-even-excellent-traders-go-broke-the-kelly-criterion-and-position-sizing-risk-62c17d279c1c)
-- [Polymarket Accuracy Report 2026](https://www.tradetheoutcome.com/polymarket-accuracy-report-data/)
-- [Paper Trading vs Live Trading: Slippage Analysis](https://markrbest.github.io/paper-vs-live/)
-- [Python Secrets Management Best Practices — GitGuardian](https://blog.gitguardian.com/how-to-handle-secrets-in-python/)
-- [Async SQLAlchemy with FastAPI — TestDriven.io](https://testdriven.io/blog/fastapi-sqlmodel/)
+- SQLAlchemy session thread safety: [Session Basics — SQLAlchemy 2.0 Documentation](https://docs.sqlalchemy.org/en/20/orm/session_basics.html); [SQLAlchemy Discussion #10362](https://github.com/sqlalchemy/sqlalchemy/discussions/10362)
+- Windows subprocess hang (Claude SDK): [anthropics/claude-agent-sdk-python Issue #208](https://github.com/anthropics/claude-agent-sdk-python/issues/208)
+- Zombie Claude processes: [anthropics/claude-code Issue #18666](https://github.com/anthropics/claude-code/issues/18666); [Issue #1481 background subprocess hang](https://github.com/anthropics/claude-code/issues/1481)
+- Asyncio semaphore thread safety: [Python asyncio-sync documentation](https://docs.python.org/3/library/asyncio-sync.html); [Avoiding Race Conditions in Python 2025](https://medium.com/pythoneers/avoiding-race-conditions-in-python-in-2025-best-practices-for-async-and-threads-4e006579a622)
+- SQLite WAL single writer limitation: [SQLite WAL Documentation](https://www.sqlite.org/wal.html); [SQLITE_BUSY despite timeout](https://berthug.eu/articles/posts/a-brief-post-on-sqlite3-database-locked-despite-timeout/)
+- ThreadPoolExecutor defaults Python 3.12+: [concurrent.futures — Python docs](https://docs.python.org/3/library/concurrent.futures.html)
+- Autonomous agent runaway cost / infinite loops: [Preventing Infinite Loops in Autonomous Agents](https://codieshub.com/for-ai/prevent-agent-loops-costs); [AI Agent Cost Control 2026](https://rocketedge.com/2026/03/15/your-ai-agent-bill-is-30x-higher-than-it-needs-to-be-the-6-tier-fix/)
+- Brier score misconceptions and small sample issues: [On misconceptions about the Brier score](https://pmc.ncbi.nlm.nih.gov/articles/PMC12818272/); [Brier score Wikipedia](https://en.wikipedia.org/wiki/Brier_score)
+- Prediction market calibration near resolution: [Do prediction markets produce well-calibrated probability forecasts? (Duke/Clemen)](https://people.duke.edu/~clemen/bio/Published%20Papers/45.PredictionMarkets-Page&Clemen-EJ-2013.pdf)
+- Prompt versioning regression testing: [Prompt Testing in CI/CD 2025](https://promptbuilder.cc/blog/prompt-testing-versioning-ci-cd-2025); [Prompt Versioning Guide (agenta.ai)](https://agenta.ai/blog/prompt-versioning-guide)
+- Polymarket CLOB API whale tracking: [Polymarket CLOB Trades Overview](https://docs.polymarket.com/developers/CLOB/trades/trades-overview); [Polymarket API Developer Guide 2026](https://rekko.ai/docs/guides/polymarket-api-guide)
 
 ---
-*Pitfalls research for: Polymarket prediction market analysis and paper trading tool*
-*Researched: 2026-03-28*
+*Pitfalls research for: Polymarket Scout v1.1 — Parallel AI, Self-Improving Prompts, Brier Scoring, Autonomous Agents*
+*Researched: 2026-03-30*
