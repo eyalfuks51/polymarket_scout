@@ -43,7 +43,9 @@ See: `.planning/milestones/v1.0-ROADMAP.md` for full details.
   1. Running a scan on a market where an open position already exists produces no new trade record for that condition_id
   2. Kelly sizing returning $0 or below minimum threshold produces no trade record and logs a skip message
   3. A live scan produces AI probability estimates that do not mirror current market prices (prompts contain no references to betting odds, sportsbook lines, or prediction market prices)
-**Plans**: TBD
+**Plans**: 1 plan
+Plans:
+- [ ] 10-01-PLAN.md — Trade guards (duplicate position + zero-size) and prompt de-anchoring
 
 ### Phase 11: Parallel Analysis
 **Goal**: Tier 1 scan processes up to 3 markets concurrently, reducing total scan time from ~60 minutes to ~20 minutes without corrupting the database or leaving zombie processes
@@ -90,7 +92,7 @@ See: `.planning/milestones/v1.0-ROADMAP.md` for full details.
 | 7. React Dashboard | v1.0 | 3/3 | Complete | 2026-03-29 |
 | 8. Fix CalibrationChart Scale | v1.0 | 1/1 | Complete | 2026-03-29 |
 | 9. Fix 409 Scan Conflict UX | v1.0 | 1/1 | Complete | 2026-03-29 |
-| 10. Production Fixes | v1.1 | 0/TBD | Not started | - |
+| 10. Production Fixes | v1.1 | 0/1 | Planned | - |
 | 11. Parallel Analysis | v1.1 | 0/TBD | Not started | - |
 | 12. Whale Tracker Restoration | v1.1 | 0/TBD | Not started | - |
 | 13. Position Re-Evaluation Agent | v1.1 | 0/TBD | Not started | - |
