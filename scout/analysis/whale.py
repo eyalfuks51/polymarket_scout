@@ -62,14 +62,16 @@ class WhaleTracker:
     async def fetch_whale_trades(
         self,
         condition_id: str,
-        min_trade_usd: float = 10_000.0,
+        min_trade_usd: float = 5_000.0,
     ) -> list[dict]:
         """GET /trades for *condition_id*, filter by size and recency.
 
         Args:
             condition_id: Polymarket condition ID for the market.
             min_trade_usd: Minimum trade size in USD (passed to API as
-                ``filterAmount``).
+                ``filterAmount``). Default lowered to $5,000 (from $10,000)
+                to capture more real whale activity — community baseline is
+                $500-$1K, $5K is a reasonable middle ground.
 
         Returns:
             List of raw trade dicts from the Data API, filtered to those
@@ -85,14 +87,17 @@ class WhaleTracker:
         resp.raise_for_status()
         trades: list[dict] = resp.json()
 
-        # Client-side time filter: discard trades outside the lookback window.
-        cutoff_ms = (
+        # Root cause of zero whale data (Phase 12): API returns timestamp in
+        # seconds, not milliseconds. The original code multiplied cutoff by
+        # 1000, making every trade appear "too old" (1.77e9 < 1.77e12 always
+        # false), silently dropping ALL trades. Fixed: cutoff stays in seconds.
+        cutoff_s = (
             datetime.datetime.now(datetime.UTC)
             - datetime.timedelta(hours=self._lookback_hours)
-        ).timestamp() * 1000
+        ).timestamp()
 
         recent = [
-            t for t in trades if float(t.get("timestamp", 0)) >= cutoff_ms
+            t for t in trades if float(t.get("timestamp", 0)) >= cutoff_s
         ]
         logger.debug(
             "Fetched %d trades for %s, %d within %dh window",
@@ -188,7 +193,7 @@ class WhaleTracker:
 
             row = WhaleTradeRow(
                 condition_id=condition_id,
-                token_id=trade.get("asset_id", ""),
+                token_id=trade.get("asset", ""),  # Phase 12 fix: API uses "asset", not "asset_id"
                 side=mapped_side,
                 size_usd=size_usd,
                 price=price,
