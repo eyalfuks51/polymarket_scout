@@ -81,7 +81,10 @@ Plans:
   2. When a re-evaluated position shows a probability shift greater than 10% from the original estimate, a Telegram alert is sent with the position name, old probability, new probability, and the news evidence driving the change
   3. When no significant news is found for a position, the agent records a "no material change" entry in the database with timestamp (no Telegram alert sent)
   4. The agent runs as an independent process (not embedded in the main daily pipeline), so a failure in re-evaluation does not prevent the daily scan from executing
-**Plans**: TBD
+**Plans**: 2 plans
+Plans:
+- [ ] 13-01-PLAN.md — DB model, prompt template, and PositionReEvaluator core logic
+- [ ] 13-02-PLAN.md — Telegram alerting and `scout reeval` CLI command
 
 ## Progress
 
@@ -99,4 +102,4 @@ Plans:
 | 10. Production Fixes | 1/1 | Complete    | 2026-03-30 | - |
 | 11. Parallel Analysis | 1/1 | Complete    | 2026-03-30 | - |
 | 12. Whale Tracker Restoration | 1/1 | Complete    | 2026-03-30 | - |
-| 13. Position Re-Evaluation Agent | v1.1 | 0/TBD | Not started | - |
+| 13. Position Re-Evaluation Agent | v1.1 | 0/2 | Not started | - |
