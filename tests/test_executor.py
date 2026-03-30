@@ -302,3 +302,161 @@ class TestLiquidityDefault:
 
         # Slippage should still be in valid range (not crash)
         assert 0.01 <= trade.slippage <= 0.03
+
+
+# ---------------------------------------------------------------------------
+# Fixtures for guard tests
+# ---------------------------------------------------------------------------
+
+@pytest.fixture()
+def dup_market(session) -> MarketRow:
+    """Insert a second market with condition_id 'dup-market'."""
+    import datetime
+
+    now = datetime.datetime(2026, 3, 29, 12, 0, 0)
+    row = MarketRow(
+        condition_id="dup-market",
+        question="Duplicate guard test market?",
+        description="Test market for duplicate position guard",
+        volume_24h=50_000.0,
+        liquidity=25_000.0,
+        end_date=now,
+        active=True,
+        last_scanned_at=now,
+        created_at=now,
+        updated_at=now,
+    )
+    session.add(row)
+    session.commit()
+    return row
+
+
+@pytest.fixture()
+def dup_recommendation(session, dup_market) -> RecommendationRow:
+    """Insert a recommendation for 'dup-market'."""
+    row = RecommendationRow(
+        condition_id="dup-market",
+        side="YES",
+        ai_probability=70.0,
+        market_price=0.55,
+        edge=0.15,
+        confidence="HIGH",
+        reasoning="Dup guard test",
+        composite_score=0.80,
+        status="active",
+    )
+    session.add(row)
+    session.commit()
+    return row
+
+
+# ---------------------------------------------------------------------------
+# Tests: Guard clauses
+# ---------------------------------------------------------------------------
+
+class TestGuardClauses:
+    def test_skip_duplicate_position(self, session, dup_market, dup_recommendation):
+        """execute_trade returns None when condition_id already has an open position."""
+        # Seed an existing open PositionRow for 'dup-market'
+        existing_trade = TradeRow(
+            condition_id="dup-market",
+            recommendation_id=dup_recommendation.id,
+            side="YES",
+            entry_price=0.56,
+            size_usd=10.0,
+            shares=17.86,
+            slippage=0.01,
+        )
+        session.add(existing_trade)
+        session.flush()
+
+        existing_position = PositionRow(
+            condition_id="dup-market",
+            trade_id=existing_trade.id,
+            side="YES",
+            entry_price=0.56,
+            current_price=0.56,
+            shares=17.86,
+            size_usd=10.0,
+            unrealized_pnl=0.0,
+            status="open",
+        )
+        session.add(existing_position)
+        session.commit()
+
+        executor = PaperTradeExecutor(session=session, starting_balance=200.0)
+        rec = make_recommendation(condition_id="dup-market", position_size_usd=20.0)
+        result = executor.execute_trade(rec, recommendation_id=dup_recommendation.id)
+
+        assert result is None
+        assert executor.get_balance() == 200.0  # balance unchanged
+        # No additional TradeRow/PositionRow created
+        assert session.query(TradeRow).filter_by(condition_id="dup-market").count() == 1
+        assert session.query(PositionRow).filter_by(condition_id="dup-market").count() == 1
+
+    def test_skip_zero_size_trade(self, session, market, recommendation_row):
+        """execute_trade returns None when position_size_usd is 0."""
+        executor = PaperTradeExecutor(session=session, starting_balance=200.0)
+        rec = make_recommendation(position_size_usd=0.0)
+        result = executor.execute_trade(rec, recommendation_id=recommendation_row.id)
+
+        assert result is None
+        assert executor.get_balance() == 200.0
+        assert session.query(TradeRow).count() == 0
+        assert session.query(PositionRow).count() == 0
+        assert session.query(CalibrationLogRow).count() == 0
+
+    def test_skip_below_minimum_size(self, session, market, recommendation_row):
+        """execute_trade returns None when position_size_usd is below min ($5)."""
+        executor = PaperTradeExecutor(session=session, starting_balance=200.0)
+        rec = make_recommendation(position_size_usd=2.0)
+        result = executor.execute_trade(rec, recommendation_id=recommendation_row.id)
+
+        assert result is None
+        assert executor.get_balance() == 200.0
+
+    def test_execute_trades_skips_bad_continues_good(
+        self, session, market, recommendation_row, dup_market, dup_recommendation
+    ):
+        """execute_trades: one duplicate + one zero-size skipped, one valid processed."""
+        executor = PaperTradeExecutor(session=session, starting_balance=200.0)
+
+        # Seed open position for dup-market
+        existing_trade = TradeRow(
+            condition_id="dup-market",
+            recommendation_id=dup_recommendation.id,
+            side="YES",
+            entry_price=0.56,
+            size_usd=10.0,
+            shares=17.86,
+            slippage=0.01,
+        )
+        session.add(existing_trade)
+        session.flush()
+        existing_position = PositionRow(
+            condition_id="dup-market",
+            trade_id=existing_trade.id,
+            side="YES",
+            entry_price=0.56,
+            current_price=0.56,
+            shares=17.86,
+            size_usd=10.0,
+            unrealized_pnl=0.0,
+            status="open",
+        )
+        session.add(existing_position)
+        session.commit()
+
+        rec_duplicate = make_recommendation(condition_id="dup-market", position_size_usd=20.0)
+        rec_zero = make_recommendation(position_size_usd=0.0)
+        rec_valid = make_recommendation(position_size_usd=15.0)
+
+        results = executor.execute_trades([
+            (rec_duplicate, dup_recommendation.id),
+            (rec_zero, recommendation_row.id),
+            (rec_valid, recommendation_row.id),
+        ])
+
+        assert len(results) == 1
+        assert isinstance(results[0], TradeRow)
+        assert executor.get_balance() == pytest.approx(185.0)
