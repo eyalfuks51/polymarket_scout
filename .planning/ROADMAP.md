@@ -56,7 +56,9 @@ Plans:
   2. After a scan completes, no orphaned Claude subprocess entries appear in Task Manager
   3. All markets analyzed in a parallel scan produce valid recommendation rows with no duplicate or missing entries
   4. `SCOUT_MAX_PARALLEL` env variable controls concurrency (default 3, settable to 1 for debug)
-**Plans**: TBD
+**Plans**: 1 plan
+Plans:
+- [ ] 11-01-PLAN.md — Semaphore-gated concurrent Tier 1 analysis with subprocess lifecycle management
 
 ### Phase 12: Whale Tracker Restoration
 **Goal**: The whale panel on the dashboard displays real large-trade activity, restoring the signal that has been contributing zero to composite scores
@@ -93,6 +95,6 @@ Plans:
 | 8. Fix CalibrationChart Scale | v1.0 | 1/1 | Complete | 2026-03-29 |
 | 9. Fix 409 Scan Conflict UX | v1.0 | 1/1 | Complete | 2026-03-29 |
 | 10. Production Fixes | 1/1 | Complete    | 2026-03-30 | - |
-| 11. Parallel Analysis | v1.1 | 0/TBD | Not started | - |
+| 11. Parallel Analysis | v1.1 | 0/1 | Not started | - |
 | 12. Whale Tracker Restoration | v1.1 | 0/TBD | Not started | - |
 | 13. Position Re-Evaluation Agent | v1.1 | 0/TBD | Not started | - |
