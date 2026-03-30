@@ -16,7 +16,7 @@ Requirements for milestone v1.1: Self-Improving Intelligence & Production Harden
 ### Analysis Quality
 
 - [x] **QUAL-01**: AI analysis prompts forbid referencing betting odds, sportsbook lines, or prediction market prices
-- [ ] **QUAL-02**: Whale tracker displays data on dashboard (root cause diagnosed, threshold adjusted or API fixed)
+- [x] **QUAL-02**: Whale tracker displays data on dashboard (root cause diagnosed, threshold adjusted or API fixed)
 
 ### Intelligence
 
@@ -64,7 +64,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | PERF-02 | Phase 10 | Complete |
 | PERF-03 | Phase 10 | Complete |
 | QUAL-01 | Phase 10 | Complete |
-| QUAL-02 | Phase 12 | Pending |
+| QUAL-02 | Phase 12 | Complete |
 | INTL-01 | Phase 13 | Pending |
 | INTL-02 | Phase 13 | Pending |
 | INTL-03 | Phase 13 | Pending |

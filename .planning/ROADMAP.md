@@ -30,7 +30,7 @@ See: `.planning/milestones/v1.0-ROADMAP.md` for full details.
 
 - [x] **Phase 10: Production Fixes** — Guard clauses preventing bad trades, plus prompt de-anchoring (completed 2026-03-30)
 - [x] **Phase 11: Parallel Analysis** — Concurrency refactor reducing scan time from 60 to ~20 minutes (completed 2026-03-30)
-- [ ] **Phase 12: Whale Tracker Restoration** — Diagnose and fix whale signal contributing zero to composite score
+- [x] **Phase 12: Whale Tracker Restoration** — Diagnose and fix whale signal contributing zero to composite score (completed 2026-03-30)
 - [ ] **Phase 13: Position Re-Evaluation Agent** — Daily agent that re-evaluates open positions against fresh news
 
 ## Phase Details
@@ -98,5 +98,5 @@ Plans:
 | 9. Fix 409 Scan Conflict UX | v1.0 | 1/1 | Complete | 2026-03-29 |
 | 10. Production Fixes | 1/1 | Complete    | 2026-03-30 | - |
 | 11. Parallel Analysis | 1/1 | Complete    | 2026-03-30 | - |
-| 12. Whale Tracker Restoration | v1.1 | 0/1 | Not started | - |
+| 12. Whale Tracker Restoration | 1/1 | Complete   | 2026-03-30 | - |
 | 13. Position Re-Evaluation Agent | v1.1 | 0/TBD | Not started | - |

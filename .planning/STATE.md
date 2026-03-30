@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v1.1
 milestone_name: Self-Improving Intelligence & Production Hardening
 status: planning
-stopped_at: Completed 11-parallel-analysis/11-01-PLAN.md
-last_updated: "2026-03-30T07:50:04.775Z"
+stopped_at: Completed 12-whale-tracker-restoration/12-01-PLAN.md
+last_updated: "2026-03-30T10:22:43.155Z"
 last_activity: 2026-03-30 — v1.1 roadmap created, 4 phases mapped, 8 requirements covered
 progress:
   total_phases: 4
-  completed_phases: 2
-  total_plans: 2
-  completed_plans: 2
+  completed_phases: 3
+  total_plans: 3
+  completed_plans: 3
   percent: 0
 ---
 
@@ -48,6 +48,7 @@ Progress: [░░░░░░░░░░] 0%
 *Updated after each plan completion*
 | Phase 10-production-fixes P01 | 18 | 2 tasks | 3 files |
 | Phase 11-parallel-analysis P01 | 7min | 1 tasks | 4 files |
+| Phase 12-whale-tracker-restoration P01 | 15 | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -61,6 +62,9 @@ v1.1 decisions pending ().
 - [Phase 10-production-fixes]: CONSTRAINTS section placed before INSTRUCTIONS in tier1_scan.md prompt
 - [Phase 11-parallel-analysis]: SCOUT_MAX_PARALLEL as env var (not RulesConfig) — operational tuning knob
 - [Phase 11-parallel-analysis]: Popen replaces subprocess.run for kill-on-cancel in concurrent context
+- [Phase 12-whale-tracker-restoration]: Timestamp cutoff uses seconds (not ms) — Polymarket API returns Unix seconds, original *1000 silently dropped all trades
+- [Phase 12-whale-tracker-restoration]: Default min_trade_usd lowered to 5000 (from 10000) — better whale signal coverage
+- [Phase 12-whale-tracker-restoration]: Token ID read from 'asset' field matching real Polymarket API schema (not legacy 'asset_id')
 
 ### Pending Todos
 
@@ -74,6 +78,6 @@ None.
 
 ## Session Continuity
 
-Last session: 2026-03-30T07:45:46.581Z
-Stopped at: Completed 11-parallel-analysis/11-01-PLAN.md
+Last session: 2026-03-30T10:22:43.153Z
+Stopped at: Completed 12-whale-tracker-restoration/12-01-PLAN.md
 Resume file: None
