@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Calibrated Fair Value Engine + Multi-Agent Adversarial Debate
 status: planning
-stopped_at: Completed 18-adversarial-debate-02-PLAN.md
-last_updated: "2026-03-31T16:57:46.754Z"
+stopped_at: Completed 19-pipeline-integration-01-PLAN.md
+last_updated: "2026-03-31T17:14:55.449Z"
 last_activity: "2026-03-31 - Completed quick task 1: Phase 15 additional requirements: multi-horizon price history"
 progress:
   total_phases: 7
   completed_phases: 5
-  total_plans: 6
-  completed_plans: 6
+  total_plans: 8
+  completed_plans: 7
   percent: 0
 ---
 
@@ -52,6 +52,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 17-context-aggregation P01 | 4 | 2 tasks | 3 files |
 | Phase 18-adversarial-debate P01 | 4 | 1 tasks | 2 files |
 | Phase 18-adversarial-debate P02 | 5 | 2 tasks | 2 files |
+| Phase 19-pipeline-integration P01 | 22 | 2 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -79,6 +80,7 @@ Progress: [░░░░░░░░░░] 0%
 - [Phase 18-adversarial-debate]: Recommendation computed deterministically in Python — NOT by LLM — for auditability and determinism
 - [Phase 18-adversarial-debate]: Calibrator bounded to ±10pp; extraordinary_flag surfaced but never auto-overrides clamp
 - [Phase 18-adversarial-debate]: Graceful degradation: single agent failure forces LOW confidence and uses zero-cost AgentUsage
+- [Phase 19-pipeline-integration]: AnalysisReport.total_cost_usd=0.0 when no LLM calls (filter fail or phase1_only); scan_markets includes ALL reports (filtered+passing) for full visibility; legacy v1.0 scan preserved as scan-v1 CLI alias
 
 ### Pending Todos
 
@@ -98,6 +100,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-31T16:52:52.128Z
-Stopped at: Completed 18-adversarial-debate-02-PLAN.md
+Last session: 2026-03-31T17:14:55.446Z
+Stopped at: Completed 19-pipeline-integration-01-PLAN.md
 Resume file: None

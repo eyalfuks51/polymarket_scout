@@ -211,7 +211,7 @@ Plans:
 | 16. Fair Value Engine | 1/1 | Complete    | 2026-03-31 | - |
 | 17. Context Aggregation | 1/1 | Complete    | 2026-03-31 | - |
 | 18. Adversarial Debate | 2/2 | Complete    | 2026-03-31 | - |
-| 19. Pipeline Integration | v2.0 | 0/2 | Planned | - |
+| 19. Pipeline Integration | 1/2 | In Progress|  | - |
 | 20. Paper Trading Logger | v2.0 | 0/TBD | Not started | - |
 
 ---
