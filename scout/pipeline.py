@@ -315,6 +315,21 @@ async def _scan_markets_impl(
                     except Exception as tg_exc:  # noqa: BLE001
                         logger.warning("Telegram alert failed for %s: %s", q_short, tg_exc)
 
+                # Auto-log paper trade for BUY signals (TRADE-01, non-fatal)
+                try:
+                    from scout.db.engine import get_session as _get_pt_session  # noqa: PLC0415
+                    from scout.paper_trader import log_buy_signal  # noqa: PLC0415
+
+                    pt_session = _get_pt_session()
+                    try:
+                        log_buy_signal(pt_session, report)
+                        pt_session.commit()
+                        logger.info("Paper trade logged for %s", q_short)
+                    finally:
+                        pt_session.close()
+                except Exception as pt_exc:  # noqa: BLE001
+                    logger.warning("Paper trade logging failed for %s: %s", q_short, pt_exc)
+
         except Exception:
             logger.warning(
                 "scan_markets: debate failed for %s",

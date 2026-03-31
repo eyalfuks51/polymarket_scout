@@ -810,6 +810,137 @@ def reeval() -> None:
 # ---------------------------------------------------------------------------
 
 
+@cli.command("paper-results")
+def paper_results() -> None:
+    """Display resolved paper trade P&L results.
+
+    Shows all resolved (outcome-known) paper trades with a Rich table
+    including P&L per trade, and a summary row with total P&L and win rate.
+    """
+    setup_logging()
+    from rich.table import Table
+
+    from scout.paper_trader import get_results_summary
+
+    session = get_session()
+    try:
+        summary = get_results_summary(session)
+    finally:
+        session.close()
+
+    console = Console()
+
+    if not summary["trades"]:
+        console.print("[dim]No resolved paper trades found.[/dim]")
+        return
+
+    table = Table(
+        title="Paper Trade Results",
+        show_header=True,
+        header_style="bold cyan",
+    )
+    table.add_column("Market", max_width=40, no_wrap=False)
+    table.add_column("Side", justify="center")
+    table.add_column("Entry Price", justify="right")
+    table.add_column("Fair Value", justify="right")
+    table.add_column("Edge", justify="right")
+    table.add_column("Outcome", justify="center")
+    table.add_column("P&L", justify="right")
+
+    for trade in summary["trades"]:
+        pnl = trade["pnl"]
+        pnl_color = "green" if pnl >= 0 else "red"
+        pnl_sign = "+" if pnl >= 0 else ""
+        edge_pct = trade["edge"] * 100
+        edge_sign = "+" if edge_pct >= 0 else ""
+
+        table.add_row(
+            trade["market_question"][:40],
+            trade["side"],
+            f"{trade['market_price_at_signal']:.1%}",
+            f"{trade['fair_value_phase1']:.1%}",
+            f"{edge_sign}{edge_pct:.1f}pp",
+            trade["actual_outcome"] or "—",
+            f"[{pnl_color}]{pnl_sign}${pnl:.2f}[/{pnl_color}]",
+        )
+
+    console.print(table)
+
+    total_pnl = summary["total_pnl"]
+    total_color = "green" if total_pnl >= 0 else "red"
+    total_sign = "+" if total_pnl >= 0 else ""
+    console.print(
+        f"\nTotal P&L: [{total_color}]{total_sign}${total_pnl:.2f}[/{total_color}]  |  "
+        f"Win Rate: {summary['win_rate']:.1%}  |  "
+        f"Wins: {summary['wins']}  Losses: {summary['losses']}"
+    )
+
+
+@cli.command("paper-pending")
+def paper_pending() -> None:
+    """Display open (unresolved) paper trades.
+
+    Shows all paper trades that have not yet resolved, including the
+    entry price, fair value, edge, confidence, and resolution date.
+    """
+    setup_logging()
+    from rich.table import Table
+
+    from scout.paper_trader import get_pending_trades
+
+    session = get_session()
+    try:
+        pending = get_pending_trades(session)
+    finally:
+        session.close()
+
+    console = Console()
+
+    if not pending:
+        console.print("[dim]No pending paper trades found.[/dim]")
+        return
+
+    table = Table(
+        title="Pending Paper Trades",
+        show_header=True,
+        header_style="bold cyan",
+    )
+    table.add_column("Market", max_width=40, no_wrap=False)
+    table.add_column("Side", justify="center")
+    table.add_column("Entry Price", justify="right")
+    table.add_column("Fair Value", justify="right")
+    table.add_column("Edge", justify="right")
+    table.add_column("Confidence", justify="center")
+    table.add_column("Resolution Date", justify="right")
+
+    for row in pending:
+        edge_pct = row.edge * 100
+        edge_sign = "+" if edge_pct >= 0 else ""
+        conf_color = (
+            "green" if row.confidence == "HIGH"
+            else "yellow" if row.confidence == "MEDIUM"
+            else "red"
+        )
+        resolution_str = (
+            row.resolution_date.strftime("%Y-%m-%d")
+            if row.resolution_date is not None
+            else "Unknown"
+        )
+
+        table.add_row(
+            row.market_question[:40],
+            row.side,
+            f"{row.market_price_at_signal:.1%}",
+            f"{row.fair_value_phase1:.1%}",
+            f"{edge_sign}{edge_pct:.1f}pp",
+            f"[{conf_color}]{row.confidence}[/{conf_color}]",
+            resolution_str,
+        )
+
+    console.print(table)
+    console.print(f"\n[dim]{len(pending)} open trade(s)[/dim]")
+
+
 @cli.command("export-calibration")
 @click.option("--json", "output_json", is_flag=True, default=False, help="Output raw JSON (default).")
 def export_calibration(output_json: bool) -> None:
