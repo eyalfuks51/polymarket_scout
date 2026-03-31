@@ -39,7 +39,7 @@ Requirements for v2.0 release. Each maps to roadmap phases.
 - [x] **PIPE-01**: User can run `scout analyze <market>` for full pipeline: fetch → filter → base rate → context → fair value → debate → report
 - [x] **PIPE-02**: User can run `scout scan` to screen all politics/geopolitics markets, filter, analyze top candidates
 - [x] **PIPE-03**: User can run `scout scan --phase1-only` for cheap screening (Sonnet only, skip Opus debate)
-- [ ] **PIPE-04**: User receives Telegram alerts for BUY_YES/BUY_NO signals with market price, calibrated prob, edge, confidence, and one-line bear/bull summary
+- [x] **PIPE-04**: User receives Telegram alerts for BUY_YES/BUY_NO signals with market price, calibrated prob, edge, confidence, and one-line bear/bull summary
 
 ### Paper Trading
 
@@ -97,7 +97,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | PIPE-01 | Phase 19 | Complete |
 | PIPE-02 | Phase 19 | Complete |
 | PIPE-03 | Phase 19 | Complete |
-| PIPE-04 | Phase 19 | Pending |
+| PIPE-04 | Phase 19 | Complete |
 | TRADE-01 | Phase 20 | Pending |
 | TRADE-02 | Phase 20 | Pending |
 | TRADE-03 | Phase 20 | Pending |
