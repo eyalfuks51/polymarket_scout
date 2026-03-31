@@ -120,7 +120,10 @@ Plans:
   2. User sees a bounded LLM adjustment (−10 to +10pp) with explicit written reasoning for the direction and magnitude
   3. The system prompt enforces "context aggregator, NOT probability oracle" — the model does not output a raw probability; it outputs adjustment + context
   4. User can run `py -m src.context_engine <condition_id>` and get the full context report independently
-**Plans**: TBD
+**Plans**: 1 plan
+
+Plans:
+- [ ] 17-01-PLAN.md — ContextReport dataclass + generate_context_report with Anthropic SDK + CLI
 
 **Implementation notes:**
 - Build `src/context_engine.py` using `claude-sonnet-4-20250514` via Anthropic SDK
