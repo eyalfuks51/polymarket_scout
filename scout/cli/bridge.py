@@ -11,6 +11,7 @@ import datetime
 import json
 import logging
 import os
+import platform
 import sys
 
 import click
@@ -160,6 +161,14 @@ def upsert_recommendations(session: Session, recommendations: list[dict]) -> int
             )
             continue
 
+        # Skip SKIP side — not a tradeable signal
+        if rec["side"].upper() == "SKIP":
+            logger.warning(
+                "Skipping SKIP recommendation for condition_id=%s",
+                rec["condition_id"],
+            )
+            continue
+
         # Upsert: check for existing active recommendation
         existing = (
             session.query(RecommendationRow)
@@ -203,6 +212,224 @@ def upsert_recommendations(session: Session, recommendations: list[dict]) -> int
 # ---------------------------------------------------------------------------
 
 
+async def _analyze_async(url_or_id: str) -> None:
+    """Async implementation of the analyze command (v2.0 pipeline).
+
+    Runs the full v2.0 pipeline on a single market and displays a Rich panel
+    with market info, filter result, context, fair value, and debate.
+
+    Args:
+        url_or_id: Polymarket URL or condition_id.
+    """
+    from rich.panel import Panel
+    from rich.table import Table
+    from rich.text import Text
+
+    from scout.pipeline import analyze_market
+
+    console = Console()
+    console.print(f"[dim]Analyzing market: {url_or_id}[/dim]")
+
+    try:
+        report = await analyze_market(url_or_id)
+    except Exception as exc:  # noqa: BLE001
+        console.print(f"[red]Error:[/red] {exc}")
+        return
+
+    market = report.market_data
+    fr = report.filter_result
+
+    # --- Market Info panel ---
+    days = market.days_to_resolution
+    days_str = f"{days} days" if days is not None else "Unknown"
+
+    info_table = Table(show_header=False, box=None, padding=(0, 1))
+    info_table.add_column("Field", style="bold cyan", no_wrap=True)
+    info_table.add_column("Value")
+    info_table.add_row("Question", market.question)
+    info_table.add_row("Price (YES)", f"{market.market_price:.1%}")
+    info_table.add_row("Liquidity", f"${market.liquidity:,.0f}")
+    info_table.add_row("Days to Resolution", days_str)
+    info_table.add_row("Category", market.category or "(none)")
+    console.print(Panel(info_table, title="[bold]Market Info[/bold]", border_style="cyan"))
+
+    # --- Filter Result ---
+    if fr.passed:
+        filter_status = "[bold green]PASS[/bold green]"
+    else:
+        filter_status = "[bold red]FAIL[/bold red]"
+    console.print(f"\nStructural Filters: {filter_status}")
+    if fr.rejection_reasons:
+        for reason in fr.rejection_reasons:
+            console.print(f"  [red]•[/red] {reason}")
+    if fr.ambiguity_warning:
+        console.print(f"  [yellow]Warning:[/yellow] {fr.ambiguity_warning}")
+
+    if not fr.passed:
+        console.print("\n[dim]Market rejected — no further analysis.[/dim]")
+        return
+
+    # --- Context Summary ---
+    ctx = report.context
+    if ctx is not None:
+        ctx_lines = []
+        for bullet in ctx.news_summary:
+            ctx_lines.append(f"  • {bullet}")
+        adj_pct = ctx.llm_adjustment * 100
+        adj_sign = "+" if adj_pct >= 0 else ""
+        ctx_lines.append(f"\n  LLM Adjustment: {adj_sign}{adj_pct:.1f} pp")
+        ctx_lines.append(f"  Reasoning: {ctx.adjustment_reasoning}")
+        console.print(
+            Panel("\n".join(ctx_lines), title="[bold]Context Summary[/bold]", border_style="blue")
+        )
+
+    # --- Fair Value ---
+    fv = report.fv_result
+    if fv is not None:
+        edge_pct = fv.edge * 100
+        edge_sign = "+" if edge_pct >= 0 else ""
+        edge_color = "green" if fv.edge_sufficient else "yellow"
+
+        fv_table = Table(show_header=False, box=None, padding=(0, 1))
+        fv_table.add_column("Field", style="bold", no_wrap=True)
+        fv_table.add_column("Value")
+        fv_table.add_row("Base Rate", f"{fv.base_rate:.1%}")
+        fv_table.add_row("LLM Adjustment", f"{fv.llm_adjustment:+.1%}")
+        fv_table.add_row("Fair Value", f"{fv.fair_value:.1%}")
+        fv_table.add_row("Edge", f"[{edge_color}]{edge_sign}{edge_pct:.1f} pp[/{edge_color}]")
+        fv_table.add_row(
+            "Edge Sufficient",
+            "[green]YES[/green]" if fv.edge_sufficient else "[red]NO[/red]",
+        )
+        fv_table.add_row("Confidence Note", fv.confidence_note)
+        console.print(
+            Panel(fv_table, title="[bold]Fair Value[/bold]", border_style="green")
+        )
+
+    # --- Debate Result ---
+    debate = report.debate_result
+    if debate is not None:
+        rec_color = "green" if debate.recommendation == "BUY_YES" else (
+            "cyan" if debate.recommendation == "BUY_NO" else "yellow"
+        )
+        conf_color = "green" if debate.confidence == "HIGH" else (
+            "yellow" if debate.confidence == "MEDIUM" else "red"
+        )
+
+        debate_table = Table(show_header=False, box=None, padding=(0, 1))
+        debate_table.add_column("Field", style="bold", no_wrap=True)
+        debate_table.add_column("Value")
+        debate_table.add_row("Recommendation", f"[{rec_color}]{debate.recommendation}[/{rec_color}]")
+        debate_table.add_row("Confidence", f"[{conf_color}]{debate.confidence}[/{conf_color}]")
+        debate_table.add_row("Calibrated Prob", f"{debate.calibrated_prob:.1%}")
+        debate_table.add_row("Sizing Tier", debate.sizing_tier)
+        debate_table.add_row("Bear Summary", debate.bear_summary)
+        debate_table.add_row("Bull Summary", debate.bull_summary)
+        debate_table.add_row("Cost (USD)", f"${debate.total_cost_usd:.4f}")
+        console.print(
+            Panel(debate_table, title="[bold]Debate Result[/bold]", border_style="magenta")
+        )
+    elif fv is not None and not fv.edge_sufficient:
+        console.print("\n[dim]Edge insufficient — debate skipped.[/dim]")
+
+
+async def _scan_v2_async(
+    output_json: bool,
+    phase1_only: bool,
+    top_n: int,
+    dry_run: bool,
+) -> None:
+    """Async implementation of the v2.0 scan command.
+
+    Runs the full v2.0 scan pipeline: fetches markets via GammaClient,
+    applies v2.0 structural filters, runs context+fair_value (phase 1),
+    and optionally debates top candidates (phase 2).
+
+    Args:
+        output_json: If True, output JSON instead of Rich table.
+        phase1_only: If True, skip debate entirely (cheap Sonnet-only mode).
+        top_n: Number of top candidates to debate when phase1_only=False.
+        dry_run: If True, suppresses Telegram notifications (CLI flag).
+    """
+    from scout.pipeline import scan_markets
+
+    console = Console()
+
+    if not output_json:
+        mode_str = "phase1-only (Sonnet)" if phase1_only else f"full (debate top-{top_n})"
+        console.print(f"[dim]Running v2.0 scan — {mode_str}...[/dim]")
+
+    try:
+        reports = await scan_markets(phase1_only=phase1_only, top_n=top_n)
+    except Exception as exc:  # noqa: BLE001
+        console.print(f"[red]Scan failed:[/red] {exc}")
+        return
+
+    if output_json:
+        import dataclasses
+        def _to_dict(obj):
+            if dataclasses.is_dataclass(obj) and not isinstance(obj, type):
+                return dataclasses.asdict(obj)
+            return str(obj)
+        click.echo(json.dumps([_to_dict(r) for r in reports], default=str))
+        return
+
+    # Build Rich table
+    from rich.table import Table
+
+    table = Table(
+        title=f"v2.0 Market Scan ({'Phase 1 only' if phase1_only else 'Full'})",
+        show_header=True,
+        header_style="bold cyan",
+    )
+    table.add_column("Market", max_width=50, no_wrap=False)
+    table.add_column("Price", justify="right")
+    table.add_column("Fair Value", justify="right")
+    table.add_column("Edge", justify="right")
+    table.add_column("Recommendation", justify="center")
+
+    # Sort by edge descending (already sorted by pipeline, but ensure)
+    sorted_reports = sorted(
+        reports,
+        key=lambda r: abs(r.fv_result.edge) if r.fv_result is not None else -1.0,
+        reverse=True,
+    )
+
+    for r in sorted_reports:
+        market_q = r.market_data.question[:50]
+        price_str = f"{r.market_data.market_price:.1%}"
+
+        if r.fv_result is not None:
+            fv_str = f"{r.fv_result.fair_value:.1%}"
+            edge_pct = r.fv_result.edge * 100
+            edge_sign = "+" if edge_pct >= 0 else ""
+            edge_color = "green" if r.fv_result.edge_sufficient else "dim"
+            edge_str = f"[{edge_color}]{edge_sign}{edge_pct:.1f}pp[/{edge_color}]"
+        else:
+            fv_str = "—"
+            edge_str = "—"
+
+        if r.debate_result is not None:
+            rec = r.debate_result.recommendation
+            rec_color = "green" if rec == "BUY_YES" else ("cyan" if rec == "BUY_NO" else "yellow")
+            rec_str = f"[{rec_color}]{rec}[/{rec_color}]"
+        elif not r.filter_result.passed:
+            rec_str = "[red]FILTERED[/red]"
+        else:
+            rec_str = "[dim]---[/dim]"
+
+        table.add_row(market_q, price_str, fv_str, edge_str, rec_str)
+
+    console.print(table)
+    passed = sum(1 for r in reports if r.filter_result.passed)
+    console.print(
+        f"[dim]{len(reports)} markets scanned, {passed} passed filters[/dim]"
+    )
+
+    if dry_run:
+        console.print("[yellow]--dry-run: Telegram notifications suppressed.[/yellow]")
+
+
 async def _scan_async(output_json: bool, limit: int) -> None:
     """Async implementation of the scan command.
 
@@ -231,7 +458,7 @@ async def _scan_async(output_json: bool, limit: int) -> None:
         _persist_markets(session, filtered_markets)
 
         balance = _get_current_balance(session)
-        recommendations, all_analyzed = await run_analysis(config=config, balance=balance)
+        recommendations, all_analyzed, _usage = await run_analysis(config=config, balance=balance)
 
         # Sort by edge descending — best opportunities first
         all_analyzed.sort(key=lambda m: m.get("edge", 0.0), reverse=True)
@@ -390,15 +617,51 @@ def import_recommendations(file) -> None:  # noqa: ANN001
         session.close()
 
 
+@cli.command("analyze")
+@click.argument("market")
+def analyze(market: str) -> None:
+    """Run the v2.0 deep analysis pipeline on a single market.
+
+    MARKET can be a Polymarket URL (https://polymarket.com/event/...) or
+    a raw condition_id (0x...).
+
+    Displays a full report: market info, filter result, context summary,
+    fair value, and adversarial debate recommendation.
+    """
+    setup_logging()
+    asyncio.run(_analyze_async(market))
+
+
 @cli.command("scan")
 @click.option("--json", "output_json", is_flag=True, default=False, help="Output JSON instead of Rich table.")
+@click.option("--phase1-only", is_flag=True, default=False, help="Sonnet-only screening — no Opus debate calls.")
+@click.option("--top-n", default=5, show_default=True, help="Number of top candidates to debate (phase 2).")
+@click.option("--dry-run", is_flag=True, default=False, help="Suppress Telegram notifications.")
+def scan(output_json: bool, phase1_only: bool, top_n: int, dry_run: bool) -> None:
+    """Fetch and screen all active Polymarket markets using the v2.0 pipeline.
+
+    Phase 1 (always): fetch market data, run structural filters, generate
+    context report (Sonnet), compute fair value for all passing markets.
+
+    Phase 2 (unless --phase1-only): run adversarial debate (Opus × 3) on
+    the top --top-n candidates ranked by edge magnitude.
+
+    Use --phase1-only for cheap screening without Opus API costs.
+    Use --json for machine-readable output (JSON array of AnalysisReport dicts).
+    """
+    setup_logging()
+    asyncio.run(_scan_v2_async(output_json, phase1_only, top_n, dry_run))
+
+
+@cli.command("scan-v1")
+@click.option("--json", "output_json", is_flag=True, default=False, help="Output JSON instead of Rich table.")
 @click.option("--limit", default=50, show_default=True, help="Max candidates for analysis.")
-def scan(output_json: bool, limit: int) -> None:
-    """Fetch fresh markets, run analysis pipeline, and display results.
+def scan_v1(output_json: bool, limit: int) -> None:
+    """[Legacy] Run the v1.0 analysis pipeline.
 
     Fetches markets from the Gamma API, persists them to the DB, runs
-    the two-tier Claude analysis pipeline, and prints a Rich table of
-    recommendations. Use --json for machine-readable output.
+    the two-tier v1.0 Claude analysis pipeline, and prints a Rich table.
+    Use 'scout scan' for the v2.0 pipeline.
     """
     setup_logging()
     asyncio.run(_scan_async(output_json, limit))
@@ -514,6 +777,68 @@ def reeval() -> None:
 # ---------------------------------------------------------------------------
 # Serve command: start the FastAPI server
 # ---------------------------------------------------------------------------
+
+
+@cli.command("export-calibration")
+@click.option("--json", "output_json", is_flag=True, default=False, help="Output raw JSON (default).")
+def export_calibration(output_json: bool) -> None:
+    """Export calibration data with Brier scores as JSON to stdout.
+
+    Outputs per-category Brier scores, calibration buckets, and
+    resolved prediction count. Used by the auto-tune agent.
+    """
+    setup_logging()
+    session = get_session()
+    try:
+        tracker = CalibrationTracker(session)
+        data = tracker.export_calibration_data()
+        click.echo(json.dumps(data, indent=2, default=str))
+    finally:
+        session.close()
+
+
+@cli.command("auto-tune")
+def auto_tune() -> None:
+    """Run the auto-tune agent to adjust prompts based on calibration data.
+
+    Reads calibration data, analyzes prediction biases by category,
+    writes correction factors, and updates the Tier 1 prompt with
+    category-specific adjustments. Requires at least 10 resolved markets.
+
+    This invokes the Claude Code CLI with the auto-tune task prompt.
+    """
+    setup_logging()
+    import shutil
+    import subprocess
+
+    claude_bin = shutil.which("claude") or "claude"
+    task_path = os.path.join(os.path.dirname(__file__), "..", "..", "prompts", "auto-tune-task.md")
+    task_path = os.path.normpath(task_path)
+
+    if not os.path.exists(task_path):
+        click.echo(f"Error: task prompt not found at {task_path}", err=True)
+        sys.exit(1)
+
+    task_content = open(task_path, encoding="utf-8").read()
+
+    click.echo("Running auto-tune agent...")
+    result = subprocess.run(
+        [claude_bin, "-p", "--dangerously-skip-permissions"],
+        input=task_content,
+        capture_output=True,
+        text=True,
+        encoding="utf-8",
+        shell=(_IS_WINDOWS := platform.system() == "Windows"),
+        timeout=300,
+    )
+
+    if result.stdout:
+        click.echo(result.stdout)
+    if result.returncode != 0:
+        click.echo(f"Auto-tune agent exited with code {result.returncode}", err=True)
+        if result.stderr:
+            click.echo(result.stderr[:500], err=True)
+        sys.exit(1)
 
 
 @cli.command("serve")
