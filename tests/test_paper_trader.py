@@ -7,6 +7,7 @@ All 6 behaviors from the plan are covered.
 from __future__ import annotations
 
 import datetime
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from sqlalchemy import create_engine
@@ -17,6 +18,7 @@ from scout.debate import AgentUsage, BearCase, BullCase, DebateResult  # noqa: F
 from scout.fair_value import FairValueResult
 from scout.filters import FilterResult
 from scout.market_data import MarketData
+from scout.models import Market
 from scout.pipeline import AnalysisReport
 from scout.paper_trader import (
     BANKROLL,
@@ -24,6 +26,7 @@ from scout.paper_trader import (
     get_pending_trades,
     get_results_summary,
     log_buy_signal,
+    resolve_trades,
 )
 
 
@@ -345,3 +348,193 @@ def test_get_results_summary_empty(session):
     assert summary["wins"] == 0
     assert summary["losses"] == 0
     assert summary["win_rate"] == pytest.approx(0.0)
+
+
+# ---------------------------------------------------------------------------
+# Helper: pre-insert a PaperTradeLogRow directly (for resolve_trades tests)
+# ---------------------------------------------------------------------------
+
+
+def _insert_pending_trade(
+    session: Session,
+    condition_id: str = "0xabc",
+    side: str = "YES",
+    market_price: float = 0.60,
+    stake: float = 37.5,
+) -> PaperTradeLogRow:
+    """Insert a bare pending trade row without going through log_buy_signal."""
+    row = PaperTradeLogRow(
+        condition_id=condition_id,
+        market_question="Will X happen?",
+        side=side,
+        market_price_at_signal=market_price,
+        fair_value_phase1=0.75,
+        calibrated_prob_phase2=0.74,
+        confidence="HIGH",
+        recommendation="BUY_YES" if side == "YES" else "BUY_NO",
+        edge=0.15,
+        quarter_kelly_stake=stake,
+        resolution_date=None,
+        actual_outcome=None,
+        pnl=None,
+        resolved_at=None,
+    )
+    session.add(row)
+    session.commit()
+    return row
+
+
+# ---------------------------------------------------------------------------
+# Tests for resolve_trades (Plan 02 behaviors 1-6)
+# ---------------------------------------------------------------------------
+
+
+@pytest.mark.asyncio
+async def test_resolve_trades_win_case(session):
+    """Test 1: resolve_trades updates actual_outcome and pnl for winning trade (side=YES, outcome=Yes)."""
+    row = _insert_pending_trade(session, condition_id="0xwin", side="YES", market_price=0.60, stake=37.5)
+
+    resolved_market = Market(
+        condition_id="0xwin",
+        winning_outcome="Yes",
+        active=False,
+    )
+
+    with patch("scout.paper_trader.GammaClient") as MockGamma:
+        instance = MockGamma.return_value.__aenter__.return_value
+        instance.fetch_market_by_condition = AsyncMock(return_value=resolved_market)
+        MockGamma.return_value.__aexit__ = AsyncMock(return_value=False)
+
+        count = await resolve_trades(session)
+
+    session.refresh(row)
+    assert count == 1
+    assert row.actual_outcome == "YES"
+    expected_pnl = 37.5 * (1.0 / 0.60 - 1.0)
+    assert row.pnl == pytest.approx(expected_pnl)
+    assert row.resolved_at is not None
+
+
+@pytest.mark.asyncio
+async def test_resolve_trades_loss_case(session):
+    """Test 2: resolve_trades updates actual_outcome and pnl for losing trade (side=NO, outcome=Yes)."""
+    row = _insert_pending_trade(session, condition_id="0xloss", side="NO", market_price=0.40, stake=25.0)
+
+    resolved_market = Market(
+        condition_id="0xloss",
+        winning_outcome="Yes",
+        active=False,
+    )
+
+    with patch("scout.paper_trader.GammaClient") as MockGamma:
+        instance = MockGamma.return_value.__aenter__.return_value
+        instance.fetch_market_by_condition = AsyncMock(return_value=resolved_market)
+        MockGamma.return_value.__aexit__ = AsyncMock(return_value=False)
+
+        count = await resolve_trades(session)
+
+    session.refresh(row)
+    assert count == 1
+    assert row.actual_outcome == "NO"  # winning_outcome "Yes" -> normalized "YES", side="NO" -> loss
+    assert row.pnl == pytest.approx(-25.0)
+
+
+@pytest.mark.asyncio
+async def test_resolve_trades_skips_active_market(session):
+    """Test 3: resolve_trades skips trades where market.active=True (not yet resolved)."""
+    row = _insert_pending_trade(session, condition_id="0xactive", side="YES", market_price=0.60)
+
+    active_market = Market(
+        condition_id="0xactive",
+        winning_outcome=None,
+        active=True,
+    )
+
+    with patch("scout.paper_trader.GammaClient") as MockGamma:
+        instance = MockGamma.return_value.__aenter__.return_value
+        instance.fetch_market_by_condition = AsyncMock(return_value=active_market)
+        MockGamma.return_value.__aexit__ = AsyncMock(return_value=False)
+
+        count = await resolve_trades(session)
+
+    session.refresh(row)
+    assert count == 0
+    assert row.actual_outcome is None
+    assert row.pnl is None
+
+
+@pytest.mark.asyncio
+async def test_resolve_trades_skips_market_not_found(session):
+    """Test 4: resolve_trades skips trades where GammaClient returns None (logs warning, no crash)."""
+    row = _insert_pending_trade(session, condition_id="0xmissing", side="YES", market_price=0.60)
+
+    with patch("scout.paper_trader.GammaClient") as MockGamma:
+        instance = MockGamma.return_value.__aenter__.return_value
+        instance.fetch_market_by_condition = AsyncMock(return_value=None)
+        MockGamma.return_value.__aexit__ = AsyncMock(return_value=False)
+
+        count = await resolve_trades(session)
+
+    session.refresh(row)
+    assert count == 0
+    assert row.actual_outcome is None
+
+
+@pytest.mark.asyncio
+async def test_resolve_trades_returns_count(session):
+    """Test 5: resolve_trades returns count of newly resolved trades."""
+    _insert_pending_trade(session, condition_id="0x001", side="YES", market_price=0.60)
+    _insert_pending_trade(session, condition_id="0x002", side="NO", market_price=0.40)
+    _insert_pending_trade(session, condition_id="0x003", side="YES", market_price=0.55)
+
+    def make_market(cid: str, outcome: str) -> Market:
+        return Market(condition_id=cid, winning_outcome=outcome, active=False)
+
+    async def fake_fetch(condition_id: str) -> Market | None:
+        mapping = {
+            "0x001": make_market("0x001", "Yes"),  # resolved
+            "0x002": make_market("0x002", "No"),   # resolved
+            "0x003": Market(condition_id="0x003", winning_outcome=None, active=True),  # still active
+        }
+        return mapping.get(condition_id)
+
+    with patch("scout.paper_trader.GammaClient") as MockGamma:
+        instance = MockGamma.return_value.__aenter__.return_value
+        instance.fetch_market_by_condition = AsyncMock(side_effect=fake_fetch)
+        MockGamma.return_value.__aexit__ = AsyncMock(return_value=False)
+
+        count = await resolve_trades(session)
+
+    assert count == 2
+
+
+@pytest.mark.asyncio
+async def test_resolve_trades_pnl_formula(session):
+    """Test 6: P&L formula — win: stake * (1/entry - 1), loss: -stake."""
+    # Win: side=YES, entry=0.70, stake=30.0
+    row_win = _insert_pending_trade(session, condition_id="0xformula_win", side="YES", market_price=0.70, stake=30.0)
+    # Loss: side=YES, entry=0.65, stake=20.0
+    row_loss = _insert_pending_trade(session, condition_id="0xformula_loss", side="YES", market_price=0.65, stake=20.0)
+
+    async def fake_fetch(condition_id: str) -> Market | None:
+        if condition_id == "0xformula_win":
+            return Market(condition_id=condition_id, winning_outcome="Yes", active=False)
+        elif condition_id == "0xformula_loss":
+            return Market(condition_id=condition_id, winning_outcome="No", active=False)
+        return None
+
+    with patch("scout.paper_trader.GammaClient") as MockGamma:
+        instance = MockGamma.return_value.__aenter__.return_value
+        instance.fetch_market_by_condition = AsyncMock(side_effect=fake_fetch)
+        MockGamma.return_value.__aexit__ = AsyncMock(return_value=False)
+
+        count = await resolve_trades(session)
+
+    assert count == 2
+
+    session.refresh(row_win)
+    session.refresh(row_loss)
+
+    expected_win_pnl = 30.0 * (1.0 / 0.70 - 1.0)
+    assert row_win.pnl == pytest.approx(expected_win_pnl)
+    assert row_loss.pnl == pytest.approx(-20.0)
