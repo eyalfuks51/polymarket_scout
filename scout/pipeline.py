@@ -1,0 +1,298 @@
+"""v2.0 end-to-end pipeline orchestration for Polymarket Scout.
+
+Provides two user-facing workflows:
+  - analyze_market(url_or_id): Deep single-market analysis through all v2.0 modules.
+  - scan_markets(phase1_only, top_n): Batch screening with optional Opus debate.
+
+Pipeline stages:
+  fetch_market_data → run_structural_filters → generate_context_report →
+  compute_fair_value → run_debate (skip if phase1_only or filter fail)
+
+Usage:
+    from scout.pipeline import analyze_market, scan_markets
+    report = await analyze_market("https://polymarket.com/event/...")
+    reports = await scan_markets(phase1_only=True)
+"""
+
+from __future__ import annotations
+
+import logging
+from dataclasses import dataclass
+
+from scout.clients.gamma import GammaClient
+from scout.context_engine import ContextReport, generate_context_report
+from scout.debate import DebateResult, run_debate
+from scout.fair_value import FairValueResult, compute_fair_value
+from scout.filters import FilterResult, run_structural_filters
+from scout.market_data import MarketData, fetch_market_data
+
+logger = logging.getLogger("scout.pipeline")
+
+
+# ---------------------------------------------------------------------------
+# AnalysisReport dataclass
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class AnalysisReport:
+    """Full analysis report for a single Polymarket market.
+
+    Fields:
+        market_data: Structured market data fetched from Gamma + CLOB.
+        filter_result: Structural filter outcome. If passed=False, downstream
+            fields (context, fv_result, debate_result) are all None.
+        context: ContextReport from Claude Sonnet web search aggregation.
+            None if market failed structural filters.
+        fv_result: Fair value computation result.
+            None if market failed structural filters.
+        debate_result: Full adversarial debate result from Bear/Bull/Calibrator.
+            None if market failed filters, phase1_only=True, or edge_sufficient=False.
+        total_cost_usd: Total LLM API cost for this market (context + debate).
+            0.0 if no LLM calls were made (filter fail or phase1_only).
+    """
+
+    market_data: MarketData
+    filter_result: FilterResult
+    context: ContextReport | None
+    fv_result: FairValueResult | None
+    debate_result: DebateResult | None
+    total_cost_usd: float
+
+
+# ---------------------------------------------------------------------------
+# analyze_market
+# ---------------------------------------------------------------------------
+
+
+async def analyze_market(url_or_id: str) -> AnalysisReport:
+    """Run the full v2.0 analysis pipeline on a single market.
+
+    Stages:
+        1. fetch_market_data — resolve URL/condition_id to MarketData
+        2. run_structural_filters — check price band, liquidity, horizon, category
+        3. If fail: return early with context/fv/debate = None
+        4. generate_context_report — Claude Sonnet web search aggregation
+        5. compute_fair_value — base rate + LLM adjustment
+        6. run_debate — Bear/Bull/Calibrator adversarial Opus debate
+        7. Return full AnalysisReport
+
+    Args:
+        url_or_id: Polymarket URL or raw condition_id.
+
+    Returns:
+        AnalysisReport with all fields populated (or None for stages skipped).
+    """
+    logger.info("analyze_market: starting pipeline for %s", url_or_id)
+
+    # Stage 1: Fetch market data
+    market = await fetch_market_data(url_or_id)
+    logger.info("analyze_market: fetched market %s", market.condition_id)
+
+    # Stage 2: Structural filters
+    filter_result = run_structural_filters(market)
+
+    if not filter_result.passed:
+        logger.info(
+            "analyze_market: market %s failed filters (%d reasons) — short-circuit",
+            market.condition_id,
+            len(filter_result.rejection_reasons),
+        )
+        return AnalysisReport(
+            market_data=market,
+            filter_result=filter_result,
+            context=None,
+            fv_result=None,
+            debate_result=None,
+            total_cost_usd=0.0,
+        )
+
+    # Stage 3: Context aggregation (Claude Sonnet)
+    logger.info("analyze_market: generating context for %s", market.condition_id)
+    context = await generate_context_report(market)
+
+    # Stage 4: Fair value computation
+    fv_result = compute_fair_value(
+        market.market_price,
+        llm_adjustment=context.llm_adjustment,
+    )
+    logger.info(
+        "analyze_market: fair_value=%.3f edge=%.3f edge_sufficient=%s",
+        fv_result.fair_value,
+        fv_result.edge,
+        fv_result.edge_sufficient,
+    )
+
+    # Stage 5: Adversarial debate (Opus × 3)
+    logger.info("analyze_market: running debate for %s", market.condition_id)
+    debate_result = await run_debate(market, context=context, fv_result=fv_result)
+
+    total_cost = debate_result.total_cost_usd
+    logger.info(
+        "analyze_market: complete for %s — cost=$%.4f recommendation=%s",
+        market.condition_id,
+        total_cost,
+        debate_result.recommendation,
+    )
+
+    return AnalysisReport(
+        market_data=market,
+        filter_result=filter_result,
+        context=context,
+        fv_result=fv_result,
+        debate_result=debate_result,
+        total_cost_usd=total_cost,
+    )
+
+
+# ---------------------------------------------------------------------------
+# scan_markets
+# ---------------------------------------------------------------------------
+
+
+async def scan_markets(
+    phase1_only: bool = False,
+    top_n: int = 5,
+) -> list[AnalysisReport]:
+    """Scan all active Polymarket markets through the v2.0 pipeline.
+
+    Stages:
+        1. GammaClient.fetch_active_markets — get all active markets
+        2. For each market: fetch_market_data by condition_id
+        3. run_structural_filters on each MarketData — keep passing markets
+        4. generate_context_report + compute_fair_value for passing markets
+        5. Sort all reports by abs(edge) descending
+        6. If phase1_only: return all reports with debate_result=None
+        7. Otherwise: run_debate on top_n markets with edge_sufficient=True
+        8. Return all reports (debated ones updated with DebateResult)
+
+    Args:
+        phase1_only: If True, skip debate entirely (cheap Sonnet-only mode).
+            All reports returned with debate_result=None.
+        top_n: Number of top edge-sufficient markets to run debate on
+            when phase1_only=False. Ignored if phase1_only=True.
+
+    Returns:
+        List of AnalysisReport sorted by abs(edge) descending.
+        Markets that fail filters have context/fv/debate = None.
+        Markets with edge_sufficient=False (and not in top_n) have debate_result=None.
+    """
+    gamma = GammaClient()
+    try:
+        return await _scan_markets_impl(gamma, phase1_only=phase1_only, top_n=top_n)
+    finally:
+        await gamma.close()
+
+
+async def _scan_markets_impl(
+    gamma: GammaClient,
+    phase1_only: bool,
+    top_n: int,
+) -> list[AnalysisReport]:
+    """Internal scan implementation using a provided GammaClient.
+
+    Separated from scan_markets() for testability — tests can inject a
+    mock GammaClient directly via the GammaClient constructor patch.
+    """
+    logger.info("scan_markets: fetching active markets (phase1_only=%s)", phase1_only)
+    gamma_markets = await gamma.fetch_active_markets()
+    logger.info("scan_markets: got %d raw markets from Gamma", len(gamma_markets))
+
+    reports: list[AnalysisReport] = []
+
+    for gm in gamma_markets:
+        condition_id = gm.condition_id
+        try:
+            market = await fetch_market_data(condition_id)
+        except Exception:
+            logger.warning("scan_markets: failed to fetch market %s — skipping", condition_id)
+            continue
+
+        filter_result = run_structural_filters(market)
+
+        if not filter_result.passed:
+            logger.debug(
+                "scan_markets: market %s filtered out (%d reasons)",
+                condition_id,
+                len(filter_result.rejection_reasons),
+            )
+            reports.append(AnalysisReport(
+                market_data=market,
+                filter_result=filter_result,
+                context=None,
+                fv_result=None,
+                debate_result=None,
+                total_cost_usd=0.0,
+            ))
+            continue
+
+        # Phase 1: context + fair value (Sonnet — cheap)
+        try:
+            context = await generate_context_report(market)
+            fv_result = compute_fair_value(
+                market.market_price,
+                llm_adjustment=context.llm_adjustment,
+            )
+        except Exception:
+            logger.warning(
+                "scan_markets: context/fv failed for %s — skipping", condition_id
+            )
+            continue
+
+        reports.append(AnalysisReport(
+            market_data=market,
+            filter_result=filter_result,
+            context=context,
+            fv_result=fv_result,
+            debate_result=None,  # filled in below if not phase1_only
+            total_cost_usd=0.0,
+        ))
+
+    # Sort all reports (with fv) by abs(edge) descending — best opportunities first
+    # Reports without fv_result (filter failures) go to the end
+    reports.sort(
+        key=lambda r: abs(r.fv_result.edge) if r.fv_result is not None else -1.0,
+        reverse=True,
+    )
+
+    if phase1_only:
+        logger.info(
+            "scan_markets: phase1_only=True — returning %d reports, no debate",
+            len(reports),
+        )
+        return reports
+
+    # Phase 2: debate top_n edge-sufficient markets (Opus — expensive)
+    debate_candidates = [
+        r for r in reports
+        if r.fv_result is not None and r.fv_result.edge_sufficient
+    ][:top_n]
+
+    logger.info(
+        "scan_markets: running debate on %d top candidates (top_n=%d)",
+        len(debate_candidates),
+        top_n,
+    )
+
+    for report in debate_candidates:
+        try:
+            debate_result = await run_debate(
+                report.market_data,
+                context=report.context,
+                fv_result=report.fv_result,
+            )
+            report.debate_result = debate_result
+            report.total_cost_usd = debate_result.total_cost_usd
+            logger.info(
+                "scan_markets: debated %s — %s (cost=$%.4f)",
+                report.market_data.condition_id,
+                debate_result.recommendation,
+                debate_result.total_cost_usd,
+            )
+        except Exception:
+            logger.warning(
+                "scan_markets: debate failed for %s",
+                report.market_data.condition_id,
+            )
+
+    return reports
