@@ -197,7 +197,7 @@ Plans:
 | 10-13. Hardening | v1.1 | 5/5 | Complete | 2026-03-30 |
 | 14. Market Data + Filters | 1/1 | Complete    | 2026-03-31 | - |
 | 15. Historical Base Rates | 1/1 | Complete    | 2026-03-31 | - |
-| 16. Fair Value Engine | 1/1 | Complete   | 2026-03-31 | - |
+| 16. Fair Value Engine | 1/1 | Complete    | 2026-03-31 | - |
 | 17. Context Aggregation | v2.0 | 0/TBD | Not started | - |
 | 18. Adversarial Debate | v2.0 | 0/TBD | Not started | - |
 | 19. Pipeline Integration | v2.0 | 0/TBD | Not started | - |
