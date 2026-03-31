@@ -1,4 +1,4 @@
-"""TDD tests for adversarial debate agents (Bear and Bull).
+"""TDD tests for adversarial debate agents (Bear, Bull, Calibrator) and orchestration.
 
 Tests cover:
 - BearCase/BullCase dataclass structures
@@ -8,6 +8,12 @@ Tests cover:
 - estimated_failure_prob/estimated_success_prob clamped to [0.0, 1.0]
 - Missing required fields in JSON raises ValueError
 - Malformed JSON wrapped in markdown fences still parsed via _extract_json
+- DebateResult dataclass with per-agent usage (bear_usage, bull_usage, calibrator_usage)
+- compute_recommendation deterministic logic (all branches)
+- compute_confidence disagreement score thresholds
+- _parse_calibrator_response JSON extraction and clamping
+- calibrator_adj clamped to [-0.10, +0.10], calibrated_prob clamped to [0.05, 0.95]
+- extraordinary_flag preserved but never auto-overrides clamp
 
 All tests use mocked Anthropic SDK response objects — no real API calls.
 """
@@ -24,8 +30,12 @@ from scout.debate import (
     AgentUsage,
     BearCase,
     BullCase,
+    DebateResult,
     _parse_bear_response,
     _parse_bull_response,
+    _parse_calibrator_response,
+    compute_confidence,
+    compute_recommendation,
 )
 
 
@@ -439,3 +449,325 @@ class TestSystemPromptNoAnchoring:
         from scout.debate import BULL_SYSTEM_PROMPT
         prompt_lower = BULL_SYSTEM_PROMPT.lower()
         assert "optimist" in prompt_lower or "bull" in prompt_lower or "success" in prompt_lower
+
+
+# ---------------------------------------------------------------------------
+# Test 7: compute_recommendation — all branches
+# ---------------------------------------------------------------------------
+
+
+class TestComputeRecommendation:
+    def test_low_confidence_always_skip(self):
+        """LOW confidence always returns SKIP regardless of edge."""
+        rec, tier = compute_recommendation(0.80, 0.50, "LOW")
+        assert rec == "SKIP"
+        assert tier == "none"
+
+    def test_low_confidence_skip_even_with_large_edge(self):
+        """LOW confidence returns SKIP even with 30pp+ edge."""
+        rec, tier = compute_recommendation(0.90, 0.50, "LOW")
+        assert rec == "SKIP"
+        assert tier == "none"
+
+    def test_high_confidence_buy_yes_with_sufficient_edge(self):
+        """HIGH confidence + edge >= 3pp returns BUY_YES with 'normal' tier."""
+        rec, tier = compute_recommendation(0.65, 0.60, "HIGH")
+        # edge = 0.05 >= 0.03
+        assert rec == "BUY_YES"
+        assert tier == "normal"
+
+    def test_high_confidence_buy_no_with_negative_edge(self):
+        """HIGH confidence + negative edge <= -3pp returns BUY_NO with 'normal' tier."""
+        rec, tier = compute_recommendation(0.55, 0.60, "HIGH")
+        # edge = -0.05 <= -0.03
+        assert rec == "BUY_NO"
+        assert tier == "normal"
+
+    def test_high_confidence_skip_when_edge_too_small(self):
+        """HIGH confidence + edge < 3pp returns SKIP."""
+        rec, tier = compute_recommendation(0.62, 0.61, "HIGH")
+        # edge = 0.01 < 0.03
+        assert rec == "SKIP"
+        assert tier == "none"
+
+    def test_medium_confidence_buy_yes_with_sufficient_edge(self):
+        """MEDIUM confidence + edge >= 5pp returns BUY_YES with 'half' tier."""
+        rec, tier = compute_recommendation(0.70, 0.60, "MEDIUM")
+        # edge = 0.10 >= 0.05
+        assert rec == "BUY_YES"
+        assert tier == "half"
+
+    def test_medium_confidence_buy_no_with_negative_edge(self):
+        """MEDIUM confidence + negative edge <= -5pp returns BUY_NO with 'half' tier."""
+        rec, tier = compute_recommendation(0.50, 0.60, "MEDIUM")
+        # edge = -0.10 <= -0.05
+        assert rec == "BUY_NO"
+        assert tier == "half"
+
+    def test_medium_confidence_skip_when_edge_too_small(self):
+        """MEDIUM confidence + edge < 5pp returns SKIP."""
+        rec, tier = compute_recommendation(0.63, 0.60, "MEDIUM")
+        # edge = 0.03 < 0.05
+        assert rec == "SKIP"
+        assert tier == "none"
+
+    def test_high_confidence_exact_3pp_threshold(self):
+        """HIGH confidence + exactly 3pp edge returns BUY_YES."""
+        rec, tier = compute_recommendation(0.63, 0.60, "HIGH")
+        # edge = 0.03 == threshold
+        assert rec == "BUY_YES"
+        assert tier == "normal"
+
+    def test_medium_confidence_exact_5pp_threshold(self):
+        """MEDIUM confidence + exactly 5pp edge returns BUY_YES."""
+        rec, tier = compute_recommendation(0.65, 0.60, "MEDIUM")
+        # edge = 0.05 == threshold
+        assert rec == "BUY_YES"
+        assert tier == "half"
+
+
+# ---------------------------------------------------------------------------
+# Test 8: compute_confidence — disagreement score thresholds
+# ---------------------------------------------------------------------------
+
+
+class TestComputeConfidence:
+    def test_low_disagreement_yields_high_confidence(self):
+        """disagreement_score < 0.15 yields HIGH confidence."""
+        conf = compute_confidence(0.10)
+        assert conf == "HIGH"
+
+    def test_medium_disagreement_yields_medium_confidence(self):
+        """disagreement_score 0.15-0.30 yields MEDIUM confidence."""
+        conf = compute_confidence(0.22)
+        assert conf == "MEDIUM"
+
+    def test_high_disagreement_yields_low_confidence(self):
+        """disagreement_score > 0.30 yields LOW confidence."""
+        conf = compute_confidence(0.35)
+        assert conf == "LOW"
+
+    def test_exact_threshold_at_015(self):
+        """disagreement_score exactly 0.15 yields MEDIUM confidence."""
+        conf = compute_confidence(0.15)
+        assert conf == "MEDIUM"
+
+    def test_exact_threshold_at_030(self):
+        """disagreement_score exactly 0.30 yields MEDIUM confidence (boundary inclusive)."""
+        conf = compute_confidence(0.30)
+        assert conf == "MEDIUM"
+
+    def test_just_above_030_yields_low(self):
+        """disagreement_score just above 0.30 yields LOW."""
+        conf = compute_confidence(0.301)
+        assert conf == "LOW"
+
+    def test_zero_disagreement_yields_high(self):
+        """Zero disagreement score yields HIGH."""
+        conf = compute_confidence(0.0)
+        assert conf == "HIGH"
+
+
+# ---------------------------------------------------------------------------
+# Test 9: _parse_calibrator_response — JSON extraction and clamping
+# ---------------------------------------------------------------------------
+
+
+SAMPLE_CALIBRATOR_JSON = {
+    "calibrator_adjustment": 0.05,
+    "adjustment_reasoning": "Bear and bull cases balance out with slight bull advantage.",
+    "extraordinary_flag": False,
+    "extraordinary_reasoning": "",
+    "raw_adjustment": 0.05,
+}
+
+
+class TestParseCalibratorResponse:
+    def test_parse_clean_json_extracts_all_fields(self):
+        """_parse_calibrator_response extracts all fields from valid JSON."""
+        mock_response = MagicMock()
+        text_block = MagicMock()
+        text_block.type = "text"
+        text_block.text = json.dumps(SAMPLE_CALIBRATOR_JSON)
+        mock_response.content = [text_block]
+
+        result = _parse_calibrator_response(mock_response)
+
+        assert result["calibrator_adjustment"] == pytest.approx(0.05)
+        assert result["adjustment_reasoning"] == SAMPLE_CALIBRATOR_JSON["adjustment_reasoning"]
+        assert result["extraordinary_flag"] is False
+        assert result["extraordinary_reasoning"] == ""
+        assert result["raw_adjustment"] == pytest.approx(0.05)
+
+    def test_calibrator_adj_clamped_positive(self):
+        """calibrator_adjustment > 0.10 is clamped to 0.10."""
+        data = {**SAMPLE_CALIBRATOR_JSON, "calibrator_adjustment": 0.25, "raw_adjustment": 0.25}
+        mock_response = MagicMock()
+        text_block = MagicMock()
+        text_block.type = "text"
+        text_block.text = json.dumps(data)
+        mock_response.content = [text_block]
+
+        result = _parse_calibrator_response(mock_response)
+        assert result["calibrator_adjustment"] == pytest.approx(0.10)
+
+    def test_calibrator_adj_clamped_negative(self):
+        """calibrator_adjustment < -0.10 is clamped to -0.10."""
+        data = {**SAMPLE_CALIBRATOR_JSON, "calibrator_adjustment": -0.20, "raw_adjustment": -0.20}
+        mock_response = MagicMock()
+        text_block = MagicMock()
+        text_block.type = "text"
+        text_block.text = json.dumps(data)
+        mock_response.content = [text_block]
+
+        result = _parse_calibrator_response(mock_response)
+        assert result["calibrator_adjustment"] == pytest.approx(-0.10)
+
+    def test_extraordinary_flag_true_preserved(self):
+        """extraordinary_flag=True is preserved in parsed output."""
+        data = {
+            **SAMPLE_CALIBRATOR_JSON,
+            "extraordinary_flag": True,
+            "extraordinary_reasoning": "Unprecedented regulatory action with extreme clarity.",
+        }
+        mock_response = MagicMock()
+        text_block = MagicMock()
+        text_block.type = "text"
+        text_block.text = json.dumps(data)
+        mock_response.content = [text_block]
+
+        result = _parse_calibrator_response(mock_response)
+        assert result["extraordinary_flag"] is True
+        assert "unprecedented" in result["extraordinary_reasoning"].lower()
+
+    def test_extraordinary_flag_does_not_override_clamp(self):
+        """extraordinary_flag=True does NOT override the ±0.10 clamp."""
+        data = {
+            **SAMPLE_CALIBRATOR_JSON,
+            "calibrator_adjustment": 0.18,
+            "extraordinary_flag": True,
+            "extraordinary_reasoning": "Extraordinary evidence justifies exceeding bounds.",
+            "raw_adjustment": 0.18,
+        }
+        mock_response = MagicMock()
+        text_block = MagicMock()
+        text_block.type = "text"
+        text_block.text = json.dumps(data)
+        mock_response.content = [text_block]
+
+        result = _parse_calibrator_response(mock_response)
+        # Even with extraordinary_flag, clamp is still enforced
+        assert result["calibrator_adjustment"] == pytest.approx(0.10)
+        assert result["extraordinary_flag"] is True
+
+    def test_raw_adjustment_preserved_pre_clamp(self):
+        """raw_adjustment is preserved even when calibrator_adjustment is clamped."""
+        data = {**SAMPLE_CALIBRATOR_JSON, "calibrator_adjustment": 0.15, "raw_adjustment": 0.15}
+        mock_response = MagicMock()
+        text_block = MagicMock()
+        text_block.type = "text"
+        text_block.text = json.dumps(data)
+        mock_response.content = [text_block]
+
+        result = _parse_calibrator_response(mock_response)
+        assert result["calibrator_adjustment"] == pytest.approx(0.10)
+        assert result["raw_adjustment"] == pytest.approx(0.15)
+
+
+# ---------------------------------------------------------------------------
+# Test 10: DebateResult dataclass — structure and cost tracking
+# ---------------------------------------------------------------------------
+
+
+class TestDebateResultStructure:
+    def _make_agent_usage(self, cost: float) -> AgentUsage:
+        return AgentUsage(input_tokens=1000, output_tokens=500, cost_usd=cost)
+
+    def _make_debate_result(self) -> DebateResult:
+        """Construct a minimal valid DebateResult for structural testing."""
+        bear = BearCase(
+            risk_factors=["Risk 1", "Risk 2"],
+            failure_argument="Market will fail because...",
+            estimated_failure_prob=0.65,
+            bear_summary="Bear case summary.",
+        )
+        bull = BullCase(
+            success_factors=["Factor 1", "Factor 2"],
+            success_argument="Market will succeed because...",
+            estimated_success_prob=0.72,
+            bull_summary="Bull case summary.",
+        )
+        bear_usage = self._make_agent_usage(0.05)
+        bull_usage = self._make_agent_usage(0.04)
+        calibrator_usage = self._make_agent_usage(0.03)
+        total_cost = bear_usage.cost_usd + bull_usage.cost_usd + calibrator_usage.cost_usd
+
+        return DebateResult(
+            bear=bear,
+            bull=bull,
+            calibrated_prob=0.60,
+            calibrator_adjustment=0.03,
+            confidence="HIGH",
+            recommendation="BUY_YES",
+            sizing_tier="normal",
+            edge=0.05,
+            disagreement_score=0.07,
+            extraordinary_flag=False,
+            extraordinary_reasoning="",
+            raw_adjustment=0.03,
+            bear_summary=bear.bear_summary,
+            bull_summary=bull.bull_summary,
+            bear_usage=bear_usage,
+            bull_usage=bull_usage,
+            calibrator_usage=calibrator_usage,
+            total_cost_usd=total_cost,
+        )
+
+    def test_debate_result_has_bear_usage_field(self):
+        """DebateResult must have bear_usage field of type AgentUsage."""
+        result = self._make_debate_result()
+        assert isinstance(result.bear_usage, AgentUsage)
+
+    def test_debate_result_has_bull_usage_field(self):
+        """DebateResult must have bull_usage field of type AgentUsage."""
+        result = self._make_debate_result()
+        assert isinstance(result.bull_usage, AgentUsage)
+
+    def test_debate_result_has_calibrator_usage_field(self):
+        """DebateResult must have calibrator_usage field of type AgentUsage."""
+        result = self._make_debate_result()
+        assert isinstance(result.calibrator_usage, AgentUsage)
+
+    def test_debate_result_total_cost_equals_sum(self):
+        """total_cost_usd must equal sum of per-agent cost_usd values."""
+        result = self._make_debate_result()
+        expected = result.bear_usage.cost_usd + result.bull_usage.cost_usd + result.calibrator_usage.cost_usd
+        assert result.total_cost_usd == pytest.approx(expected)
+
+    def test_debate_result_total_cost_is_float(self):
+        """total_cost_usd must be a float."""
+        result = self._make_debate_result()
+        assert isinstance(result.total_cost_usd, float)
+
+    def test_debate_result_has_all_required_fields(self):
+        """DebateResult must have all required fields."""
+        field_names = {f.name for f in fields(DebateResult)}
+        required = {
+            "bear", "bull", "calibrated_prob", "calibrator_adjustment", "confidence",
+            "recommendation", "sizing_tier", "edge", "disagreement_score",
+            "extraordinary_flag", "extraordinary_reasoning", "raw_adjustment",
+            "bear_summary", "bull_summary", "bear_usage", "bull_usage",
+            "calibrator_usage", "total_cost_usd",
+        }
+        missing = required - field_names
+        assert not missing, f"DebateResult missing fields: {missing}"
+
+    def test_debate_result_bear_summary_from_bear_case(self):
+        """DebateResult.bear_summary matches BearCase.bear_summary."""
+        result = self._make_debate_result()
+        assert result.bear_summary == result.bear.bear_summary
+
+    def test_debate_result_bull_summary_from_bull_case(self):
+        """DebateResult.bull_summary matches BullCase.bull_summary."""
+        result = self._make_debate_result()
+        assert result.bull_summary == result.bull.bull_summary
