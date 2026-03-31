@@ -81,7 +81,7 @@ Plans:
 **Plans**: 1 plan
 
 Plans:
-- [ ] 15-01-PLAN.md — Resolved market collector + calibration table with CLI commands
+- [x] 15-01-PLAN.md — Resolved market collector + calibration table with CLI commands
 
 **Implementation notes:**
 - Build `scout/base_rates.py` — queries Polymarket Gamma API for RESOLVED markets in politics/geopolitics
@@ -99,14 +99,17 @@ Plans:
   2. User sees edge = fair_value − market_price and whether it clears the 3pp minimum threshold
   3. User sees a confidence note stating the sample size backing the base rate (e.g., "Base rate from 47 historical markets in 60-70% bucket") or a warning when no historical data exists
   4. When no historical data exists for a bucket, system falls back to market price as base rate and shows a warning — not a crash
-**Plans**: TBD
+**Plans**: 1 plan
+
+Plans:
+- [ ] 16-01-PLAN.md — FairValueResult dataclass + compute_fair_value with TDD (base rate lookup, LLM adjustment clamping, edge calculation, confidence notes)
 
 **Implementation notes:**
-- Build `src/fair_value.py` — accepts `MarketData`, `CalibrationTable`, `ContextReport`, returns `FairValueResult`
+- Build `scout/fair_value.py` — accepts market_price, optional llm_adjustment, returns `FairValueResult`
 - Logic: look up bucket → apply clamped LLM adjustment → compute edge → check 3pp threshold
 - Clamp final fair_value to [0.05, 0.95]
 - `FairValueResult` fields: fair_value, base_rate, llm_adjustment, edge, edge_sufficient, confidence_note
-- CLI test: `py -m src.fair_value <condition_id>` runs full chain up to this point
+- CLI test: `py -m scout.fair_value <condition_id>` runs full chain up to this point
 
 ### Phase 17: Context Aggregation
 **Goal**: Users receive a structured context report (news, comparable events, resolution nuances, structural factors) from Claude Sonnet with a bounded ±10pp adjustment — as a context aggregator, not a probability oracle
@@ -194,7 +197,7 @@ Plans:
 | 10-13. Hardening | v1.1 | 5/5 | Complete | 2026-03-30 |
 | 14. Market Data + Filters | 1/1 | Complete    | 2026-03-31 | - |
 | 15. Historical Base Rates | 1/1 | Complete    | 2026-03-31 | - |
-| 16. Fair Value Engine | v2.0 | 0/TBD | Not started | - |
+| 16. Fair Value Engine | v2.0 | 0/1 | Planning | - |
 | 17. Context Aggregation | v2.0 | 0/TBD | Not started | - |
 | 18. Adversarial Debate | v2.0 | 0/TBD | Not started | - |
 | 19. Pipeline Integration | v2.0 | 0/TBD | Not started | - |
