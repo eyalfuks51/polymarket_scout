@@ -79,35 +79,35 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| DATA-01 | — | Pending |
-| DATA-02 | — | Pending |
-| DATA-03 | — | Pending |
-| DATA-04 | — | Pending |
-| CAL-01 | — | Pending |
-| CAL-02 | — | Pending |
-| CAL-03 | — | Pending |
-| CAL-04 | — | Pending |
-| CAL-05 | — | Pending |
-| CTX-01 | — | Pending |
-| CTX-02 | — | Pending |
-| DBT-01 | — | Pending |
-| DBT-02 | — | Pending |
-| DBT-03 | — | Pending |
-| DBT-04 | — | Pending |
-| PIPE-01 | — | Pending |
-| PIPE-02 | — | Pending |
-| PIPE-03 | — | Pending |
-| PIPE-04 | — | Pending |
-| TRADE-01 | — | Pending |
-| TRADE-02 | — | Pending |
-| TRADE-03 | — | Pending |
-| TRADE-04 | — | Pending |
+| DATA-01 | Phase 14 | Pending |
+| DATA-02 | Phase 14 | Pending |
+| DATA-03 | Phase 14 | Pending |
+| DATA-04 | Phase 14 | Pending |
+| CAL-01 | Phase 15 | Pending |
+| CAL-02 | Phase 15 | Pending |
+| CAL-03 | Phase 16 | Pending |
+| CAL-04 | Phase 16 | Pending |
+| CAL-05 | Phase 16 | Pending |
+| CTX-01 | Phase 17 | Pending |
+| CTX-02 | Phase 17 | Pending |
+| DBT-01 | Phase 18 | Pending |
+| DBT-02 | Phase 18 | Pending |
+| DBT-03 | Phase 18 | Pending |
+| DBT-04 | Phase 18 | Pending |
+| PIPE-01 | Phase 19 | Pending |
+| PIPE-02 | Phase 19 | Pending |
+| PIPE-03 | Phase 19 | Pending |
+| PIPE-04 | Phase 19 | Pending |
+| TRADE-01 | Phase 20 | Pending |
+| TRADE-02 | Phase 20 | Pending |
+| TRADE-03 | Phase 20 | Pending |
+| TRADE-04 | Phase 20 | Pending |
 
 **Coverage:**
 - v2.0 requirements: 23 total
-- Mapped to phases: 0
-- Unmapped: 23 ⚠️
+- Mapped to phases: 23
+- Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-03-31*
-*Last updated: 2026-03-31 after initial definition*
+*Last updated: 2026-03-31 — traceability filled after roadmap creation*
