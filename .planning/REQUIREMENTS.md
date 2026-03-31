@@ -24,8 +24,8 @@ Requirements for v2.0 release. Each maps to roadmap phases.
 
 ### Context Aggregation
 
-- [ ] **CTX-01**: User receives structured context report (news summary, comparable events, resolution nuances, structural factors) via Claude Sonnet with web search
-- [ ] **CTX-02**: User receives a bounded LLM adjustment (−10 to +10pp) with explicit reasoning — system prompt enforces "context aggregator, NOT probability oracle"
+- [x] **CTX-01**: User receives structured context report (news summary, comparable events, resolution nuances, structural factors) via Claude Sonnet with web search
+- [x] **CTX-02**: User receives a bounded LLM adjustment (−10 to +10pp) with explicit reasoning — system prompt enforces "context aggregator, NOT probability oracle"
 
 ### Adversarial Debate
 
@@ -88,8 +88,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | CAL-03 | Phase 16 | Complete |
 | CAL-04 | Phase 16 | Complete |
 | CAL-05 | Phase 16 | Complete |
-| CTX-01 | Phase 17 | Pending |
-| CTX-02 | Phase 17 | Pending |
+| CTX-01 | Phase 17 | Complete |
+| CTX-02 | Phase 17 | Complete |
 | DBT-01 | Phase 18 | Pending |
 | DBT-02 | Phase 18 | Pending |
 | DBT-03 | Phase 18 | Pending |
