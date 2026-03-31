@@ -31,8 +31,8 @@ Requirements for v2.0 release. Each maps to roadmap phases.
 
 - [x] **DBT-01**: User receives a bear case (failure argument, key risk factors) from Opus-powered skeptical agent with web search
 - [x] **DBT-02**: User receives a bull case (success argument, key success factors) from Opus-powered optimistic agent with web search
-- [ ] **DBT-03**: User receives a calibrated probability from neutral calibrator that synthesizes bear + bull cases within ±10pp of Phase 1 fair value
-- [ ] **DBT-04**: User receives confidence rating (HIGH/MEDIUM/LOW) and recommendation (BUY_YES/BUY_NO/SKIP) with LOW confidence always → SKIP
+- [x] **DBT-03**: User receives a calibrated probability from neutral calibrator that synthesizes bear + bull cases within ±10pp of Phase 1 fair value
+- [x] **DBT-04**: User receives confidence rating (HIGH/MEDIUM/LOW) and recommendation (BUY_YES/BUY_NO/SKIP) with LOW confidence always → SKIP
 
 ### Pipeline
 
@@ -92,8 +92,8 @@ Which phases cover which requirements. Updated during roadmap creation.
 | CTX-02 | Phase 17 | Complete |
 | DBT-01 | Phase 18 | Complete |
 | DBT-02 | Phase 18 | Complete |
-| DBT-03 | Phase 18 | Pending |
-| DBT-04 | Phase 18 | Pending |
+| DBT-03 | Phase 18 | Complete |
+| DBT-04 | Phase 18 | Complete |
 | PIPE-01 | Phase 19 | Pending |
 | PIPE-02 | Phase 19 | Pending |
 | PIPE-03 | Phase 19 | Pending |

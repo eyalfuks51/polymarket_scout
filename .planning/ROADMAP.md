@@ -42,7 +42,7 @@ Phases 10-13 delivered: trade guard clauses, prompt de-anchoring, parallel Tier 
 - [x] **Phase 15: Historical Base Rates** - Collect resolved market history and build empirical calibration table (completed 2026-03-31)
 - [x] **Phase 16: Fair Value Engine** - Combine base rates + bounded LLM context adjustment into calibrated fair value (completed 2026-03-31)
 - [x] **Phase 17: Context Aggregation** - LLM context report (news, analogies, resolution nuances) with bounded adjustment (completed 2026-03-31)
-- [ ] **Phase 18: Adversarial Debate** - Bear/Bull/Calibrator agents producing confidence-rated recommendation
+- [x] **Phase 18: Adversarial Debate** - Bear/Bull/Calibrator agents producing confidence-rated recommendation (completed 2026-03-31)
 - [ ] **Phase 19: Pipeline Integration** - End-to-end CLI commands with Telegram alerts
 - [ ] **Phase 20: Paper Trading Logger** - Auto-log BUY signals and track P&L through resolution
 
@@ -206,7 +206,7 @@ Plans:
 | 15. Historical Base Rates | 1/1 | Complete    | 2026-03-31 | - |
 | 16. Fair Value Engine | 1/1 | Complete    | 2026-03-31 | - |
 | 17. Context Aggregation | 1/1 | Complete    | 2026-03-31 | - |
-| 18. Adversarial Debate | 1/2 | In Progress|  | - |
+| 18. Adversarial Debate | 2/2 | Complete   | 2026-03-31 | - |
 | 19. Pipeline Integration | v2.0 | 0/TBD | Not started | - |
 | 20. Paper Trading Logger | v2.0 | 0/TBD | Not started | - |
 

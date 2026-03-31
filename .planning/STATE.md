@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Calibrated Fair Value Engine + Multi-Agent Adversarial Debate
 status: planning
-stopped_at: Completed 18-adversarial-debate-01-PLAN.md
-last_updated: "2026-03-31T16:43:50.098Z"
+stopped_at: Completed 18-adversarial-debate-02-PLAN.md
+last_updated: "2026-03-31T16:52:52.130Z"
 last_activity: "2026-03-31 - Completed quick task 1: Phase 15 additional requirements: multi-horizon price history"
 progress:
   total_phases: 7
-  completed_phases: 4
+  completed_phases: 5
   total_plans: 6
-  completed_plans: 5
+  completed_plans: 6
   percent: 0
 ---
 
@@ -51,6 +51,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 16-fair-value-engine P01 | 15 | 2 tasks | 2 files |
 | Phase 17-context-aggregation P01 | 4 | 2 tasks | 3 files |
 | Phase 18-adversarial-debate P01 | 4 | 1 tasks | 2 files |
+| Phase 18-adversarial-debate P02 | 5 | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -75,6 +76,9 @@ Progress: [░░░░░░░░░░] 0%
 - [Phase 15-historical-base-rates-v2]: horizon=None default in get_base_rate/compute_base_rate_table/compute_fair_value preserves full backwards compatibility with last_traded_price
 - [Phase 18-adversarial-debate]: Bear/Bull system prompts avoid 'fair_value'/'market_price' literals — use 'pricing levels' phrasing for no-anchoring constraint
 - [Phase 18-adversarial-debate]: [Phase 18-adversarial-debate]: _extract_json imported from scout.context_engine, not copied — single source of truth
+- [Phase 18-adversarial-debate]: Recommendation computed deterministically in Python — NOT by LLM — for auditability and determinism
+- [Phase 18-adversarial-debate]: Calibrator bounded to ±10pp; extraordinary_flag surfaced but never auto-overrides clamp
+- [Phase 18-adversarial-debate]: Graceful degradation: single agent failure forces LOW confidence and uses zero-cost AgentUsage
 
 ### Pending Todos
 
@@ -94,6 +98,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-31T16:43:50.096Z
-Stopped at: Completed 18-adversarial-debate-01-PLAN.md
+Last session: 2026-03-31T16:52:52.128Z
+Stopped at: Completed 18-adversarial-debate-02-PLAN.md
 Resume file: None
