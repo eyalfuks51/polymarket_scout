@@ -13,11 +13,13 @@ Usage:
     # CLI queries:
     pending = get_pending_trades(session)
     summary = get_results_summary(session)
+    count = await resolve_trades(session)
 """
 
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 from typing import TYPE_CHECKING
 
 from sqlalchemy.orm import Session
@@ -219,3 +221,98 @@ def get_results_summary(session: Session) -> dict:
         "losses": losses,
         "win_rate": win_rate,
     }
+
+
+async def resolve_trades(session: Session) -> int:
+    """Check Polymarket for resolved markets and update paper trade outcomes.
+
+    For each pending trade (actual_outcome IS NULL):
+      1. Query Gamma API for market by condition_id
+      2. If market is None (not found) — log warning, skip
+      3. If market.active is True — not resolved yet, skip
+      4. If market.winning_outcome is set:
+         - Normalize winning_outcome: "Yes" -> "YES", "No" -> "NO"
+         - Set actual_outcome on the PaperTradeLogRow
+         - Compute pnl:
+           Win (side == actual_outcome): pnl = stake * (1.0 / entry_price - 1.0)
+           Loss: pnl = -stake
+         - Set resolved_at = utcnow
+      5. Commit after each successful resolution
+
+    Returns:
+        Count of newly resolved trades.
+
+    Uses GammaClient (async) for API calls. Creates client once, closes after all checks.
+    """
+    # Import inside function to avoid circular imports (same pattern as pipeline.py)
+    from scout.clients.gamma import GammaClient
+
+    pending = get_pending_trades(session)
+    if not pending:
+        return 0
+
+    resolved_count = 0
+
+    client = GammaClient()
+    try:
+        for trade in pending:
+            try:
+                market = await client.fetch_market_by_condition(trade.condition_id)
+
+                if market is None:
+                    logger.warning(
+                        "resolve_trades: market not found for condition_id=%s — skipping",
+                        trade.condition_id,
+                    )
+                    continue
+
+                if market.active:
+                    logger.debug(
+                        "resolve_trades: market %s still active — skipping",
+                        trade.condition_id,
+                    )
+                    continue
+
+                if market.winning_outcome is None:
+                    logger.warning(
+                        "resolve_trades: market %s inactive but no winning_outcome — skipping",
+                        trade.condition_id,
+                    )
+                    continue
+
+                # Normalize winning_outcome to uppercase ("Yes" -> "YES", "No" -> "NO")
+                actual_outcome = market.winning_outcome.upper()
+
+                # Compute P&L
+                entry_price = trade.market_price_at_signal
+                stake = trade.quarter_kelly_stake
+                if trade.side == actual_outcome:
+                    pnl = stake * (1.0 / entry_price - 1.0)
+                else:
+                    pnl = -stake
+
+                trade.actual_outcome = actual_outcome
+                trade.pnl = pnl
+                trade.resolved_at = datetime.now(timezone.utc)
+
+                session.commit()
+                resolved_count += 1
+
+                logger.info(
+                    "Resolved paper trade %s: %s -> %s, pnl=$%.2f",
+                    trade.condition_id,
+                    trade.side,
+                    actual_outcome,
+                    pnl,
+                )
+
+            except Exception:
+                logger.exception(
+                    "resolve_trades: unexpected error for condition_id=%s — skipping",
+                    trade.condition_id,
+                )
+                continue
+    finally:
+        await client.close()
+
+    return resolved_count

@@ -389,22 +389,23 @@ def _insert_pending_trade(
 # ---------------------------------------------------------------------------
 
 
+def _make_gamma_mock(fetch_side_effect) -> MagicMock:
+    """Create a GammaClient mock using the try/finally pattern (not async context manager)."""
+    mock_client = MagicMock()
+    mock_client.fetch_market_by_condition = AsyncMock(side_effect=fetch_side_effect)
+    mock_client.close = AsyncMock()
+    return mock_client
+
+
 @pytest.mark.asyncio
 async def test_resolve_trades_win_case(session):
     """Test 1: resolve_trades updates actual_outcome and pnl for winning trade (side=YES, outcome=Yes)."""
     row = _insert_pending_trade(session, condition_id="0xwin", side="YES", market_price=0.60, stake=37.5)
 
-    resolved_market = Market(
-        condition_id="0xwin",
-        winning_outcome="Yes",
-        active=False,
-    )
+    resolved_market = Market(condition_id="0xwin", question="Will X happen?", winning_outcome="Yes", active=False)
+    mock_client = _make_gamma_mock(lambda cid: resolved_market)
 
-    with patch("scout.paper_trader.GammaClient") as MockGamma:
-        instance = MockGamma.return_value.__aenter__.return_value
-        instance.fetch_market_by_condition = AsyncMock(return_value=resolved_market)
-        MockGamma.return_value.__aexit__ = AsyncMock(return_value=False)
-
+    with patch("scout.clients.gamma.GammaClient", return_value=mock_client):
         count = await resolve_trades(session)
 
     session.refresh(row)
@@ -420,22 +421,16 @@ async def test_resolve_trades_loss_case(session):
     """Test 2: resolve_trades updates actual_outcome and pnl for losing trade (side=NO, outcome=Yes)."""
     row = _insert_pending_trade(session, condition_id="0xloss", side="NO", market_price=0.40, stake=25.0)
 
-    resolved_market = Market(
-        condition_id="0xloss",
-        winning_outcome="Yes",
-        active=False,
-    )
+    resolved_market = Market(condition_id="0xloss", question="Will X happen?", winning_outcome="Yes", active=False)
+    mock_client = _make_gamma_mock(lambda cid: resolved_market)
 
-    with patch("scout.paper_trader.GammaClient") as MockGamma:
-        instance = MockGamma.return_value.__aenter__.return_value
-        instance.fetch_market_by_condition = AsyncMock(return_value=resolved_market)
-        MockGamma.return_value.__aexit__ = AsyncMock(return_value=False)
-
+    with patch("scout.clients.gamma.GammaClient", return_value=mock_client):
         count = await resolve_trades(session)
 
     session.refresh(row)
     assert count == 1
-    assert row.actual_outcome == "NO"  # winning_outcome "Yes" -> normalized "YES", side="NO" -> loss
+    # winning_outcome "Yes" -> normalized "YES"; side="NO" != "YES" -> loss
+    assert row.actual_outcome == "YES"
     assert row.pnl == pytest.approx(-25.0)
 
 
@@ -444,17 +439,10 @@ async def test_resolve_trades_skips_active_market(session):
     """Test 3: resolve_trades skips trades where market.active=True (not yet resolved)."""
     row = _insert_pending_trade(session, condition_id="0xactive", side="YES", market_price=0.60)
 
-    active_market = Market(
-        condition_id="0xactive",
-        winning_outcome=None,
-        active=True,
-    )
+    active_market = Market(condition_id="0xactive", question="Will X happen?", winning_outcome=None, active=True)
+    mock_client = _make_gamma_mock(lambda cid: active_market)
 
-    with patch("scout.paper_trader.GammaClient") as MockGamma:
-        instance = MockGamma.return_value.__aenter__.return_value
-        instance.fetch_market_by_condition = AsyncMock(return_value=active_market)
-        MockGamma.return_value.__aexit__ = AsyncMock(return_value=False)
-
+    with patch("scout.clients.gamma.GammaClient", return_value=mock_client):
         count = await resolve_trades(session)
 
     session.refresh(row)
@@ -468,11 +456,9 @@ async def test_resolve_trades_skips_market_not_found(session):
     """Test 4: resolve_trades skips trades where GammaClient returns None (logs warning, no crash)."""
     row = _insert_pending_trade(session, condition_id="0xmissing", side="YES", market_price=0.60)
 
-    with patch("scout.paper_trader.GammaClient") as MockGamma:
-        instance = MockGamma.return_value.__aenter__.return_value
-        instance.fetch_market_by_condition = AsyncMock(return_value=None)
-        MockGamma.return_value.__aexit__ = AsyncMock(return_value=False)
+    mock_client = _make_gamma_mock(lambda cid: None)
 
+    with patch("scout.clients.gamma.GammaClient", return_value=mock_client):
         count = await resolve_trades(session)
 
     session.refresh(row)
@@ -487,22 +473,14 @@ async def test_resolve_trades_returns_count(session):
     _insert_pending_trade(session, condition_id="0x002", side="NO", market_price=0.40)
     _insert_pending_trade(session, condition_id="0x003", side="YES", market_price=0.55)
 
-    def make_market(cid: str, outcome: str) -> Market:
-        return Market(condition_id=cid, winning_outcome=outcome, active=False)
+    mapping = {
+        "0x001": Market(condition_id="0x001", question="Will X happen?", winning_outcome="Yes", active=False),
+        "0x002": Market(condition_id="0x002", question="Will X happen?", winning_outcome="No", active=False),
+        "0x003": Market(condition_id="0x003", question="Will X happen?", winning_outcome=None, active=True),
+    }
+    mock_client = _make_gamma_mock(lambda cid: mapping.get(cid))
 
-    async def fake_fetch(condition_id: str) -> Market | None:
-        mapping = {
-            "0x001": make_market("0x001", "Yes"),  # resolved
-            "0x002": make_market("0x002", "No"),   # resolved
-            "0x003": Market(condition_id="0x003", winning_outcome=None, active=True),  # still active
-        }
-        return mapping.get(condition_id)
-
-    with patch("scout.paper_trader.GammaClient") as MockGamma:
-        instance = MockGamma.return_value.__aenter__.return_value
-        instance.fetch_market_by_condition = AsyncMock(side_effect=fake_fetch)
-        MockGamma.return_value.__aexit__ = AsyncMock(return_value=False)
-
+    with patch("scout.clients.gamma.GammaClient", return_value=mock_client):
         count = await resolve_trades(session)
 
     assert count == 2
@@ -516,18 +494,13 @@ async def test_resolve_trades_pnl_formula(session):
     # Loss: side=YES, entry=0.65, stake=20.0
     row_loss = _insert_pending_trade(session, condition_id="0xformula_loss", side="YES", market_price=0.65, stake=20.0)
 
-    async def fake_fetch(condition_id: str) -> Market | None:
-        if condition_id == "0xformula_win":
-            return Market(condition_id=condition_id, winning_outcome="Yes", active=False)
-        elif condition_id == "0xformula_loss":
-            return Market(condition_id=condition_id, winning_outcome="No", active=False)
-        return None
+    mapping = {
+        "0xformula_win": Market(condition_id="0xformula_win", question="Will X happen?", winning_outcome="Yes", active=False),
+        "0xformula_loss": Market(condition_id="0xformula_loss", question="Will X happen?", winning_outcome="No", active=False),
+    }
+    mock_client = _make_gamma_mock(lambda cid: mapping.get(cid))
 
-    with patch("scout.paper_trader.GammaClient") as MockGamma:
-        instance = MockGamma.return_value.__aenter__.return_value
-        instance.fetch_market_by_condition = AsyncMock(side_effect=fake_fetch)
-        MockGamma.return_value.__aexit__ = AsyncMock(return_value=False)
-
+    with patch("scout.clients.gamma.GammaClient", return_value=mock_client):
         count = await resolve_trades(session)
 
     assert count == 2

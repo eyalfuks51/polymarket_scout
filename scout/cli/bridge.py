@@ -941,6 +941,35 @@ def paper_pending() -> None:
     console.print(f"\n[dim]{len(pending)} open trade(s)[/dim]")
 
 
+@cli.command("paper-resolve")
+def paper_resolve() -> None:
+    """Check Polymarket for resolved markets and update paper trade P&L.
+
+    Queries the Gamma API for each pending paper trade and updates
+    actual_outcome and P&L for any markets that have resolved.
+    Active or missing markets are skipped gracefully.
+    """
+    setup_logging()
+
+    session = get_session()
+    console = Console()
+    try:
+        count = asyncio.run(_resolve_trades_async(session))
+        if count == 0:
+            console.print("[yellow]No trades resolved — all pending markets still active.[/yellow]")
+        else:
+            console.print(
+                f"[green]Resolved {count} paper trade(s). Run 'scout paper-results' to see P&L.[/green]"
+            )
+    finally:
+        session.close()
+
+
+async def _resolve_trades_async(session) -> int:
+    from scout.paper_trader import resolve_trades
+    return await resolve_trades(session)
+
+
 @cli.command("export-calibration")
 @click.option("--json", "output_json", is_flag=True, default=False, help="Output raw JSON (default).")
 def export_calibration(output_json: bool) -> None:
