@@ -13,6 +13,7 @@ from scout.base_rates import (
     BaseBucket,
     ResolvedMarket,
     _get_db,
+    backfill_horizon_prices,
     collect_resolved_markets,
     compute_base_rate_table,
     get_base_rate,
@@ -24,7 +25,12 @@ from scout.base_rates import (
 # ---------------------------------------------------------------------------
 
 def _make_in_memory_db() -> sqlite3.Connection:
-    """Create in-memory DB with the resolved_markets schema."""
+    """Create in-memory DB using _get_db (includes all columns + migration)."""
+    return _get_db(":memory:")
+
+
+def _make_legacy_in_memory_db() -> sqlite3.Connection:
+    """Create in-memory DB with the OLD schema (no horizon columns) for migration tests."""
     conn = sqlite3.connect(":memory:")
     conn.execute(
         """
@@ -52,15 +58,36 @@ def _insert_market(
     category: str = "politics",
     end_date: str = "2025-01-01T00:00:00",
     collected_at: str = "2025-01-02T00:00:00",
+    price_at_7d: float | None = None,
+    price_at_14d: float | None = None,
+    price_at_30d: float | None = None,
+    price_at_60d: float | None = None,
+    clob_token_id: str | None = None,
 ) -> None:
-    conn.execute(
-        """
-        INSERT OR IGNORE INTO resolved_markets
-        (condition_id, question, final_resolution, last_traded_price, category, end_date, collected_at)
-        VALUES (?, ?, ?, ?, ?, ?, ?)
-        """,
-        (condition_id, question, final_resolution, last_traded_price, category, end_date, collected_at),
-    )
+    # Detect whether the connection has the new columns
+    cols = {row[1] for row in conn.execute("PRAGMA table_info(resolved_markets)").fetchall()}
+    if "price_at_7d" in cols:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO resolved_markets
+            (condition_id, question, final_resolution, last_traded_price, category,
+             end_date, collected_at, clob_token_id, price_at_7d, price_at_14d,
+             price_at_30d, price_at_60d)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (condition_id, question, final_resolution, last_traded_price, category,
+             end_date, collected_at, clob_token_id, price_at_7d, price_at_14d,
+             price_at_30d, price_at_60d),
+        )
+    else:
+        conn.execute(
+            """
+            INSERT OR IGNORE INTO resolved_markets
+            (condition_id, question, final_resolution, last_traded_price, category, end_date, collected_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?)
+            """,
+            (condition_id, question, final_resolution, last_traded_price, category, end_date, collected_at),
+        )
     conn.commit()
 
 
@@ -554,3 +581,300 @@ class TestGetBaseRate:
         rate, count = get_base_rate(0.55, conn=conn)
         assert count == 3
         assert abs(rate - 2 / 3) < 0.001
+
+
+# ---------------------------------------------------------------------------
+# Multi-horizon DB schema and migration
+# ---------------------------------------------------------------------------
+
+class TestMultiHorizonSchema:
+    def test_get_db_creates_horizon_columns(self) -> None:
+        """_get_db on :memory: creates all four horizon price columns."""
+        conn = _get_db(":memory:")
+        col_names = {row[1] for row in conn.execute("PRAGMA table_info(resolved_markets)").fetchall()}
+        assert "price_at_7d" in col_names
+        assert "price_at_14d" in col_names
+        assert "price_at_30d" in col_names
+        assert "price_at_60d" in col_names
+        assert "clob_token_id" in col_names
+        conn.close()
+
+    def test_get_db_creates_market_snapshots_table(self) -> None:
+        """_get_db creates the market_snapshots table for forward-looking data."""
+        conn = _get_db(":memory:")
+        cursor = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='market_snapshots'"
+        )
+        assert cursor.fetchone() is not None
+        conn.close()
+
+    def test_migration_adds_columns_to_existing_db(self, tmp_path) -> None:
+        """Running _get_db on a DB with old schema adds new columns without data loss."""
+        db_path = str(tmp_path / "legacy.db")
+        # Create DB with legacy schema (no horizon columns)
+        legacy_conn = sqlite3.connect(db_path)
+        legacy_conn.execute(
+            """
+            CREATE TABLE resolved_markets (
+                condition_id TEXT PRIMARY KEY,
+                question TEXT NOT NULL,
+                final_resolution TEXT NOT NULL,
+                last_traded_price REAL NOT NULL,
+                category TEXT NOT NULL,
+                end_date TEXT,
+                collected_at TEXT NOT NULL
+            )
+            """
+        )
+        legacy_conn.execute(
+            "INSERT INTO resolved_markets VALUES ('cond1', 'Q1', 'YES', 0.65, 'politics', "
+            "'2025-01-01', '2025-01-02')"
+        )
+        legacy_conn.commit()
+        legacy_conn.close()
+
+        # Run _get_db — should migrate without error
+        conn = _get_db(db_path=db_path)
+        col_names = {row[1] for row in conn.execute("PRAGMA table_info(resolved_markets)").fetchall()}
+        assert "price_at_7d" in col_names
+        assert "price_at_14d" in col_names
+        assert "price_at_30d" in col_names
+        assert "price_at_60d" in col_names
+
+        # Existing data preserved
+        row = conn.execute("SELECT last_traded_price FROM resolved_markets WHERE condition_id='cond1'").fetchone()
+        assert row is not None
+        assert abs(row[0] - 0.65) < 0.001
+        conn.close()
+
+    def test_migration_is_idempotent(self, tmp_path) -> None:
+        """Calling _get_db twice on the same DB does not error or duplicate columns."""
+        db_path = str(tmp_path / "test.db")
+        conn1 = _get_db(db_path=db_path)
+        conn1.close()
+        conn2 = _get_db(db_path=db_path)  # Should not raise
+        col_names = [row[1] for row in conn2.execute("PRAGMA table_info(resolved_markets)").fetchall()]
+        # No duplicate columns
+        assert len(col_names) == len(set(col_names))
+        assert "price_at_7d" in col_names
+        conn2.close()
+
+
+# ---------------------------------------------------------------------------
+# Multi-horizon storage and retrieval
+# ---------------------------------------------------------------------------
+
+class TestHorizonPriceStorage:
+    def test_insert_and_retrieve_horizon_prices(self) -> None:
+        """Horizon prices stored in DB are retrievable."""
+        conn = _make_in_memory_db()
+        _insert_market(
+            conn, "cond_h", "Horizon Q", "YES", 0.65,
+            price_at_7d=0.62,
+            price_at_14d=0.60,
+            price_at_30d=0.55,
+            price_at_60d=0.50,
+        )
+        row = conn.execute(
+            "SELECT price_at_7d, price_at_14d, price_at_30d, price_at_60d "
+            "FROM resolved_markets WHERE condition_id='cond_h'"
+        ).fetchone()
+        assert row is not None
+        assert abs(row[0] - 0.62) < 0.001
+        assert abs(row[1] - 0.60) < 0.001
+        assert abs(row[2] - 0.55) < 0.001
+        assert abs(row[3] - 0.50) < 0.001
+
+    def test_null_horizon_prices_stored_as_null(self) -> None:
+        """Markets without horizon data store NULL (not 0.0)."""
+        conn = _make_in_memory_db()
+        _insert_market(conn, "cond_null", "Null Q", "YES", 0.65)
+        row = conn.execute(
+            "SELECT price_at_7d, price_at_14d, price_at_30d, price_at_60d "
+            "FROM resolved_markets WHERE condition_id='cond_null'"
+        ).fetchone()
+        assert row is not None
+        assert row[0] is None
+        assert row[1] is None
+        assert row[2] is None
+        assert row[3] is None
+
+
+# ---------------------------------------------------------------------------
+# Horizon-aware calibration functions
+# ---------------------------------------------------------------------------
+
+class TestComputeBaseRateTableHorizon:
+    def test_horizon_none_uses_last_traded_price(self) -> None:
+        """horizon=None is backwards compatible — uses last_traded_price."""
+        conn = _make_in_memory_db()
+        _insert_market(conn, "cond_1", "Q1", "YES", 0.65, price_at_14d=0.40)
+        buckets = compute_base_rate_table(conn=conn, horizon=None)
+        bucket_60 = next(b for b in buckets if b.lower == 60)
+        assert bucket_60.count == 1  # Based on last_traded_price=0.65
+
+    def test_horizon_14_uses_price_at_14d_column(self) -> None:
+        """horizon=14 uses price_at_14d column, not last_traded_price."""
+        conn = _make_in_memory_db()
+        # Market with last_traded_price in 60-70% but price_at_14d in 40-50%
+        _insert_market(conn, "cond_1", "Q1", "YES", 0.65, price_at_14d=0.45)
+        buckets_last = compute_base_rate_table(conn=conn, horizon=None)
+        buckets_14 = compute_base_rate_table(conn=conn, horizon=14)
+
+        bucket_60_last = next(b for b in buckets_last if b.lower == 60)
+        bucket_40_14 = next(b for b in buckets_14 if b.lower == 40)
+        bucket_60_14 = next(b for b in buckets_14 if b.lower == 60)
+
+        assert bucket_60_last.count == 1   # last_traded_price=0.65 goes in 60-70
+        assert bucket_40_14.count == 1     # price_at_14d=0.45 goes in 40-50
+        assert bucket_60_14.count == 0     # no 14d prices in 60-70
+
+    def test_horizon_7_uses_price_at_7d_column(self) -> None:
+        conn = _make_in_memory_db()
+        _insert_market(conn, "cond_1", "Q1", "YES", 0.30, price_at_7d=0.75)
+        buckets = compute_base_rate_table(conn=conn, horizon=7)
+        bucket_70 = next(b for b in buckets if b.lower == 70)
+        bucket_30 = next(b for b in buckets if b.lower == 30)
+        assert bucket_70.count == 1  # price_at_7d=0.75 in 70-80
+        assert bucket_30.count == 0
+
+    def test_horizon_30_uses_price_at_30d_column(self) -> None:
+        conn = _make_in_memory_db()
+        _insert_market(conn, "cond_1", "Q1", "NO", 0.80, price_at_30d=0.25)
+        buckets = compute_base_rate_table(conn=conn, horizon=30)
+        bucket_20 = next(b for b in buckets if b.lower == 20)
+        assert bucket_20.count == 1
+        assert bucket_20.yes_rate == 0.0  # Resolution is NO
+
+    def test_horizon_60_uses_price_at_60d_column(self) -> None:
+        conn = _make_in_memory_db()
+        _insert_market(conn, "cond_1", "Q1", "YES", 0.80, price_at_60d=0.55)
+        buckets = compute_base_rate_table(conn=conn, horizon=60)
+        bucket_50 = next(b for b in buckets if b.lower == 50)
+        assert bucket_50.count == 1
+        assert bucket_50.yes_rate == 1.0
+
+    def test_null_horizon_prices_excluded_from_horizon_calibration(self) -> None:
+        """Markets with NULL price_at_14d are excluded when horizon=14."""
+        conn = _make_in_memory_db()
+        # Market WITH 14d price
+        _insert_market(conn, "cond_1", "Q1", "YES", 0.65, price_at_14d=0.62)
+        # Market WITHOUT 14d price (NULL)
+        _insert_market(conn, "cond_2", "Q2", "YES", 0.65)
+
+        buckets_none = compute_base_rate_table(conn=conn, horizon=None)
+        buckets_14 = compute_base_rate_table(conn=conn, horizon=14)
+
+        total_none = sum(b.count for b in buckets_none)
+        total_14 = sum(b.count for b in buckets_14)
+
+        assert total_none == 2  # Both markets for last_traded_price
+        assert total_14 == 1   # Only market with price_at_14d
+
+    def test_invalid_horizon_raises_value_error(self) -> None:
+        conn = _make_in_memory_db()
+        with pytest.raises(ValueError, match="Invalid horizon"):
+            compute_base_rate_table(conn=conn, horizon=15)
+
+
+class TestGetBaseRateHorizon:
+    def test_horizon_14_returns_correct_bucket(self) -> None:
+        conn = _make_in_memory_db()
+        for i in range(3):
+            _insert_market(conn, f"cond_{i}", f"Q{i}", "YES", 0.80, price_at_14d=0.65)
+
+        rate, count = get_base_rate(0.65, conn=conn, horizon=14)
+        assert count == 3
+        assert rate == 1.0
+
+    def test_horizon_30_returns_correct_bucket(self) -> None:
+        conn = _make_in_memory_db()
+        _insert_market(conn, "c1", "Q1", "YES", 0.80, price_at_30d=0.65)
+        _insert_market(conn, "c2", "Q2", "NO", 0.80, price_at_30d=0.65)
+
+        rate, count = get_base_rate(0.65, conn=conn, horizon=30)
+        assert count == 2
+        assert abs(rate - 0.5) < 0.001
+
+    def test_horizon_none_backwards_compat(self) -> None:
+        """horizon=None returns same result as calling without horizon arg."""
+        conn = _make_in_memory_db()
+        _insert_market(conn, "cond_1", "Q1", "YES", 0.65)
+
+        rate_default, count_default = get_base_rate(0.65, conn=conn)
+        rate_none, count_none = get_base_rate(0.65, conn=conn, horizon=None)
+
+        assert rate_default == rate_none
+        assert count_default == count_none
+
+    def test_horizon_returns_none_for_out_of_range_price(self) -> None:
+        conn = _make_in_memory_db()
+        rate, count = get_base_rate(0.05, conn=conn, horizon=14)
+        assert rate is None
+        assert count == 0
+
+    def test_horizon_empty_bucket_returns_none(self) -> None:
+        conn = _make_in_memory_db()
+        # Only data in 30d horizon for 40-50 bucket, not 60-70
+        _insert_market(conn, "c1", "Q1", "YES", 0.80, price_at_14d=0.45)
+        rate, count = get_base_rate(0.65, conn=conn, horizon=14)
+        assert rate is None
+        assert count == 0
+
+
+# ---------------------------------------------------------------------------
+# Backfill horizon prices
+# ---------------------------------------------------------------------------
+
+class TestBackfillHorizonPrices:
+    @pytest.mark.asyncio
+    async def test_backfill_updates_null_horizon_rows(self) -> None:
+        """backfill_horizon_prices fetches and updates markets with missing horizon data."""
+        conn = _make_in_memory_db()
+        # Insert market with clob_token_id and end_date but no horizon prices
+        _insert_market(
+            conn, "cond_bf", "Backfill Q", "YES", 0.65,
+            clob_token_id="tok_abc123",
+            end_date="2025-06-01T00:00:00",
+        )
+
+        # Mock the CLOB API responses for each horizon fetch
+        mock_price_resp = {"history": [{"t": 1700000000, "p": 0.63}]}
+
+        with patch("scout.base_rates._fetch_horizon_price", return_value=0.63) as mock_fetch:
+            updated = await backfill_horizon_prices(conn=conn)
+
+        assert updated == 1
+        row = conn.execute(
+            "SELECT price_at_7d, price_at_14d, price_at_30d, price_at_60d "
+            "FROM resolved_markets WHERE condition_id='cond_bf'"
+        ).fetchone()
+        assert row is not None
+        assert abs(row[0] - 0.63) < 0.001  # price_at_7d
+        assert abs(row[1] - 0.63) < 0.001  # price_at_14d
+
+    @pytest.mark.asyncio
+    async def test_backfill_skips_markets_without_token_id(self) -> None:
+        """Markets without clob_token_id are skipped by backfill."""
+        conn = _make_in_memory_db()
+        _insert_market(conn, "cond_no_tok", "No Token Q", "YES", 0.65,
+                       end_date="2025-06-01T00:00:00")
+
+        updated = await backfill_horizon_prices(conn=conn)
+        assert updated == 0
+
+    @pytest.mark.asyncio
+    async def test_backfill_returns_zero_when_nothing_to_update(self) -> None:
+        """backfill returns 0 when all markets already have horizon prices."""
+        conn = _make_in_memory_db()
+        _insert_market(
+            conn, "cond_full", "Full Q", "YES", 0.65,
+            clob_token_id="tok_xyz",
+            end_date="2025-06-01T00:00:00",
+            price_at_7d=0.60,
+            price_at_14d=0.58,
+            price_at_30d=0.55,
+            price_at_60d=0.50,
+        )
+        updated = await backfill_horizon_prices(conn=conn)
+        assert updated == 0

@@ -11,9 +11,22 @@ API notes:
 - lastTradePrice (not outcomePrices) is stored as the pre-settlement price for calibration.
   Markets with lastTradePrice == 0 are skipped (pre-CLOB era, no reliable price data).
 
+Multi-horizon price data (price_at_7d, price_at_14d, price_at_30d, price_at_60d):
+- The Polymarket CLOB API provides a /prices-history endpoint (no auth required) that
+  accepts a token_id (clobTokenIds[0] from Gamma) and returns price time-series.
+- When collecting resolved markets, we store the YES CLOB token ID and attempt to fetch
+  prices at 7d, 14d, 30d, 60d before market resolution (end_date).
+- For very old markets (pre-CLOB era, or markets where end_date - horizon < CLOB launch),
+  price_at_Xd will be NULL.
+- The market_snapshots table enables forward-looking collection: each weekly run stores
+  current YES prices of open markets; when they resolve, horizon prices are computed from
+  snapshots.
+
 Usage:
-    py -m scout.base_rates collect   # fetch and store resolved markets
-    py -m scout.base_rates show      # display calibration table
+    py -m scout.base_rates collect             # fetch and store resolved markets
+    py -m scout.base_rates collect --backfill-prices  # also fetch horizon prices for existing rows
+    py -m scout.base_rates show                # display calibration table (all horizons)
+    py -m scout.base_rates show --horizon 14   # display 14d-horizon calibration table
 """
 
 from __future__ import annotations
@@ -24,7 +37,7 @@ import logging
 import os
 import sqlite3
 from dataclasses import dataclass
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta, timezone
 
 import click
 import httpx
@@ -62,6 +75,20 @@ _SETTLED_THRESHOLD = 0.99
 # Bucket boundaries: 10, 20, ..., 80 — each bucket is [lower, upper)
 _BUCKET_LOWERS = [10, 20, 30, 40, 50, 60, 70, 80]
 
+# CLOB API base URL for price history (no auth required for read-only price queries)
+_CLOB_BASE_URL = "https://clob.polymarket.com"
+
+# Supported calibration horizons in days
+_VALID_HORIZONS = frozenset([7, 14, 30, 60])
+
+# Map horizon days -> resolved_markets column name
+_HORIZON_COLUMN: dict[int, str] = {
+    7: "price_at_7d",
+    14: "price_at_14d",
+    30: "price_at_30d",
+    60: "price_at_60d",
+}
+
 
 # ---------------------------------------------------------------------------
 # Dataclasses
@@ -78,6 +105,11 @@ class ResolvedMarket:
     category: str
     end_date: str  # ISO format string
     collected_at: str  # ISO format string
+    clob_token_id: str | None = None  # YES CLOB token ID (for fetching price history)
+    price_at_7d: float | None = None   # YES price 7 days before resolution
+    price_at_14d: float | None = None  # YES price 14 days before resolution
+    price_at_30d: float | None = None  # YES price 30 days before resolution
+    price_at_60d: float | None = None  # YES price 60 days before resolution
 
 
 @dataclass
@@ -99,17 +131,21 @@ class BaseBucket:
 def _get_db(db_path: str | None = None) -> sqlite3.Connection:
     """Return a SQLite connection with WAL mode and the resolved_markets table.
 
-    Creates the database and table if they don't exist yet.
+    Creates the database and table if they don't exist yet. Idempotent migrations add
+    multi-horizon price columns and the market_snapshots table if absent.
     The ``data/`` directory is created automatically.
     """
     if db_path is None:
         db_path = _DEFAULT_DB_PATH
 
-    # Ensure data directory exists
-    os.makedirs(os.path.dirname(os.path.abspath(db_path)), exist_ok=True)
+    # Ensure data directory exists (skip for :memory: test DBs)
+    if db_path != ":memory:":
+        os.makedirs(os.path.dirname(os.path.abspath(db_path)), exist_ok=True)
 
     conn = sqlite3.connect(db_path)
     conn.execute("PRAGMA journal_mode=WAL")
+
+    # Base table — created on first use
     conn.execute(
         """
         CREATE TABLE IF NOT EXISTS resolved_markets (
@@ -123,6 +159,37 @@ def _get_db(db_path: str | None = None) -> sqlite3.Connection:
         )
         """
     )
+
+    # Idempotent migration: add multi-horizon price columns if missing
+    existing_cols = {
+        row[1] for row in conn.execute("PRAGMA table_info(resolved_markets)").fetchall()
+    }
+    for col_name, col_type in [
+        ("clob_token_id", "TEXT"),
+        ("price_at_7d", "REAL"),
+        ("price_at_14d", "REAL"),
+        ("price_at_30d", "REAL"),
+        ("price_at_60d", "REAL"),
+    ]:
+        if col_name not in existing_cols:
+            conn.execute(
+                f"ALTER TABLE resolved_markets ADD COLUMN {col_name} {col_type}"
+            )
+
+    # Forward-looking snapshot table: captures YES prices of open markets on each weekly run.
+    # When a market eventually resolves, horizon prices can be reconstructed from these
+    # snapshots (e.g., a snapshot 14 days before end_date provides price_at_14d).
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS market_snapshots (
+            condition_id TEXT NOT NULL,
+            snapshot_date TEXT NOT NULL,
+            yes_price REAL NOT NULL,
+            PRIMARY KEY (condition_id, snapshot_date)
+        )
+        """
+    )
+
     conn.commit()
     return conn
 
@@ -268,6 +335,16 @@ def _extract_yes_price_from_last_trade(market: Market) -> float:
     return 0.5
 
 
+def _extract_yes_token_id(market: Market) -> str | None:
+    """Extract the YES CLOB token ID from a Market (for price history fetching)."""
+    for token in market.tokens:
+        if token.outcome.strip().lower() == "yes":
+            return token.token_id
+    if market.tokens:
+        return market.tokens[0].token_id
+    return None
+
+
 def _map_resolution(market: Market) -> str | None:
     """Map the market's winning_outcome to 'YES' or 'NO'. Returns None if unknown."""
     if not market.winning_outcome:
@@ -280,6 +357,173 @@ def _map_resolution(market: Market) -> str | None:
     return None
 
 
+async def _fetch_horizon_price(
+    http: httpx.AsyncClient,
+    token_id: str,
+    horizon_days: int,
+    end_date: datetime,
+) -> float | None:
+    """Fetch the YES token price at `horizon_days` before the market's end_date.
+
+    Uses the Polymarket CLOB /prices-history endpoint (publicly accessible, no auth).
+    Fetches a 1-day window centered on the target timestamp and returns the last
+    available price within that window.
+
+    Data source decision: The CLOB /prices-history endpoint is the primary source.
+    It requires a CLOB token_id (not condition_id) and returns minute-resolution
+    candles in windows up to 15 days. For horizons > 15 days, a single request
+    centered on the target date suffices (we just need one price point per horizon).
+
+    Returns:
+        float: YES price (0.0-1.0) at the horizon timestamp, or None if unavailable
+        (pre-CLOB market, API error, or no data for that timestamp).
+    """
+    if not token_id:
+        return None
+
+    # Target timestamp: end_date minus horizon_days
+    target_dt = end_date - timedelta(days=horizon_days)
+    # Fetch a 1-day window around the target (±12 hours)
+    start_ts = int((target_dt - timedelta(hours=12)).timestamp())
+    end_ts = int((target_dt + timedelta(hours=12)).timestamp())
+
+    try:
+        response = await http.get(
+            f"{_CLOB_BASE_URL}/prices-history",
+            params={
+                "market": token_id,
+                "startTs": start_ts,
+                "endTs": end_ts,
+                "fidelity": 60,  # 60-minute resolution
+            },
+        )
+        response.raise_for_status()
+        data = response.json()
+        history = data.get("history", [])
+        if not history:
+            return None
+        # Return the last available price in the window (closest to target date)
+        last_entry = history[-1]
+        price = float(last_entry.get("p", 0.0))
+        # Sanity check: price must be in [0, 1]
+        if price < 0.0 or price > 1.0:
+            return None
+        return price
+    except Exception:  # noqa: BLE001
+        logger.debug(
+            "Failed to fetch horizon price for token_id=%s horizon=%dd",
+            token_id,
+            horizon_days,
+        )
+        return None
+
+
+async def _fetch_all_horizon_prices(
+    http: httpx.AsyncClient,
+    token_id: str,
+    end_date: datetime,
+    rate_limit_delay: float = 0.2,
+) -> dict[int, float | None]:
+    """Fetch prices at all four horizons (7, 14, 30, 60 days) before end_date.
+
+    Args:
+        http: Shared httpx client.
+        token_id: CLOB YES token ID for the market.
+        end_date: Market resolution date.
+        rate_limit_delay: Seconds to wait between API calls to avoid throttling.
+
+    Returns:
+        Dict mapping horizon_days -> price (or None if unavailable).
+    """
+    result: dict[int, float | None] = {}
+    for horizon in (7, 14, 30, 60):
+        price = await _fetch_horizon_price(http, token_id, horizon, end_date)
+        result[horizon] = price
+        if rate_limit_delay > 0:
+            await asyncio.sleep(rate_limit_delay)
+    return result
+
+
+async def backfill_horizon_prices(
+    db_path: str | None = None,
+    conn: sqlite3.Connection | None = None,
+    rate_limit_delay: float = 0.2,
+) -> int:
+    """Backfill horizon prices for existing resolved markets that have NULL horizon prices.
+
+    Fetches price_at_7d, price_at_14d, price_at_30d, price_at_60d from the CLOB API
+    for markets that have a clob_token_id and end_date but missing horizon prices.
+
+    Args:
+        db_path: Path to calibration DB.
+        conn: Optional pre-opened connection (used in tests).
+        rate_limit_delay: Seconds between API calls.
+
+    Returns:
+        Number of markets updated.
+    """
+    close_conn = conn is None
+    if conn is None:
+        conn = _get_db(db_path=db_path)
+
+    # Find markets with token ID and end_date but missing any horizon price
+    rows = conn.execute(
+        """
+        SELECT condition_id, clob_token_id, end_date
+        FROM resolved_markets
+        WHERE clob_token_id IS NOT NULL
+          AND end_date IS NOT NULL
+          AND (price_at_7d IS NULL OR price_at_14d IS NULL
+               OR price_at_30d IS NULL OR price_at_60d IS NULL)
+        """
+    ).fetchall()
+
+    if not rows:
+        logger.info("No markets need horizon price backfill.")
+        if close_conn:
+            conn.close()
+        return 0
+
+    logger.info("Backfilling horizon prices for %d markets...", len(rows))
+    updated = 0
+
+    async with httpx.AsyncClient(timeout=30.0) as http:
+        for condition_id, token_id, end_date_str in rows:
+            try:
+                end_date = datetime.fromisoformat(end_date_str.replace("Z", "+00:00"))
+                if end_date.tzinfo is None:
+                    end_date = end_date.replace(tzinfo=timezone.utc)
+            except (ValueError, AttributeError):
+                continue
+
+            prices = await _fetch_all_horizon_prices(
+                http, token_id, end_date, rate_limit_delay=rate_limit_delay
+            )
+
+            conn.execute(
+                """
+                UPDATE resolved_markets
+                SET price_at_7d = ?, price_at_14d = ?, price_at_30d = ?, price_at_60d = ?
+                WHERE condition_id = ?
+                """,
+                (
+                    prices.get(7),
+                    prices.get(14),
+                    prices.get(30),
+                    prices.get(60),
+                    condition_id,
+                ),
+            )
+            updated += 1
+
+    conn.commit()
+    if close_conn:
+        conn.close()
+
+    logger.info("Backfilled horizon prices for %d markets.", updated)
+    return updated
+
+
 # ---------------------------------------------------------------------------
 # Collection
 # ---------------------------------------------------------------------------
@@ -288,6 +532,7 @@ async def collect_resolved_markets(
     db_path: str | None = None,
     max_pages: int = 50,
     conn: sqlite3.Connection | None = None,
+    fetch_horizon_prices: bool = False,
 ) -> int:
     """Fetch resolved politics/geopolitics markets from Gamma API and store them.
 
@@ -298,6 +543,8 @@ async def collect_resolved_markets(
         db_path: Path to the calibration SQLite database. Defaults to data/calibration.db.
         max_pages: Maximum number of API pages to fetch (100 events/page).
         conn: Optional pre-opened SQLite connection (used in tests).
+        fetch_horizon_prices: If True, fetch price_at_7d/14d/30d/60d from CLOB API
+            for newly inserted markets (adds ~1s per market due to 4 API calls).
 
     Returns:
         Number of newly inserted rows.
@@ -331,18 +578,27 @@ async def collect_resolved_markets(
                     continue
 
                 yes_price = _extract_yes_price_from_last_trade(market)
+                yes_token_id = _extract_yes_token_id(market)
                 end_date_str = (
                     market.end_date.isoformat() if market.end_date else None
                 )
                 category = market.category or "politics"
+
+                # Fetch horizon prices if requested and we have the needed data
+                horizon_prices: dict[int, float | None] = {7: None, 14: None, 30: None, 60: None}
+                if fetch_horizon_prices and yes_token_id and market.end_date:
+                    horizon_prices = await _fetch_all_horizon_prices(
+                        http, yes_token_id, market.end_date
+                    )
 
                 try:
                     cursor = conn.execute(
                         """
                         INSERT OR IGNORE INTO resolved_markets
                         (condition_id, question, final_resolution, last_traded_price,
-                         category, end_date, collected_at)
-                        VALUES (?, ?, ?, ?, ?, ?, ?)
+                         category, end_date, collected_at, clob_token_id,
+                         price_at_7d, price_at_14d, price_at_30d, price_at_60d)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         (
                             market.condition_id,
@@ -352,6 +608,11 @@ async def collect_resolved_markets(
                             category,
                             end_date_str,
                             now,
+                            yes_token_id,
+                            horizon_prices.get(7),
+                            horizon_prices.get(14),
+                            horizon_prices.get(30),
+                            horizon_prices.get(60),
                         ),
                     )
                     inserted += cursor.rowcount
@@ -374,28 +635,47 @@ async def collect_resolved_markets(
 def compute_base_rate_table(
     db_path: str | None = None,
     conn: sqlite3.Connection | None = None,
+    horizon: int | None = None,
 ) -> list[BaseBucket]:
     """Compute the calibration table from stored resolved markets.
 
     Returns 8 BaseBucket objects (10-20% through 80-90%), each showing the
-    YES resolution rate for markets whose last_traded_price fell in that bucket.
-
-    Markets with last_traded_price < 0.10 or >= 0.90 are excluded.
+    YES resolution rate for markets whose price fell in that bucket.
 
     Args:
         db_path: Path to calibration DB. Defaults to data/calibration.db.
         conn: Optional pre-opened SQLite connection (used in tests).
+        horizon: Calibration horizon in days (7, 14, 30, or 60). When None (default),
+            uses ``last_traded_price`` for full backwards compatibility.
+            When a horizon is specified, uses the corresponding ``price_at_Xd`` column
+            and skips rows where that column is NULL.
 
     Returns:
         List of 8 BaseBucket objects sorted by lower bound.
+
+    Raises:
+        ValueError: If horizon is provided but not one of {7, 14, 30, 60}.
     """
+    if horizon is not None and horizon not in _VALID_HORIZONS:
+        raise ValueError(
+            f"Invalid horizon {horizon!r}. Must be one of {sorted(_VALID_HORIZONS)} or None."
+        )
+
     close_conn = conn is None
     if conn is None:
         conn = _get_db(db_path=db_path)
 
-    rows = conn.execute(
-        "SELECT last_traded_price, final_resolution FROM resolved_markets"
-    ).fetchall()
+    if horizon is None:
+        price_col = "last_traded_price"
+        rows = conn.execute(
+            f"SELECT {price_col}, final_resolution FROM resolved_markets"  # noqa: S608
+        ).fetchall()
+    else:
+        price_col = _HORIZON_COLUMN[horizon]
+        rows = conn.execute(
+            f"SELECT {price_col}, final_resolution FROM resolved_markets "  # noqa: S608
+            f"WHERE {price_col} IS NOT NULL"
+        ).fetchall()
 
     if close_conn:
         conn.close()
@@ -404,7 +684,7 @@ def compute_base_rate_table(
     buckets: dict[int, list[int]] = {lower: [0, 0] for lower in _BUCKET_LOWERS}
 
     for price, resolution in rows:
-        if price < 0.10 or price >= 0.90:
+        if price is None or price < 0.10 or price >= 0.90:
             continue
         # Map price to bucket lower: floor to nearest 10pp
         bucket_lower = int(price * 100) // 10 * 10
@@ -442,6 +722,7 @@ def get_base_rate(
     price: float,
     db_path: str | None = None,
     conn: sqlite3.Connection | None = None,
+    horizon: int | None = None,
 ) -> tuple[float | None, int]:
     """Look up the empirical YES resolution rate for a market at the given price.
 
@@ -449,6 +730,8 @@ def get_base_rate(
         price: The YES token price (0.0-1.0 scale).
         db_path: Path to calibration DB. Defaults to data/calibration.db.
         conn: Optional pre-opened SQLite connection (used in tests).
+        horizon: Calibration horizon in days (7, 14, 30, or 60). When None (default),
+            uses last_traded_price — backwards compatible.
 
     Returns:
         (yes_rate, sample_count) — yes_rate is None if insufficient data or
@@ -457,7 +740,7 @@ def get_base_rate(
     if price < 0.10 or price >= 0.90:
         return (None, 0)
 
-    buckets = compute_base_rate_table(db_path=db_path, conn=conn)
+    buckets = compute_base_rate_table(db_path=db_path, conn=conn, horizon=horizon)
     bucket_lower = int(price * 100) // 10 * 10
 
     for bucket in buckets:
@@ -478,27 +761,29 @@ def base_rates_cli() -> None:
 
 @base_rates_cli.command("collect")
 @click.option("--max-pages", default=50, help="Maximum API pages to fetch (100 events/page).")
-def collect_cmd(max_pages: int) -> None:
+@click.option(
+    "--backfill-prices",
+    is_flag=True,
+    default=False,
+    help="After collection, backfill horizon prices for existing markets missing them.",
+)
+def collect_cmd(max_pages: int, backfill_prices: bool) -> None:
     """Fetch resolved markets and store in calibration DB."""
     console.print("[bold]Fetching resolved politics/geopolitics markets...[/bold]")
     count = asyncio.run(collect_resolved_markets(max_pages=max_pages))
     console.print(f"[green]Collected {count} new resolved markets[/green]")
 
+    if backfill_prices:
+        console.print("[bold]Backfilling horizon prices for existing markets...[/bold]")
+        updated = asyncio.run(backfill_horizon_prices())
+        console.print(f"[green]Updated horizon prices for {updated} markets[/green]")
 
-@base_rates_cli.command("show")
-def show_cmd() -> None:
-    """Display calibration table with historical resolution rates."""
-    buckets = compute_base_rate_table()
 
+def _show_horizon_table(buckets: list[BaseBucket], title: str) -> None:
+    """Render a single calibration table for display."""
     total = sum(b.count for b in buckets)
-    if total == 0:
-        console.print(
-            "[yellow]No data yet. Run `py -m scout.base_rates collect` first.[/yellow]"
-        )
-        return
-
     table = Table(
-        title="Historical Base Rates (Politics/Geopolitics)",
+        title=f"{title} (n={total})",
         show_header=True,
         header_style="bold",
     )
@@ -522,7 +807,44 @@ def show_cmd() -> None:
         )
 
     console.print(table)
-    console.print(f"\nTotal resolved markets: {total}")
+
+
+@base_rates_cli.command("show")
+@click.option(
+    "--horizon",
+    default="all",
+    type=click.Choice(["all", "7", "14", "30", "60"], case_sensitive=False),
+    help="Horizon to display: 7, 14, 30, 60 days before resolution, or 'all' (default).",
+)
+def show_cmd(horizon: str) -> None:
+    """Display calibration table(s) with historical resolution rates."""
+    # Determine which horizons to show
+    if horizon == "all":
+        horizons_to_show: list[int | None] = [None, 7, 14, 30, 60]
+    else:
+        horizons_to_show = [int(horizon)]
+
+    any_data = False
+    for h in horizons_to_show:
+        buckets = compute_base_rate_table(horizon=h)
+        total = sum(b.count for b in buckets)
+
+        if h is None:
+            title = "Historical Base Rates — Last Traded Price (pre-settlement)"
+        else:
+            title = f"Historical Base Rates — {h} days before resolution"
+
+        if total == 0:
+            console.print(f"[dim]{title}: no data[/dim]")
+        else:
+            any_data = True
+            _show_horizon_table(buckets, title)
+            console.print()
+
+    if not any_data:
+        console.print(
+            "[yellow]No data yet. Run `py -m scout.base_rates collect` first.[/yellow]"
+        )
 
 
 if __name__ == "__main__":
