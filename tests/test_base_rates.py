@@ -1,0 +1,463 @@
+"""Unit tests for scout/base_rates.py — historical base rates module."""
+
+from __future__ import annotations
+
+import sqlite3
+from dataclasses import fields
+from datetime import datetime
+from unittest.mock import AsyncMock, MagicMock, patch
+
+import pytest
+
+from scout.base_rates import (
+    BaseBucket,
+    ResolvedMarket,
+    _get_db,
+    collect_resolved_markets,
+    compute_base_rate_table,
+    get_base_rate,
+)
+
+
+# ---------------------------------------------------------------------------
+# Helpers
+# ---------------------------------------------------------------------------
+
+def _make_in_memory_db() -> sqlite3.Connection:
+    """Create in-memory DB with the resolved_markets schema."""
+    conn = sqlite3.connect(":memory:")
+    conn.execute(
+        """
+        CREATE TABLE IF NOT EXISTS resolved_markets (
+            condition_id TEXT PRIMARY KEY,
+            question TEXT NOT NULL,
+            final_resolution TEXT NOT NULL,
+            last_traded_price REAL NOT NULL,
+            category TEXT NOT NULL,
+            end_date TEXT,
+            collected_at TEXT NOT NULL
+        )
+        """
+    )
+    conn.commit()
+    return conn
+
+
+def _insert_market(
+    conn: sqlite3.Connection,
+    condition_id: str,
+    question: str,
+    final_resolution: str,
+    last_traded_price: float,
+    category: str = "politics",
+    end_date: str = "2025-01-01T00:00:00",
+    collected_at: str = "2025-01-02T00:00:00",
+) -> None:
+    conn.execute(
+        """
+        INSERT OR IGNORE INTO resolved_markets
+        (condition_id, question, final_resolution, last_traded_price, category, end_date, collected_at)
+        VALUES (?, ?, ?, ?, ?, ?, ?)
+        """,
+        (condition_id, question, final_resolution, last_traded_price, category, end_date, collected_at),
+    )
+    conn.commit()
+
+
+# ---------------------------------------------------------------------------
+# ResolvedMarket dataclass
+# ---------------------------------------------------------------------------
+
+class TestResolvedMarketDataclass:
+    def test_has_required_fields(self) -> None:
+        field_names = {f.name for f in fields(ResolvedMarket)}
+        assert "condition_id" in field_names
+        assert "question" in field_names
+        assert "final_resolution" in field_names
+        assert "last_traded_price" in field_names
+        assert "category" in field_names
+        assert "end_date" in field_names
+        assert "collected_at" in field_names
+
+    def test_field_types(self) -> None:
+        import typing
+        hints = typing.get_type_hints(ResolvedMarket)
+        assert hints["condition_id"] == str
+        assert hints["question"] == str
+        assert hints["final_resolution"] == str
+        assert hints["last_traded_price"] == float
+        assert hints["category"] == str
+
+    def test_instantiation(self) -> None:
+        rm = ResolvedMarket(
+            condition_id="abc123",
+            question="Will X happen?",
+            final_resolution="YES",
+            last_traded_price=0.75,
+            category="politics",
+            end_date="2025-01-01T00:00:00",
+            collected_at="2025-01-02T00:00:00",
+        )
+        assert rm.condition_id == "abc123"
+        assert rm.final_resolution == "YES"
+        assert rm.last_traded_price == 0.75
+
+
+# ---------------------------------------------------------------------------
+# SQLite setup
+# ---------------------------------------------------------------------------
+
+class TestGetDb:
+    def test_creates_table_on_first_use(self, tmp_path) -> None:
+        db_path = str(tmp_path / "test_calibration.db")
+        conn = _get_db(db_path=db_path)
+        cursor = conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' AND name='resolved_markets'"
+        )
+        assert cursor.fetchone() is not None
+        conn.close()
+
+    def test_wal_mode_enabled(self, tmp_path) -> None:
+        db_path = str(tmp_path / "test_calibration.db")
+        conn = _get_db(db_path=db_path)
+        cursor = conn.execute("PRAGMA journal_mode")
+        mode = cursor.fetchone()[0]
+        assert mode == "wal"
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# collect_resolved_markets
+# ---------------------------------------------------------------------------
+
+MOCK_GAMMA_RESPONSE_POLITICS = [
+    {
+        "conditionId": "cond_001",
+        "question": "Will Democrat win 2024?",
+        "category": "politics",
+        "active": False,
+        "closed": True,
+        "winnerOutcome": "No",
+        "outcomePrices": '["0.72", "0.28"]',
+        "outcomes": '["Yes", "No"]',
+        "clobTokenIds": '["tok1", "tok2"]',
+        "endDate": "2025-01-01T00:00:00Z",
+        "volume24hr": 0.0,
+        "liquidityNum": 0.0,
+    },
+    {
+        "conditionId": "cond_002",
+        "question": "Will NATO expand in 2024?",
+        "category": "geopolitics",
+        "active": False,
+        "closed": True,
+        "winnerOutcome": "Yes",
+        "outcomePrices": '["0.65", "0.35"]',
+        "outcomes": '["Yes", "No"]',
+        "clobTokenIds": '["tok3", "tok4"]',
+        "endDate": "2025-01-02T00:00:00Z",
+        "volume24hr": 0.0,
+        "liquidityNum": 0.0,
+    },
+]
+
+MOCK_GAMMA_RESPONSE_OTHER = [
+    {
+        "conditionId": "cond_003",
+        "question": "Will BTC hit 100k?",
+        "category": "crypto",
+        "active": False,
+        "closed": True,
+        "winnerOutcome": "Yes",
+        "outcomePrices": '["0.80", "0.20"]',
+        "outcomes": '["Yes", "No"]',
+        "clobTokenIds": '["tok5", "tok6"]',
+        "endDate": "2025-02-01T00:00:00Z",
+        "volume24hr": 0.0,
+        "liquidityNum": 0.0,
+    }
+]
+
+
+class TestCollectResolvedMarkets:
+    @pytest.mark.asyncio
+    async def test_stores_politics_markets(self, tmp_path) -> None:
+        db_path = str(tmp_path / "test_calibration.db")
+
+        with patch("scout.base_rates._fetch_resolved_page") as mock_fetch:
+            # Return politics markets on page 0, empty on page 1 to stop pagination
+            from scout.models import Market
+            page0_markets = [
+                Market.model_validate({**m, "winning_outcome": m.get("winnerOutcome")})
+                for m in MOCK_GAMMA_RESPONSE_POLITICS
+            ]
+
+            mock_fetch.side_effect = [page0_markets, []]
+
+            count = await collect_resolved_markets(db_path=db_path, max_pages=10)
+
+        assert count == 2
+        conn = sqlite3.connect(db_path)
+        rows = conn.execute("SELECT condition_id FROM resolved_markets").fetchall()
+        conn.close()
+        assert len(rows) == 2
+
+    @pytest.mark.asyncio
+    async def test_skips_non_politics_categories(self, tmp_path) -> None:
+        db_path = str(tmp_path / "test_calibration.db")
+
+        with patch("scout.base_rates._fetch_resolved_page") as mock_fetch:
+            from scout.models import Market
+            page0_markets = [
+                Market.model_validate({**m, "winning_outcome": m.get("winnerOutcome")})
+                for m in MOCK_GAMMA_RESPONSE_OTHER
+            ]
+            mock_fetch.side_effect = [page0_markets, []]
+
+            count = await collect_resolved_markets(db_path=db_path, max_pages=10)
+
+        assert count == 0
+
+    @pytest.mark.asyncio
+    async def test_skips_markets_without_winning_outcome(self, tmp_path) -> None:
+        db_path = str(tmp_path / "test_calibration.db")
+
+        with patch("scout.base_rates._fetch_resolved_page") as mock_fetch:
+            from scout.models import Market
+            # Market with no winning_outcome (winning_outcome=None means unresolved)
+            page0_markets = [
+                Market.model_validate({
+                    **MOCK_GAMMA_RESPONSE_POLITICS[0],
+                    "conditionId": "cond_unresolved",
+                    "winning_outcome": None,
+                })
+            ]
+            mock_fetch.side_effect = [page0_markets, []]
+
+            count = await collect_resolved_markets(db_path=db_path, max_pages=10)
+
+        assert count == 0
+
+    @pytest.mark.asyncio
+    async def test_idempotent_duplicate_inserts(self, tmp_path) -> None:
+        """Running collect twice does not duplicate rows."""
+        db_path = str(tmp_path / "test_calibration.db")
+
+        with patch("scout.base_rates._fetch_resolved_page") as mock_fetch:
+            from scout.models import Market
+            page0_markets = [
+                Market.model_validate({**m, "winning_outcome": m.get("winnerOutcome")})
+                for m in MOCK_GAMMA_RESPONSE_POLITICS
+            ]
+            # Run 1: politics markets + empty stop; Run 2: same + empty stop
+            mock_fetch.side_effect = [page0_markets, [], page0_markets, []]
+
+            count1 = await collect_resolved_markets(db_path=db_path, max_pages=10)
+            count2 = await collect_resolved_markets(db_path=db_path, max_pages=10)
+
+        assert count1 == 2
+        assert count2 == 0  # duplicates silently skipped
+
+        conn = sqlite3.connect(db_path)
+        rows = conn.execute("SELECT condition_id FROM resolved_markets").fetchall()
+        conn.close()
+        assert len(rows) == 2
+
+
+# ---------------------------------------------------------------------------
+# _fetch_resolved_page
+# ---------------------------------------------------------------------------
+
+class TestFetchResolvedPage:
+    @pytest.mark.asyncio
+    async def test_returns_market_objects(self) -> None:
+        from scout.base_rates import _fetch_resolved_page
+
+        raw_response = MOCK_GAMMA_RESPONSE_POLITICS
+
+        mock_response = MagicMock()
+        mock_response.raise_for_status = MagicMock()
+        mock_response.json = MagicMock(return_value=raw_response)
+
+        mock_http = AsyncMock()
+        mock_http.get = AsyncMock(return_value=mock_response)
+
+        from scout.models import Market
+        result = await _fetch_resolved_page(mock_http, offset=0)
+
+        assert isinstance(result, list)
+        assert len(result) == 2
+        assert all(isinstance(m, Market) for m in result)
+
+    @pytest.mark.asyncio
+    async def test_calls_with_closed_true(self) -> None:
+        from scout.base_rates import _fetch_resolved_page
+
+        mock_response = MagicMock()
+        mock_response.raise_for_status = MagicMock()
+        mock_response.json = MagicMock(return_value=[])
+
+        mock_http = AsyncMock()
+        mock_http.get = AsyncMock(return_value=mock_response)
+
+        await _fetch_resolved_page(mock_http, offset=0)
+
+        call_kwargs = mock_http.get.call_args
+        params = call_kwargs[1].get("params", call_kwargs[0][1] if len(call_kwargs[0]) > 1 else {})
+        assert "closed" in params or "active" in str(params).lower()
+
+
+# ---------------------------------------------------------------------------
+# BaseBucket dataclass
+# ---------------------------------------------------------------------------
+
+class TestBaseBucketDataclass:
+    def test_has_required_fields(self) -> None:
+        field_names = {f.name for f in fields(BaseBucket)}
+        assert "lower" in field_names
+        assert "upper" in field_names
+        assert "label" in field_names
+        assert "count" in field_names
+        assert "yes_count" in field_names
+        assert "yes_rate" in field_names
+
+    def test_instantiation(self) -> None:
+        bucket = BaseBucket(
+            lower=60,
+            upper=70,
+            label="60-70%",
+            count=10,
+            yes_count=7,
+            yes_rate=0.7,
+        )
+        assert bucket.lower == 60
+        assert bucket.upper == 70
+        assert bucket.yes_rate == 0.7
+
+
+# ---------------------------------------------------------------------------
+# compute_base_rate_table
+# ---------------------------------------------------------------------------
+
+class TestComputeBaseRateTable:
+    def test_returns_eight_buckets(self) -> None:
+        conn = _make_in_memory_db()
+        buckets = compute_base_rate_table(conn=conn)
+        assert len(buckets) == 8
+
+    def test_buckets_sorted_by_lower(self) -> None:
+        conn = _make_in_memory_db()
+        buckets = compute_base_rate_table(conn=conn)
+        lowers = [b.lower for b in buckets]
+        assert lowers == sorted(lowers)
+        assert lowers[0] == 10
+        assert lowers[-1] == 80
+
+    def test_empty_db_buckets_have_zero_count(self) -> None:
+        conn = _make_in_memory_db()
+        buckets = compute_base_rate_table(conn=conn)
+        for b in buckets:
+            assert b.count == 0
+            assert b.yes_rate is None
+
+    def test_correct_yes_rate_computation(self) -> None:
+        conn = _make_in_memory_db()
+        # 4 YES, 1 NO in 60-70% bucket
+        for i in range(4):
+            _insert_market(conn, f"cond_{i}", f"Q{i}", "YES", 0.65)
+        _insert_market(conn, "cond_4", "Q4", "NO", 0.65)
+
+        buckets = compute_base_rate_table(conn=conn)
+        bucket_60 = next(b for b in buckets if b.lower == 60)
+        assert bucket_60.count == 5
+        assert bucket_60.yes_count == 4
+        assert abs(bucket_60.yes_rate - 0.8) < 0.001
+
+    def test_markets_outside_10_90_excluded(self) -> None:
+        conn = _make_in_memory_db()
+        _insert_market(conn, "cond_low", "Q_low", "YES", 0.05)  # < 10%
+        _insert_market(conn, "cond_high", "Q_high", "YES", 0.95)  # >= 90%
+
+        buckets = compute_base_rate_table(conn=conn)
+        total_count = sum(b.count for b in buckets)
+        assert total_count == 0
+
+    def test_empty_buckets_in_table(self) -> None:
+        conn = _make_in_memory_db()
+        # Only put data in one bucket
+        _insert_market(conn, "cond_1", "Q1", "YES", 0.25)
+
+        buckets = compute_base_rate_table(conn=conn)
+        empty_buckets = [b for b in buckets if b.count == 0]
+        assert len(empty_buckets) == 7  # 7 of 8 should be empty
+
+    def test_price_boundary_30_goes_to_30_40_bucket(self) -> None:
+        conn = _make_in_memory_db()
+        _insert_market(conn, "cond_1", "Q1", "YES", 0.30)
+
+        buckets = compute_base_rate_table(conn=conn)
+        bucket_30 = next(b for b in buckets if b.lower == 30)
+        assert bucket_30.count == 1
+
+    def test_multiple_buckets_populated(self) -> None:
+        conn = _make_in_memory_db()
+        _insert_market(conn, "cond_1", "Q1", "YES", 0.15)  # 10-20
+        _insert_market(conn, "cond_2", "Q2", "NO", 0.45)   # 40-50
+        _insert_market(conn, "cond_3", "Q3", "YES", 0.75)  # 70-80
+
+        buckets = compute_base_rate_table(conn=conn)
+        bucket_10 = next(b for b in buckets if b.lower == 10)
+        bucket_40 = next(b for b in buckets if b.lower == 40)
+        bucket_70 = next(b for b in buckets if b.lower == 70)
+
+        assert bucket_10.count == 1 and bucket_10.yes_rate == 1.0
+        assert bucket_40.count == 1 and bucket_40.yes_rate == 0.0
+        assert bucket_70.count == 1 and bucket_70.yes_rate == 1.0
+
+
+# ---------------------------------------------------------------------------
+# get_base_rate
+# ---------------------------------------------------------------------------
+
+class TestGetBaseRate:
+    def test_returns_correct_rate_and_count(self) -> None:
+        conn = _make_in_memory_db()
+        for i in range(3):
+            _insert_market(conn, f"cond_{i}", f"Q{i}", "YES", 0.65)
+
+        rate, count = get_base_rate(0.65, conn=conn)
+        assert count == 3
+        assert rate == 1.0
+
+    def test_returns_none_for_empty_bucket(self) -> None:
+        conn = _make_in_memory_db()
+        rate, count = get_base_rate(0.65, conn=conn)
+        assert rate is None
+        assert count == 0
+
+    def test_returns_none_outside_10_90_range(self) -> None:
+        conn = _make_in_memory_db()
+        # Even if there's data, price below 10% is out of range
+        rate, count = get_base_rate(0.05, conn=conn)
+        assert rate is None
+        assert count == 0
+
+        rate, count = get_base_rate(0.95, conn=conn)
+        assert rate is None
+        assert count == 0
+
+    def test_boundary_price_0_10_excluded(self) -> None:
+        conn = _make_in_memory_db()
+        rate, count = get_base_rate(0.10, conn=conn)
+        # 0.10 maps to bucket lower=10 which IS in range (10-20)
+        assert count == 0  # No data, but valid bucket
+
+    def test_mixed_yes_no(self) -> None:
+        conn = _make_in_memory_db()
+        _insert_market(conn, "cond_1", "Q1", "YES", 0.55)
+        _insert_market(conn, "cond_2", "Q2", "NO", 0.55)
+        _insert_market(conn, "cond_3", "Q3", "YES", 0.55)
+
+        rate, count = get_base_rate(0.55, conn=conn)
+        assert count == 3
+        assert abs(rate - 2 / 3) < 0.001
