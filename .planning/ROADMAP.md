@@ -164,7 +164,11 @@ Plans:
   2. User can run `scout scan` to screen all politics/geopolitics markets, apply structural filters, run Phase 1 fair value on passing markets, then run adversarial debate on top candidates by edge
   3. User can run `scout scan --phase1-only` to do cheap screening (Sonnet only, no Opus debate calls) for markets worth watching
   4. User receives a Telegram message for BUY_YES/BUY_NO signals containing: market question, market price, calibrated probability, edge, confidence, one-line bear summary, one-line bull summary
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+- [ ] 19-01-PLAN.md — Pipeline orchestration (analyze_market + scan_markets) and CLI commands
+- [ ] 19-02-PLAN.md — Telegram alerts for BUY signals with --dry-run support
 
 **Implementation notes:**
 - Update `src/scout.py` to wire all phases together
@@ -207,7 +211,7 @@ Plans:
 | 16. Fair Value Engine | 1/1 | Complete    | 2026-03-31 | - |
 | 17. Context Aggregation | 1/1 | Complete    | 2026-03-31 | - |
 | 18. Adversarial Debate | 2/2 | Complete    | 2026-03-31 | - |
-| 19. Pipeline Integration | v2.0 | 0/TBD | Not started | - |
+| 19. Pipeline Integration | v2.0 | 0/2 | Planned | - |
 | 20. Paper Trading Logger | v2.0 | 0/TBD | Not started | - |
 
 ---
