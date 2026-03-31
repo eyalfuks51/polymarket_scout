@@ -37,7 +37,9 @@ SAMPLE_MARKET_DATA = {
     "volume_24h": 150000.0,
     "liquidity": 75000.0,
     "end_date": datetime(2025, 3, 31, 23, 59, 59, tzinfo=UTC),
-    "resolution_criteria": "Resolves YES if the Federal Reserve raises interest rates at the March 2025 FOMC meeting.",
+    "resolution_criteria": (
+        "Resolves YES if the Federal Reserve raises interest rates at the March 2025 FOMC meeting."
+    ),
     "tokens": [{"token_id": "t1", "outcome": "YES", "price": 0.65}],
 }
 
@@ -52,13 +54,19 @@ SAMPLE_REPORT_JSON = {
         "March 2023 FOMC meeting: raised 25bps despite SVB stress",
         "December 2022 FOMC: 50bps hike, signaling slowdown in pace",
     ],
-    "resolution_nuances": "Resolves YES only if the voting decision is to increase the target rate range, not a pause or cut.",
+    "resolution_nuances": (
+        "Resolves YES only if the voting decision is to increase the target rate range,"
+        " not a pause or cut."
+    ),
     "structural_factors": [
         "Binary outcome — YES or NO at FOMC meeting",
         "Market price implies 65% probability of hike",
     ],
     "llm_adjustment": 0.05,
-    "adjustment_reasoning": "Recent inflation data and hawkish signals suggest slightly higher probability than implied price. Adjusting +5pp.",
+    "adjustment_reasoning": (
+        "Recent inflation data and hawkish signals suggest slightly higher probability"
+        " than implied price. Adjusting +5pp."
+    ),
 }
 
 

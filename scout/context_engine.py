@@ -351,7 +351,12 @@ def _run_cli(condition_id: str) -> None:
     lines.append(("\nLLM Adjustment:  ", "bold"))
     adj_pct = report.llm_adjustment * 100
     adj_sign = "+" if adj_pct >= 0 else ""
-    adj_color = "green" if report.llm_adjustment > 0 else ("red" if report.llm_adjustment < 0 else "white")
+    if report.llm_adjustment > 0:
+        adj_color = "green"
+    elif report.llm_adjustment < 0:
+        adj_color = "red"
+    else:
+        adj_color = "white"
     lines.append((f"{adj_sign}{adj_pct:.1f} pp\n", adj_color))
 
     lines.append(("\nAdjustment Reasoning\n", "bold"))

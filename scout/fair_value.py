@@ -162,7 +162,7 @@ def _run_cli(condition_id: str) -> None:
     edge_ok_str = "[green]YES[/green]" if result.edge_sufficient else "[red]NO[/red]"
 
     if result.llm_adjustment == 0.0:
-        adj_str = "N/A (Phase 17 pending)"
+        adj_str = "N/A (run context_engine first)"
     else:
         adj_str = f"{result.llm_adjustment:+.1%}"
 
