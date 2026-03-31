@@ -185,14 +185,14 @@ class TestCollectResolvedMarkets:
         db_path = str(tmp_path / "test_calibration.db")
 
         with patch("scout.base_rates._fetch_resolved_page") as mock_fetch:
-            # Return politics markets on page 0, empty on page 1 to stop pagination
+            # Return politics markets on page 0, None on page 1 to signal end of pagination
             from scout.models import Market
             page0_markets = [
                 Market.model_validate({**m, "winning_outcome": m.get("winnerOutcome")})
                 for m in MOCK_GAMMA_RESPONSE_POLITICS
             ]
 
-            mock_fetch.side_effect = [page0_markets, []]
+            mock_fetch.side_effect = [page0_markets, None]
 
             count = await collect_resolved_markets(db_path=db_path, max_pages=10)
 
@@ -208,11 +208,14 @@ class TestCollectResolvedMarkets:
 
         with patch("scout.base_rates._fetch_resolved_page") as mock_fetch:
             from scout.models import Market
+            # _fetch_resolved_page already filters politics internally,
+            # but for this test we simulate it returning non-politics markets
+            # by providing Market objects without winning_outcome
             page0_markets = [
-                Market.model_validate({**m, "winning_outcome": m.get("winnerOutcome")})
+                Market.model_validate({**m, "winning_outcome": None})
                 for m in MOCK_GAMMA_RESPONSE_OTHER
             ]
-            mock_fetch.side_effect = [page0_markets, []]
+            mock_fetch.side_effect = [page0_markets, None]
 
             count = await collect_resolved_markets(db_path=db_path, max_pages=10)
 
@@ -232,7 +235,7 @@ class TestCollectResolvedMarkets:
                     "winning_outcome": None,
                 })
             ]
-            mock_fetch.side_effect = [page0_markets, []]
+            mock_fetch.side_effect = [page0_markets, None]
 
             count = await collect_resolved_markets(db_path=db_path, max_pages=10)
 
@@ -249,8 +252,8 @@ class TestCollectResolvedMarkets:
                 Market.model_validate({**m, "winning_outcome": m.get("winnerOutcome")})
                 for m in MOCK_GAMMA_RESPONSE_POLITICS
             ]
-            # Run 1: politics markets + empty stop; Run 2: same + empty stop
-            mock_fetch.side_effect = [page0_markets, [], page0_markets, []]
+            # Run 1: politics markets + None stop; Run 2: same + None stop
+            mock_fetch.side_effect = [page0_markets, None, page0_markets, None]
 
             count1 = await collect_resolved_markets(db_path=db_path, max_pages=10)
             count2 = await collect_resolved_markets(db_path=db_path, max_pages=10)
@@ -268,16 +271,87 @@ class TestCollectResolvedMarkets:
 # _fetch_resolved_page
 # ---------------------------------------------------------------------------
 
+MOCK_EVENTS_RESPONSE = [
+    {
+        "id": "evt_001",
+        "title": "2024 US Election Winner",
+        "category": "US-current-affairs",
+        "tags": [{"id": "1", "label": "Politics", "slug": "politics"}],
+        "closed": True,
+        "markets": [
+            {
+                "conditionId": "cond_001",
+                "question": "Will Democrat win 2024?",
+                "category": "US-current-affairs",
+                "active": False,
+                "closed": True,
+                "outcomePrices": '["0.01", "0.99"]',
+                "outcomes": '["Yes", "No"]',
+                "clobTokenIds": '["tok1", "tok2"]',
+                "endDate": "2025-01-01T00:00:00Z",
+                "volume24hr": 0.0,
+                "liquidityNum": 0.0,
+                "lastTradePrice": 0.15,
+            }
+        ],
+    },
+    {
+        "id": "evt_002",
+        "title": "NATO Expansion 2024",
+        "category": "Global Politics",
+        "tags": [{"id": "2", "label": "global politics", "slug": "global-politics"}],
+        "closed": True,
+        "markets": [
+            {
+                "conditionId": "cond_002",
+                "question": "Will NATO expand in 2024?",
+                "category": "Global Politics",
+                "active": False,
+                "closed": True,
+                "outcomePrices": '["0.99", "0.01"]',
+                "outcomes": '["Yes", "No"]',
+                "clobTokenIds": '["tok3", "tok4"]',
+                "endDate": "2025-01-02T00:00:00Z",
+                "volume24hr": 0.0,
+                "liquidityNum": 0.0,
+                "lastTradePrice": 0.72,
+            }
+        ],
+    },
+    {
+        "id": "evt_003",
+        "title": "BTC Price 2024",
+        "category": "Crypto",
+        "tags": [{"id": "3", "label": "Crypto", "slug": "crypto"}],
+        "closed": True,
+        "markets": [
+            {
+                "conditionId": "cond_003",
+                "question": "Will BTC hit 100k?",
+                "category": "Crypto",
+                "active": False,
+                "closed": True,
+                "outcomePrices": '["0.99", "0.01"]',
+                "outcomes": '["Yes", "No"]',
+                "clobTokenIds": '["tok5", "tok6"]',
+                "endDate": "2025-02-01T00:00:00Z",
+                "volume24hr": 0.0,
+                "liquidityNum": 0.0,
+                "lastTradePrice": 0.80,
+            }
+        ],
+    },
+]
+
+
 class TestFetchResolvedPage:
     @pytest.mark.asyncio
     async def test_returns_market_objects(self) -> None:
         from scout.base_rates import _fetch_resolved_page
 
-        raw_response = MOCK_GAMMA_RESPONSE_POLITICS
-
         mock_response = MagicMock()
         mock_response.raise_for_status = MagicMock()
-        mock_response.json = MagicMock(return_value=raw_response)
+        mock_response.json = MagicMock(return_value=MOCK_EVENTS_RESPONSE)
 
         mock_http = AsyncMock()
         mock_http.get = AsyncMock(return_value=mock_response)
@@ -285,12 +359,29 @@ class TestFetchResolvedPage:
         from scout.models import Market
         result = await _fetch_resolved_page(mock_http, offset=0)
 
+        # Should return only the 2 politics/geopolitics markets (not crypto)
         assert isinstance(result, list)
         assert len(result) == 2
         assert all(isinstance(m, Market) for m in result)
 
     @pytest.mark.asyncio
-    async def test_calls_with_closed_true(self) -> None:
+    async def test_filters_out_non_politics_events(self) -> None:
+        from scout.base_rates import _fetch_resolved_page
+
+        mock_response = MagicMock()
+        mock_response.raise_for_status = MagicMock()
+        # Only crypto event
+        crypto_only = [MOCK_EVENTS_RESPONSE[2]]
+        mock_response.json = MagicMock(return_value=crypto_only)
+
+        mock_http = AsyncMock()
+        mock_http.get = AsyncMock(return_value=mock_response)
+
+        result = await _fetch_resolved_page(mock_http, offset=0)
+        assert len(result) == 0
+
+    @pytest.mark.asyncio
+    async def test_calls_events_endpoint_with_closed_true(self) -> None:
         from scout.base_rates import _fetch_resolved_page
 
         mock_response = MagicMock()
@@ -303,8 +394,10 @@ class TestFetchResolvedPage:
         await _fetch_resolved_page(mock_http, offset=0)
 
         call_kwargs = mock_http.get.call_args
-        params = call_kwargs[1].get("params", call_kwargs[0][1] if len(call_kwargs[0]) > 1 else {})
-        assert "closed" in params or "active" in str(params).lower()
+        url = call_kwargs[0][0] if call_kwargs[0] else str(call_kwargs)
+        params = call_kwargs[1].get("params", {})
+        assert "events" in url
+        assert "closed" in params
 
 
 # ---------------------------------------------------------------------------

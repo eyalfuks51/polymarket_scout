@@ -1,8 +1,15 @@
 """Historical base rates module for politics/geopolitics markets.
 
-Fetches resolved markets from the Polymarket Gamma API, stores them in a
-local SQLite database (idempotent), and computes calibration tables showing
-how often markets at each 10pp price bucket actually resolved YES.
+Fetches resolved markets from the Polymarket Gamma API (via the /events endpoint),
+stores them in a local SQLite database (idempotent), and computes calibration tables
+showing how often markets at each 10pp price bucket actually resolved YES.
+
+API notes:
+- Uses /events endpoint with closed=true and tag filtering (tags contain "Politics" or
+  "global politics"), as the /markets endpoint does not expose category for closed markets.
+- Resolution is determined from outcomePrices: YES price >= 0.99 = YES, <= 0.01 = NO.
+- lastTradePrice (not outcomePrices) is stored as the pre-settlement price for calibration.
+  Markets with lastTradePrice == 0 are skipped (pre-CLOB era, no reliable price data).
 
 Usage:
     py -m scout.base_rates collect   # fetch and store resolved markets
@@ -12,6 +19,7 @@ Usage:
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import os
 import sqlite3
@@ -35,9 +43,21 @@ console = Console()
 _GAMMA_BASE_URL = "https://gamma-api.polymarket.com"
 _DEFAULT_DB_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "calibration.db")
 
-POLITICS_CATEGORIES = frozenset(
-    ["politics", "geopolitics", "us politics", "political", "global politics"]
+# Tag labels (case-insensitive) that identify politics/geopolitics events
+POLITICS_TAGS = frozenset(
+    ["politics", "global politics", "geopolitics", "us politics", "political"]
 )
+
+# Legacy: category values used by older events that have a category field
+POLITICS_CATEGORIES = frozenset(
+    [
+        "politics", "geopolitics", "us politics", "political", "global politics",
+        "us-current-affairs", "ukraine & russia",
+    ]
+)
+
+# Price threshold to detect settlement (YES settled at 1.0 or 0.0)
+_SETTLED_THRESHOLD = 0.99
 
 # Bucket boundaries: 10, 20, ..., 80 — each bucket is [lower, upper)
 _BUCKET_LOWERS = [10, 20, 30, 40, 50, 60, 70, 80]
@@ -54,7 +74,7 @@ class ResolvedMarket:
     condition_id: str
     question: str
     final_resolution: str  # "YES" or "NO"
-    last_traded_price: float  # price of YES token at close (0.0-1.0)
+    last_traded_price: float  # YES token price before settlement (0.0-1.0)
     category: str
     end_date: str  # ISO format string
     collected_at: str  # ISO format string
@@ -108,52 +128,141 @@ def _get_db(db_path: str | None = None) -> sqlite3.Connection:
 
 
 # ---------------------------------------------------------------------------
-# Gamma API fetching
+# Gamma API fetching (events-based)
 # ---------------------------------------------------------------------------
+
+def _is_politics_event(event: dict) -> bool:
+    """Return True if the event is tagged as politics/geopolitics."""
+    # Check tags list (newer Polymarket API format)
+    tags = event.get("tags", []) or []
+    for tag in tags:
+        label = (tag.get("label", "") or tag.get("slug", "") or "").strip().lower()
+        if label in POLITICS_TAGS:
+            return True
+    # Fallback: check category field (older API format)
+    category = (event.get("category", "") or "").strip().lower()
+    if category in POLITICS_CATEGORIES:
+        return True
+    return False
+
+
+def _parse_outcome_prices(raw: str | list) -> list[float]:
+    """Parse outcomePrices from Gamma API (may be JSON string or list)."""
+    if isinstance(raw, str):
+        try:
+            raw = json.loads(raw)
+        except (json.JSONDecodeError, TypeError):
+            return []
+    if not isinstance(raw, list):
+        return []
+    result = []
+    for p in raw:
+        try:
+            result.append(float(p))
+        except (ValueError, TypeError):
+            result.append(0.0)
+    return result
+
+
+def _determine_resolution(outcome_prices: list[float]) -> str | None:
+    """Return 'YES' or 'NO' based on settled outcomePrices, or None if unsettled."""
+    if not outcome_prices:
+        return None
+    yes_price = outcome_prices[0]
+    if yes_price >= _SETTLED_THRESHOLD:
+        return "YES"
+    if yes_price <= (1 - _SETTLED_THRESHOLD):
+        return "NO"
+    return None  # Not conclusively settled
+
 
 async def _fetch_resolved_page(
     http: httpx.AsyncClient,
     offset: int,
     limit: int = 100,
-) -> list[Market]:
-    """Fetch one page of resolved (closed) markets from the Gamma API.
+) -> list[Market] | None:
+    """Fetch one page of resolved politics/geopolitics markets via the events endpoint.
 
-    Uses ``closed=true`` to retrieve resolved markets. Falls back to
-    ``active=false`` if needed but ``closed=true`` is the standard param.
+    Fetches events with closed=true, extracts markets from each event,
+    and filters to politics/geopolitics tags. Returns Market objects with
+    winning_outcome set based on outcomePrices analysis.
+
+    Returns:
+        list[Market]: Filtered politics markets from this page (may be empty list
+            if the page has events but none are politics/resolved).
+        None: The raw events page was empty — end of pagination reached.
     """
     response = await http.get(
-        f"{_GAMMA_BASE_URL}/markets",
+        f"{_GAMMA_BASE_URL}/events",
         params={"closed": "true", "limit": str(limit), "offset": str(offset)},
     )
     response.raise_for_status()
     raw = response.json()
 
-    markets: list[Market] = []
-    if not isinstance(raw, list):
-        return markets
+    if not isinstance(raw, list) or len(raw) == 0:
+        return None  # Signal end-of-pagination to caller
 
-    for item in raw:
-        if not isinstance(item, dict):
+    markets: list[Market] = []
+
+    for event in raw:
+        if not isinstance(event, dict):
             continue
-        # Inject winning_outcome from winnerOutcome (Gamma API field name)
-        winner = item.get("winnerOutcome") or item.get("winning_outcome") or item.get("winner")
-        if winner is not None:
-            item["winning_outcome"] = winner
-        try:
-            market = Market.model_validate(item)
-            markets.append(market)
-        except Exception:  # noqa: BLE001
-            logger.debug("Skipping malformed market item: %s", item.get("conditionId"))
+        if not _is_politics_event(event):
+            continue
+
+        category = (event.get("category", "") or "politics").strip()
+        event_markets = event.get("markets", []) or []
+
+        for mraw in event_markets:
+            if not isinstance(mraw, dict):
+                continue
+
+            # Determine resolution from outcomePrices (settlement prices near 0 or 1)
+            prices_raw = mraw.get("outcomePrices", "[]")
+            prices = _parse_outcome_prices(prices_raw)
+            resolution = _determine_resolution(prices)
+            if resolution is None:
+                continue  # Not clearly resolved
+
+            # Skip markets with no lastTradePrice (pre-CLOB era, no reliable price data)
+            last_trade = mraw.get("lastTradePrice") or 0
+            try:
+                last_trade = float(last_trade)
+            except (ValueError, TypeError):
+                last_trade = 0.0
+            if last_trade == 0.0:
+                continue
+
+            # Inject fields for Market model compatibility
+            mraw_copy = dict(mraw)
+            mraw_copy["winning_outcome"] = resolution
+            mraw_copy["category"] = category
+            # Override outcomePrices with lastTradePrice for the YES token so that
+            # Market.tokens[0].price reflects the pre-settlement price, not 0/1.
+            no_price = round(1.0 - last_trade, 6)
+            mraw_copy["outcomePrices"] = json.dumps([str(last_trade), str(no_price)])
+
+            try:
+                market = Market.model_validate(mraw_copy)
+                markets.append(market)
+            except Exception:  # noqa: BLE001
+                logger.debug(
+                    "Skipping malformed market item: %s", mraw.get("conditionId")
+                )
 
     return markets
 
 
-def _extract_yes_price(market: Market) -> float:
-    """Return the YES token price for a market."""
+def _extract_yes_price_from_last_trade(market: Market) -> float:
+    """Extract YES token's last traded price from Market.
+
+    The Market model stores winning_outcome and tokens but not lastTradePrice.
+    We use the YES token price from the tokens list as the pre-settlement price.
+    For binary markets, first token is YES.
+    """
     for token in market.tokens:
-        if token.outcome.strip().lower() in ("yes",):
+        if token.outcome.strip().lower() == "yes":
             return token.price
-    # Fallback: first token is YES by convention in binary markets
     if market.tokens:
         return market.tokens[0].price
     return 0.5
@@ -163,10 +272,10 @@ def _map_resolution(market: Market) -> str | None:
     """Map the market's winning_outcome to 'YES' or 'NO'. Returns None if unknown."""
     if not market.winning_outcome:
         return None
-    outcome = market.winning_outcome.strip().lower()
-    if outcome in ("yes", "true", "1"):
+    outcome = market.winning_outcome.strip().upper()
+    if outcome in ("YES", "TRUE", "1"):
         return "YES"
-    if outcome in ("no", "false", "0"):
+    if outcome in ("NO", "FALSE", "0"):
         return "NO"
     return None
 
@@ -182,11 +291,12 @@ async def collect_resolved_markets(
 ) -> int:
     """Fetch resolved politics/geopolitics markets from Gamma API and store them.
 
-    Idempotent — duplicate condition_ids are silently skipped via INSERT OR IGNORE.
+    Uses the /events endpoint with politics tag filtering. Idempotent — duplicate
+    condition_ids are silently skipped via INSERT OR IGNORE.
 
     Args:
         db_path: Path to the calibration SQLite database. Defaults to data/calibration.db.
-        max_pages: Maximum number of API pages to fetch (100 markets/page).
+        max_pages: Maximum number of API pages to fetch (100 events/page).
         conn: Optional pre-opened SQLite connection (used in tests).
 
     Returns:
@@ -203,31 +313,28 @@ async def collect_resolved_markets(
     async with httpx.AsyncClient(timeout=30.0) as http:
         for page in range(max_pages):
             offset = page * limit
-            markets = await _fetch_resolved_page(http, offset=offset, limit=limit)
-
-            if not markets:
-                logger.info("No more markets at offset %d — stopping.", offset)
-                break
+            page_result = await _fetch_resolved_page(http, offset=offset, limit=limit)
 
             if page % 5 == 0 and page > 0:
-                logger.info("Fetched page %d (%d markets)...", page, len(markets))
+                logger.info("Fetched page %d...", page)
+
+            # None = raw events page was empty => end of pagination
+            if page_result is None:
+                logger.info("No more events at offset %d — stopping.", offset)
+                break
+
+            markets = page_result
 
             for market in markets:
-                # Filter by category
-                if not market.category:
-                    continue
-                if market.category.strip().lower() not in POLITICS_CATEGORIES:
-                    continue
-
-                # Must have a resolved winning outcome
                 resolution = _map_resolution(market)
                 if resolution is None:
                     continue
 
-                yes_price = _extract_yes_price(market)
+                yes_price = _extract_yes_price_from_last_trade(market)
                 end_date_str = (
                     market.end_date.isoformat() if market.end_date else None
                 )
+                category = market.category or "politics"
 
                 try:
                     cursor = conn.execute(
@@ -242,7 +349,7 @@ async def collect_resolved_markets(
                             market.question,
                             resolution,
                             yes_price,
-                            market.category,
+                            category,
                             end_date_str,
                             now,
                         ),
@@ -370,7 +477,7 @@ def base_rates_cli() -> None:
 
 
 @base_rates_cli.command("collect")
-@click.option("--max-pages", default=50, help="Maximum API pages to fetch (100 markets/page).")
+@click.option("--max-pages", default=50, help="Maximum API pages to fetch (100 events/page).")
 def collect_cmd(max_pages: int) -> None:
     """Fetch resolved markets and store in calibration DB."""
     console.print("[bold]Fetching resolved politics/geopolitics markets...[/bold]")
