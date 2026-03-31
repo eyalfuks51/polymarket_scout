@@ -18,9 +18,9 @@ Requirements for v2.0 release. Each maps to roadmap phases.
 
 - [x] **CAL-01**: User can collect historical resolution data for resolved politics/geopolitics markets from Polymarket
 - [x] **CAL-02**: User can view a calibration table showing actual resolution rates by price bucket (10pp buckets)
-- [ ] **CAL-03**: User can compute fair value as empirical base rate ± bounded LLM adjustment (clamped ±10pp)
-- [ ] **CAL-04**: User can see edge calculation (fair value − market price) with minimum edge threshold (3pp)
-- [ ] **CAL-05**: User receives confidence notes (e.g., "Base rate from 47 historical markets" vs "No historical data")
+- [x] **CAL-03**: User can compute fair value as empirical base rate ± bounded LLM adjustment (clamped ±10pp)
+- [x] **CAL-04**: User can see edge calculation (fair value − market price) with minimum edge threshold (3pp)
+- [x] **CAL-05**: User receives confidence notes (e.g., "Base rate from 47 historical markets" vs "No historical data")
 
 ### Context Aggregation
 
@@ -85,9 +85,9 @@ Which phases cover which requirements. Updated during roadmap creation.
 | DATA-04 | Phase 14 | Complete |
 | CAL-01 | Phase 15 | Complete |
 | CAL-02 | Phase 15 | Complete |
-| CAL-03 | Phase 16 | Pending |
-| CAL-04 | Phase 16 | Pending |
-| CAL-05 | Phase 16 | Pending |
+| CAL-03 | Phase 16 | Complete |
+| CAL-04 | Phase 16 | Complete |
+| CAL-05 | Phase 16 | Complete |
 | CTX-01 | Phase 17 | Pending |
 | CTX-02 | Phase 17 | Pending |
 | DBT-01 | Phase 18 | Pending |

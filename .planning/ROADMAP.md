@@ -40,7 +40,7 @@ Phases 10-13 delivered: trade guard clauses, prompt de-anchoring, parallel Tier 
 
 - [x] **Phase 14: Market Data + Structural Filters** - Fetch structured market data and gate markets through structural pre-analysis filters (completed 2026-03-31)
 - [x] **Phase 15: Historical Base Rates** - Collect resolved market history and build empirical calibration table (completed 2026-03-31)
-- [ ] **Phase 16: Fair Value Engine** - Combine base rates + bounded LLM context adjustment into calibrated fair value
+- [x] **Phase 16: Fair Value Engine** - Combine base rates + bounded LLM context adjustment into calibrated fair value (completed 2026-03-31)
 - [ ] **Phase 17: Context Aggregation** - LLM context report (news, analogies, resolution nuances) with bounded adjustment
 - [ ] **Phase 18: Adversarial Debate** - Bear/Bull/Calibrator agents producing confidence-rated recommendation
 - [ ] **Phase 19: Pipeline Integration** - End-to-end CLI commands with Telegram alerts
@@ -197,7 +197,7 @@ Plans:
 | 10-13. Hardening | v1.1 | 5/5 | Complete | 2026-03-30 |
 | 14. Market Data + Filters | 1/1 | Complete    | 2026-03-31 | - |
 | 15. Historical Base Rates | 1/1 | Complete    | 2026-03-31 | - |
-| 16. Fair Value Engine | v2.0 | 0/1 | Planning | - |
+| 16. Fair Value Engine | 1/1 | Complete   | 2026-03-31 | - |
 | 17. Context Aggregation | v2.0 | 0/TBD | Not started | - |
 | 18. Adversarial Debate | v2.0 | 0/TBD | Not started | - |
 | 19. Pipeline Integration | v2.0 | 0/TBD | Not started | - |
