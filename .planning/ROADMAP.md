@@ -189,7 +189,7 @@ Plans:
 |-------|-----------|----------------|--------|-----------|
 | 1-9. MVP | v1.0 | 19/19 | Complete | 2026-03-30 |
 | 10-13. Hardening | v1.1 | 5/5 | Complete | 2026-03-30 |
-| 14. Market Data + Filters | 1/1 | Complete   | 2026-03-31 | - |
+| 14. Market Data + Filters | 1/1 | Complete    | 2026-03-31 | - |
 | 15. Historical Base Rates | v2.0 | 0/TBD | Not started | - |
 | 16. Fair Value Engine | v2.0 | 0/TBD | Not started | - |
 | 17. Context Aggregation | v2.0 | 0/TBD | Not started | - |
