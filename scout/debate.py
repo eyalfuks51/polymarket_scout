@@ -1,20 +1,20 @@
 """Adversarial debate pipeline for Polymarket v2.0.
 
-Implements Bear and Bull agents that independently argue opposing sides of a
-Polymarket market question, producing forceful structured arguments for the
-Calibrator to synthesize in Plan 02.
+Implements Bear, Bull, and Calibrator agents that produce a confidence-rated
+recommendation synthesizing both sides within ±10pp of the Phase 16 fair value.
 
 Pipeline role:
     market_data + context_report → bear_agent (Opus, web search) → BearCase
     market_data + context_report → bull_agent (Opus, web search) → BullCase
-    BearCase + BullCase + fair_value → calibrator_agent → DebateResult (Plan 02)
+    BearCase + BullCase + fair_value → calibrator_agent (Opus, no search) → DebateResult
 
 Design decisions (from 18-CONTEXT.md):
     - Bear and Bull are fully independent — neither sees the other's arguments
     - Neither agent receives the Phase 16 fair value or market price (avoids anchoring)
     - Both agents use asyncio.to_thread wrapping sync Anthropic client (context_engine pattern)
-    - Web search enabled for both agents (max 5 uses each)
-    - Per-agent usage tracking via AgentUsage dataclass
+    - Web search enabled for Bear/Bull (max 5 uses each); Calibrator has NO web search
+    - Per-agent usage tracking via AgentUsage dataclass (bear_usage, bull_usage, calibrator_usage)
+    - compute_recommendation is deterministic Python — NOT computed by LLM
 
 Usage:
     py -m scout.debate <condition_id_or_url>
@@ -471,5 +471,325 @@ async def _run_bull(market, context) -> tuple[BullCase, AgentUsage]:
         bull_case = _parse_bull_response(response)
         usage = _compute_agent_usage(response)
         return bull_case, usage
+
+    return await asyncio.to_thread(_call_api)
+
+
+# ---------------------------------------------------------------------------
+# DebateResult dataclass
+# ---------------------------------------------------------------------------
+
+
+@dataclass
+class DebateResult:
+    """Full result of the adversarial debate pipeline.
+
+    Synthesizes bear and bull cases via the Calibrator into a calibrated
+    probability, confidence rating, recommendation, and sizing tier.
+
+    Fields:
+        bear: BearCase from the Bear agent.
+        bull: BullCase from the Bull agent.
+        calibrated_prob: Final probability estimate, clamped to [0.05, 0.95].
+        calibrator_adjustment: Calibrator adjustment from fair_value, clamped to
+            [-0.10, +0.10].
+        confidence: "HIGH", "MEDIUM", or "LOW" — derived from disagreement_score.
+        recommendation: "BUY_YES", "BUY_NO", or "SKIP" — deterministic Python.
+        sizing_tier: "normal" (HIGH), "half" (MEDIUM), or "none" (SKIP).
+        edge: calibrated_prob - market_price.
+        disagreement_score: abs(bear.estimated_failure_prob - bull.estimated_success_prob).
+        extraordinary_flag: True if calibrator flagged extraordinary evidence.
+        extraordinary_reasoning: Calibrator's explanation for extraordinary flag.
+        raw_adjustment: Pre-clamp calibrator adjustment (surfaced for transparency).
+        bear_summary: One-line bear case for Phase 19 Telegram alerts.
+        bull_summary: One-line bull case for Phase 19 Telegram alerts.
+        bear_usage: Token/cost tracking for Bear agent call.
+        bull_usage: Token/cost tracking for Bull agent call.
+        calibrator_usage: Token/cost tracking for Calibrator agent call.
+        total_cost_usd: Sum of bear_usage + bull_usage + calibrator_usage cost_usd.
+    """
+
+    bear: BearCase
+    bull: BullCase
+    calibrated_prob: float
+    calibrator_adjustment: float
+    confidence: str
+    recommendation: str
+    sizing_tier: str
+    edge: float
+    disagreement_score: float
+    extraordinary_flag: bool
+    extraordinary_reasoning: str
+    raw_adjustment: float
+    bear_summary: str
+    bull_summary: str
+    bear_usage: AgentUsage
+    bull_usage: AgentUsage
+    calibrator_usage: AgentUsage
+    total_cost_usd: float
+
+
+# ---------------------------------------------------------------------------
+# Confidence and recommendation logic
+# ---------------------------------------------------------------------------
+
+_CAL_ADJ_MAX = 0.10  # Calibrator adjustment clamp bound
+_CAL_PROB_MIN = 0.05  # Calibrated probability minimum
+_CAL_PROB_MAX = 0.95  # Calibrated probability maximum
+_DISAGREEMENT_HIGH = 0.15  # Below this -> HIGH confidence
+_DISAGREEMENT_LOW = 0.30  # Above this -> LOW confidence
+_HIGH_EDGE_THRESHOLD = 0.03  # HIGH confidence minimum edge for trade
+_MEDIUM_EDGE_THRESHOLD = 0.05  # MEDIUM confidence minimum edge for trade
+
+
+def compute_confidence(disagreement_score: float) -> str:
+    """Compute confidence level from disagreement score between bear and bull.
+
+    Args:
+        disagreement_score: abs(bear.estimated_failure_prob - bull.estimated_success_prob)
+
+    Returns:
+        "HIGH" if disagreement_score < 0.15
+        "MEDIUM" if 0.15 <= disagreement_score <= 0.30
+        "LOW" if disagreement_score > 0.30
+    """
+    if disagreement_score < _DISAGREEMENT_HIGH:
+        return "HIGH"
+    elif disagreement_score <= _DISAGREEMENT_LOW:
+        return "MEDIUM"
+    else:
+        return "LOW"
+
+
+def compute_recommendation(
+    calibrated_prob: float,
+    market_price: float,
+    confidence: str,
+) -> tuple[str, str]:
+    """Compute recommendation and sizing tier from calibrated probability and confidence.
+
+    Pure deterministic Python — NOT computed by LLM.
+
+    Args:
+        calibrated_prob: Calibrated probability from Calibrator agent, [0.05, 0.95].
+        market_price: Current CLOB midpoint market price.
+        confidence: "HIGH", "MEDIUM", or "LOW".
+
+    Returns:
+        Tuple of (recommendation, sizing_tier) where:
+        - recommendation: "BUY_YES", "BUY_NO", or "SKIP"
+        - sizing_tier: "normal" (HIGH), "half" (MEDIUM), or "none" (SKIP)
+    """
+    if confidence == "LOW":
+        return ("SKIP", "none")
+
+    edge = calibrated_prob - market_price
+
+    if confidence == "HIGH":
+        if abs(edge) >= _HIGH_EDGE_THRESHOLD:
+            rec = "BUY_YES" if edge > 0 else "BUY_NO"
+            return (rec, "normal")
+        return ("SKIP", "none")
+
+    if confidence == "MEDIUM":
+        if abs(edge) >= _MEDIUM_EDGE_THRESHOLD:
+            rec = "BUY_YES" if edge > 0 else "BUY_NO"
+            return (rec, "half")
+        return ("SKIP", "none")
+
+    # Unknown confidence level — default safe
+    return ("SKIP", "none")
+
+
+# ---------------------------------------------------------------------------
+# Calibrator system prompt
+# ---------------------------------------------------------------------------
+
+CALIBRATOR_SYSTEM_PROMPT = """You are a neutral calibrator synthesizing a prediction market debate.
+
+You have received a Bear case (arguing for NO resolution) and a Bull case (arguing for YES resolution),
+along with a structured context report and a fair value estimate from a quantitative model.
+
+Your job is to synthesize both cases and output a BOUNDED adjustment to the provided fair value.
+You are a calibrator, NOT an advocate — weigh both sides fairly.
+
+Output a bounded adjustment in the range [-0.10, +0.10] representing how much to shift the fair value.
+If extraordinary evidence in one case is so compelling it justifies exceeding this range, set
+extraordinary_flag=true and explain why, but your calibrator_adjustment must still be clamped to
+[-0.10, +0.10]. The raw_adjustment field should reflect your ideal unclamped adjustment.
+
+You MUST respond with a single valid JSON object matching this schema exactly:
+
+{
+  "calibrator_adjustment": 0.03,
+  "adjustment_reasoning": "Explanation of direction and magnitude...",
+  "extraordinary_flag": false,
+  "extraordinary_reasoning": "",
+  "raw_adjustment": 0.03
+}
+
+Rules:
+- calibrator_adjustment: float in [-0.10, +0.10]. Positive = shift probability up toward YES.
+- adjustment_reasoning: explicit reasoning for direction and magnitude
+- extraordinary_flag: true ONLY if you believe the ideal adjustment exceeds ±10pp
+- extraordinary_reasoning: non-empty only when extraordinary_flag is true
+- raw_adjustment: your unclamped ideal adjustment (same as calibrator_adjustment when not extraordinary)
+
+Do NOT include any text outside the JSON object. Output only the JSON.
+Do NOT use web search. Synthesize only from the information provided.
+"""
+
+
+# ---------------------------------------------------------------------------
+# Calibrator response parser
+# ---------------------------------------------------------------------------
+
+
+def _parse_calibrator_response(response) -> dict:
+    """Parse Anthropic API response into a calibrator result dict.
+
+    Extracts text content blocks, parses JSON via _extract_json, validates
+    required fields, and clamps calibrator_adjustment to [-0.10, +0.10].
+
+    Args:
+        response: anthropic.types.Message response object.
+
+    Returns:
+        Dict with calibrator_adjustment (clamped), adjustment_reasoning,
+        extraordinary_flag, extraordinary_reasoning, raw_adjustment.
+
+    Raises:
+        ValueError: If JSON parsing fails or required fields are missing.
+    """
+    text_parts = []
+    for block in response.content:
+        if getattr(block, "type", None) == "text":
+            text_parts.append(block.text)
+
+    if not text_parts:
+        raise ValueError(
+            "No text content blocks found in calibrator API response. "
+            f"Content types: {[getattr(b, 'type', None) for b in response.content]}"
+        )
+
+    full_text = "\n".join(text_parts)
+    data = _extract_json(full_text)
+
+    if data is None:
+        raise ValueError(
+            f"Failed to parse JSON from calibrator API response. First 300 chars: {full_text[:300]}"
+        )
+
+    required_fields = [
+        "calibrator_adjustment",
+        "adjustment_reasoning",
+        "extraordinary_flag",
+        "extraordinary_reasoning",
+        "raw_adjustment",
+    ]
+    missing = [f for f in required_fields if f not in data]
+    if missing:
+        raise ValueError(f"Calibrator API response missing required fields: {missing}")
+
+    raw_adj = float(data["calibrator_adjustment"])
+    clamped_adj = max(-_CAL_ADJ_MAX, min(_CAL_ADJ_MAX, raw_adj))
+    if raw_adj != clamped_adj:
+        logger.warning(
+            "Calibrator returned calibrator_adjustment=%.4f outside bounds — clamped to %.4f",
+            raw_adj,
+            clamped_adj,
+        )
+
+    return {
+        "calibrator_adjustment": clamped_adj,
+        "adjustment_reasoning": str(data["adjustment_reasoning"]),
+        "extraordinary_flag": bool(data["extraordinary_flag"]),
+        "extraordinary_reasoning": str(data["extraordinary_reasoning"]),
+        "raw_adjustment": float(data["raw_adjustment"]),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Calibrator agent function
+# ---------------------------------------------------------------------------
+
+
+async def _run_calibrator(market, context, bear: BearCase, bull: BullCase, fv_result) -> tuple[dict, AgentUsage]:
+    """Run the Calibrator agent to synthesize bear and bull cases.
+
+    NO web search — pure synthesis from provided information.
+    Uses asyncio.to_thread to wrap sync Anthropic SDK call.
+
+    Args:
+        market: MarketData instance from scout.market_data.
+        context: ContextReport instance from scout.context_engine.
+        bear: BearCase from _run_bear.
+        bull: BullCase from _run_bull.
+        fv_result: FairValueResult from scout.fair_value.
+
+    Returns:
+        Tuple of (calibrator_dict, AgentUsage).
+    """
+    if market.end_date is not None:
+        end_date_str = market.end_date.strftime("%Y-%m-%d")
+    else:
+        end_date_str = "Unknown"
+
+    bear_factors = "\n".join(f"  {i + 1}. {f}" for i, f in enumerate(bear.risk_factors))
+    bull_factors = "\n".join(f"  {i + 1}. {f}" for i, f in enumerate(bull.success_factors))
+    news_lines = "\n".join(f"  - {b}" for b in context.news_summary)
+    structural_lines = "\n".join(f"  - {f}" for f in context.structural_factors)
+
+    user_prompt = f"""Synthesize this adversarial debate for a Polymarket prediction market.
+
+Market Question: {market.question}
+Resolution Date: {end_date_str}
+
+--- Quantitative Inputs ---
+Fair Value (from base rate model): {fv_result.fair_value:.4f}
+Base Rate: {fv_result.base_rate:.4f}
+
+--- Bear Case (arguing NO resolution) ---
+Risk Factors:
+{bear_factors}
+
+Bear Argument:
+{bear.failure_argument}
+
+Bear Estimated Failure Probability: {bear.estimated_failure_prob:.4f}
+
+--- Bull Case (arguing YES resolution) ---
+Success Factors:
+{bull_factors}
+
+Bull Argument:
+{bull.success_argument}
+
+Bull Estimated Success Probability: {bull.estimated_success_prob:.4f}
+
+--- Context Report ---
+Recent News:
+{news_lines}
+
+Structural Factors:
+{structural_lines}
+
+Resolution Nuances:
+  {context.resolution_nuances}
+
+Based on synthesizing both cases and the context, output your calibrator adjustment JSON.
+"""
+
+    def _call_api() -> tuple[dict, AgentUsage]:
+        client = anthropic.Anthropic()
+        response = client.messages.create(
+            model=_MODEL,
+            max_tokens=_MAX_TOKENS,
+            system=CALIBRATOR_SYSTEM_PROMPT,
+            messages=[{"role": "user", "content": user_prompt}],
+        )
+        cal_dict = _parse_calibrator_response(response)
+        usage = _compute_agent_usage(response)
+        return cal_dict, usage
 
     return await asyncio.to_thread(_call_api)
