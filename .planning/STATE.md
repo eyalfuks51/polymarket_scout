@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Calibrated Fair Value Engine + Multi-Agent Adversarial Debate
 status: planning
-stopped_at: Phase 18 context gathered
-last_updated: "2026-03-31T16:22:54.930Z"
+stopped_at: Completed 18-adversarial-debate-01-PLAN.md
+last_updated: "2026-03-31T16:43:50.098Z"
 last_activity: "2026-03-31 - Completed quick task 1: Phase 15 additional requirements: multi-horizon price history"
 progress:
   total_phases: 7
   completed_phases: 4
-  total_plans: 4
-  completed_plans: 4
+  total_plans: 6
+  completed_plans: 5
   percent: 0
 ---
 
@@ -50,6 +50,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 15-historical-base-rates P01 | 22 | 2 tasks | 2 files |
 | Phase 16-fair-value-engine P01 | 15 | 2 tasks | 2 files |
 | Phase 17-context-aggregation P01 | 4 | 2 tasks | 3 files |
+| Phase 18-adversarial-debate P01 | 4 | 1 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -72,6 +73,8 @@ Progress: [░░░░░░░░░░] 0%
 - [Phase 17-context-aggregation]: asyncio.to_thread wraps sync Anthropic SDK for async interface in generate_context_report()
 - [Phase 15-historical-base-rates-v2]: CLOB /prices-history endpoint is publicly accessible (no auth) — use httpx directly for horizon price fetching, not polymarket-apis SDK
 - [Phase 15-historical-base-rates-v2]: horizon=None default in get_base_rate/compute_base_rate_table/compute_fair_value preserves full backwards compatibility with last_traded_price
+- [Phase 18-adversarial-debate]: Bear/Bull system prompts avoid 'fair_value'/'market_price' literals — use 'pricing levels' phrasing for no-anchoring constraint
+- [Phase 18-adversarial-debate]: [Phase 18-adversarial-debate]: _extract_json imported from scout.context_engine, not copied — single source of truth
 
 ### Pending Todos
 
@@ -91,6 +94,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-31T16:22:54.928Z
-Stopped at: Phase 18 context gathered
-Resume file: .planning/phases/18-adversarial-debate/18-CONTEXT.md
+Last session: 2026-03-31T16:43:50.096Z
+Stopped at: Completed 18-adversarial-debate-01-PLAN.md
+Resume file: None
