@@ -186,6 +186,31 @@ class WhaleTradeRow(Base):
     )
 
 
+class PaperTradeLogRow(Base):
+    """Paper trade log for v2.0 BUY signals — tracks hypothetical trades for system evaluation."""
+
+    __tablename__ = "paper_trade_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    condition_id: Mapped[str] = mapped_column(String, nullable=False)
+    market_question: Mapped[str] = mapped_column(String, nullable=False)
+    side: Mapped[str] = mapped_column(String, nullable=False)  # "YES" or "NO"
+    market_price_at_signal: Mapped[float] = mapped_column(Float, nullable=False)
+    fair_value_phase1: Mapped[float] = mapped_column(Float, nullable=False)
+    calibrated_prob_phase2: Mapped[float] = mapped_column(Float, nullable=False)
+    confidence: Mapped[str] = mapped_column(String, nullable=False)  # "HIGH", "MEDIUM", "LOW"
+    recommendation: Mapped[str] = mapped_column(String, nullable=False)  # "BUY_YES" or "BUY_NO"
+    edge: Mapped[float] = mapped_column(Float, nullable=False)
+    quarter_kelly_stake: Mapped[float] = mapped_column(Float, nullable=False)
+    resolution_date: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+    actual_outcome: Mapped[str | None] = mapped_column(String, nullable=True)
+    pnl: Mapped[float | None] = mapped_column(Float, nullable=True)
+    logged_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime, nullable=False, default=_utcnow
+    )
+    resolved_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+
+
 class PositionReevalRow(Base):
     """Re-evaluation result for an open position against fresh news."""
 

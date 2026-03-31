@@ -1,0 +1,221 @@
+"""Paper trading logger for v2.0 BUY signals.
+
+Tracks hypothetical trades so the user can evaluate system performance before
+committing real money. All trades are logged automatically from scan_markets
+when a BUY_YES or BUY_NO recommendation is produced.
+
+Usage:
+    from scout.paper_trader import log_buy_signal, get_pending_trades, get_results_summary
+
+    # Auto-called by pipeline (non-fatal):
+    row = log_buy_signal(session, report)
+
+    # CLI queries:
+    pending = get_pending_trades(session)
+    summary = get_results_summary(session)
+"""
+
+from __future__ import annotations
+
+import logging
+from typing import TYPE_CHECKING
+
+from sqlalchemy.orm import Session
+
+from scout.db.models import PaperTradeLogRow
+
+if TYPE_CHECKING:
+    from scout.pipeline import AnalysisReport
+
+logger = logging.getLogger("scout.paper_trader")
+
+# ---------------------------------------------------------------------------
+# Constants
+# ---------------------------------------------------------------------------
+
+BANKROLL: float = 1000.0  # Hypothetical paper trading bankroll (USD)
+MAX_POSITION_PCT: float = 0.05  # Maximum 5% of bankroll per trade
+
+
+# ---------------------------------------------------------------------------
+# Public functions
+# ---------------------------------------------------------------------------
+
+
+def log_buy_signal(session: Session, report: "AnalysisReport") -> PaperTradeLogRow:
+    """Log a BUY_YES or BUY_NO signal as a paper trade.
+
+    Extracts all relevant fields from the AnalysisReport, computes a
+    quarter-Kelly stake, and inserts a new PaperTradeLogRow.
+
+    Args:
+        session: SQLAlchemy session (caller is responsible for commit).
+        report: Full AnalysisReport with market_data, fv_result, debate_result populated.
+
+    Returns:
+        The newly created (flushed but not committed) PaperTradeLogRow.
+
+    Raises:
+        ValueError: If fv_result or debate_result is missing from report.
+    """
+    market = report.market_data
+    fv = report.fv_result
+    debate = report.debate_result
+
+    if fv is None:
+        raise ValueError(
+            f"log_buy_signal: fv_result is None for {market.condition_id}"
+        )
+    if debate is None:
+        raise ValueError(
+            f"log_buy_signal: debate_result is None for {market.condition_id}"
+        )
+
+    # Side mapping
+    recommendation = debate.recommendation
+    if recommendation == "BUY_YES":
+        side = "YES"
+    elif recommendation == "BUY_NO":
+        side = "NO"
+    else:
+        raise ValueError(
+            f"log_buy_signal: recommendation must be BUY_YES or BUY_NO, got {recommendation!r}"
+        )
+
+    # Quarter-Kelly stake: bankroll * 0.25 * abs(edge), capped at MAX_POSITION_PCT
+    raw_stake = BANKROLL * 0.25 * abs(fv.edge)
+    cap = BANKROLL * MAX_POSITION_PCT
+    quarter_kelly_stake = min(raw_stake, cap)
+
+    row = PaperTradeLogRow(
+        condition_id=market.condition_id,
+        market_question=market.question,
+        side=side,
+        market_price_at_signal=market.market_price,
+        fair_value_phase1=fv.fair_value,
+        calibrated_prob_phase2=debate.calibrated_prob,
+        confidence=debate.confidence,
+        recommendation=recommendation,
+        edge=fv.edge,
+        quarter_kelly_stake=quarter_kelly_stake,
+        resolution_date=market.end_date,
+        actual_outcome=None,
+        pnl=None,
+        resolved_at=None,
+    )
+
+    session.add(row)
+    session.flush()
+
+    logger.info(
+        "Logged paper trade: %s %s @ %.2f (edge=%.3f, stake=$%.2f)",
+        recommendation,
+        market.condition_id,
+        market.market_price,
+        fv.edge,
+        quarter_kelly_stake,
+    )
+
+    return row
+
+
+def get_pending_trades(session: Session) -> list[PaperTradeLogRow]:
+    """Return all unresolved paper trades, ordered newest first.
+
+    Args:
+        session: SQLAlchemy session.
+
+    Returns:
+        List of PaperTradeLogRow where actual_outcome is NULL,
+        ordered by logged_at descending.
+    """
+    return (
+        session.query(PaperTradeLogRow)
+        .filter(PaperTradeLogRow.actual_outcome.is_(None))
+        .order_by(PaperTradeLogRow.logged_at.desc())
+        .all()
+    )
+
+
+def get_results_summary(session: Session) -> dict:
+    """Return resolved paper trades with computed P&L and aggregate stats.
+
+    P&L calculation (binary market model):
+        Win (side matches actual_outcome): pnl = stake * (1.0 / entry_price - 1.0)
+        Loss (side does not match):       pnl = -stake
+
+    Args:
+        session: SQLAlchemy session.
+
+    Returns:
+        Dict with keys:
+            trades: list[dict] — one dict per resolved trade with all fields + pnl
+            total_pnl: float
+            wins: int
+            losses: int
+            win_rate: float (0.0 if no resolved trades)
+    """
+    resolved = (
+        session.query(PaperTradeLogRow)
+        .filter(PaperTradeLogRow.actual_outcome.isnot(None))
+        .order_by(PaperTradeLogRow.logged_at.desc())
+        .all()
+    )
+
+    if not resolved:
+        return {
+            "trades": [],
+            "total_pnl": 0.0,
+            "wins": 0,
+            "losses": 0,
+            "win_rate": 0.0,
+        }
+
+    trade_dicts = []
+    total_pnl = 0.0
+    wins = 0
+    losses = 0
+
+    for row in resolved:
+        entry_price = row.market_price_at_signal
+        stake = row.quarter_kelly_stake
+
+        # Win: side matches actual_outcome (both "YES" or both "NO")
+        if row.side == row.actual_outcome:
+            pnl = stake * (1.0 / entry_price - 1.0)
+            wins += 1
+        else:
+            pnl = -stake
+            losses += 1
+
+        total_pnl += pnl
+
+        trade_dicts.append(
+            {
+                "id": row.id,
+                "condition_id": row.condition_id,
+                "market_question": row.market_question,
+                "side": row.side,
+                "market_price_at_signal": entry_price,
+                "fair_value_phase1": row.fair_value_phase1,
+                "calibrated_prob_phase2": row.calibrated_prob_phase2,
+                "confidence": row.confidence,
+                "recommendation": row.recommendation,
+                "edge": row.edge,
+                "quarter_kelly_stake": stake,
+                "actual_outcome": row.actual_outcome,
+                "pnl": pnl,
+                "logged_at": row.logged_at,
+                "resolved_at": row.resolved_at,
+            }
+        )
+
+    win_rate = wins / len(resolved)
+
+    return {
+        "trades": trade_dicts,
+        "total_pnl": total_pnl,
+        "wins": wins,
+        "losses": losses,
+        "win_rate": win_rate,
+    }
