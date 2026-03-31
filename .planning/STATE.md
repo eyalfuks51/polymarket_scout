@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Calibrated Fair Value Engine + Multi-Agent Adversarial Debate
 status: planning
-stopped_at: Completed 14-01-PLAN.md — MarketData fetcher + structural filters
-last_updated: "2026-03-31T11:13:33.031Z"
+stopped_at: Completed 15-01-PLAN.md — Historical base rates module
+last_updated: "2026-03-31T11:55:15.856Z"
 last_activity: 2026-03-31 — Roadmap created, ready to plan Phase 14
 progress:
   total_phases: 7
-  completed_phases: 1
-  total_plans: 1
-  completed_plans: 1
+  completed_phases: 2
+  total_plans: 2
+  completed_plans: 2
   percent: 0
 ---
 
@@ -47,6 +47,7 @@ Progress: [░░░░░░░░░░] 0%
 
 *Updated after each plan completion*
 | Phase 14 P01 | 6 | 2 tasks | 4 files |
+| Phase 15-historical-base-rates P01 | 22 | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -59,6 +60,9 @@ Progress: [░░░░░░░░░░] 0%
 - [Phase 14]: @dataclass for v2.0 internal types; Pydantic reserved for API models
 - [Phase 14]: market_price is CLOB midpoint (not Gamma price) for fresh execution pricing
 - [Phase 14]: Ambiguity warning (DATA-04) is non-blocking — fires on absent/short description, never causes filter rejection
+- [Phase 15]: Use /events endpoint (not /markets) for resolved market collection — /markets closed=true omits category and winnerOutcome fields
+- [Phase 15]: Tag-based politics filtering (tags contain 'Politics'/'global politics') — category field absent in newer Gamma events
+- [Phase 15]: lastTradePrice as pre-settlement price proxy; skip if exactly 0.0 (pre-CLOB era markets)
 
 ### Pending Todos
 
@@ -72,6 +76,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-31T11:10:41.765Z
-Stopped at: Completed 14-01-PLAN.md — MarketData fetcher + structural filters
+Last session: 2026-03-31T11:55:15.854Z
+Stopped at: Completed 15-01-PLAN.md — Historical base rates module
 Resume file: None

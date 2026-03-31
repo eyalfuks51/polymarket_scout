@@ -39,7 +39,7 @@ Phases 10-13 delivered: trade guard clauses, prompt de-anchoring, parallel Tier 
 **Milestone Goal:** Replace naive single-prompt probability estimates with calibrated fair values derived from empirical base rates and multi-agent adversarial debate, gated by structural filters.
 
 - [x] **Phase 14: Market Data + Structural Filters** - Fetch structured market data and gate markets through structural pre-analysis filters (completed 2026-03-31)
-- [ ] **Phase 15: Historical Base Rates** - Collect resolved market history and build empirical calibration table
+- [x] **Phase 15: Historical Base Rates** - Collect resolved market history and build empirical calibration table (completed 2026-03-31)
 - [ ] **Phase 16: Fair Value Engine** - Combine base rates + bounded LLM context adjustment into calibrated fair value
 - [ ] **Phase 17: Context Aggregation** - LLM context report (news, analogies, resolution nuances) with bounded adjustment
 - [ ] **Phase 18: Adversarial Debate** - Bear/Bull/Calibrator agents producing confidence-rated recommendation
@@ -193,7 +193,7 @@ Plans:
 | 1-9. MVP | v1.0 | 19/19 | Complete | 2026-03-30 |
 | 10-13. Hardening | v1.1 | 5/5 | Complete | 2026-03-30 |
 | 14. Market Data + Filters | 1/1 | Complete    | 2026-03-31 | - |
-| 15. Historical Base Rates | v2.0 | 0/1 | Not started | - |
+| 15. Historical Base Rates | 1/1 | Complete   | 2026-03-31 | - |
 | 16. Fair Value Engine | v2.0 | 0/TBD | Not started | - |
 | 17. Context Aggregation | v2.0 | 0/TBD | Not started | - |
 | 18. Adversarial Debate | v2.0 | 0/TBD | Not started | - |
