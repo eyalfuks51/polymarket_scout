@@ -43,9 +43,9 @@ Requirements for v2.0 release. Each maps to roadmap phases.
 
 ### Paper Trading
 
-- [ ] **TRADE-01**: All BUY signals are automatically logged to SQLite (market ID, prices, fair values, confidence, recommendation, edge)
-- [ ] **TRADE-02**: User can view P&L summary of resolved paper trades via `paper_trader results`
-- [ ] **TRADE-03**: User can view open paper trades with current vs entry price via `paper_trader pending`
+- [x] **TRADE-01**: All BUY signals are automatically logged to SQLite (market ID, prices, fair values, confidence, recommendation, edge)
+- [x] **TRADE-02**: User can view P&L summary of resolved paper trades via `paper_trader results`
+- [x] **TRADE-03**: User can view open paper trades with current vs entry price via `paper_trader pending`
 - [ ] **TRADE-04**: User can resolve paper trades against Polymarket outcomes via `paper_trader resolve`
 
 ## Future Requirements
@@ -98,9 +98,9 @@ Which phases cover which requirements. Updated during roadmap creation.
 | PIPE-02 | Phase 19 | Complete |
 | PIPE-03 | Phase 19 | Complete |
 | PIPE-04 | Phase 19 | Complete |
-| TRADE-01 | Phase 20 | Pending |
-| TRADE-02 | Phase 20 | Pending |
-| TRADE-03 | Phase 20 | Pending |
+| TRADE-01 | Phase 20 | Complete |
+| TRADE-02 | Phase 20 | Complete |
+| TRADE-03 | Phase 20 | Complete |
 | TRADE-04 | Phase 20 | Pending |
 
 **Coverage:**
