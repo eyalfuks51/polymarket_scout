@@ -3,8 +3,8 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Calibrated Fair Value Engine + Multi-Agent Adversarial Debate
 status: planning
-stopped_at: Completed 17-01-PLAN.md — Context aggregation engine
-last_updated: "2026-03-31T13:56:25.051Z"
+stopped_at: Completed quick task 1 — Multi-horizon base rates (phase-15-v2)
+last_updated: "2026-03-31T14:28:48.890Z"
 last_activity: 2026-03-31 — Roadmap created, ready to plan Phase 14
 progress:
   total_phases: 7
@@ -70,6 +70,8 @@ Progress: [░░░░░░░░░░] 0%
 - [Phase 16-fair-value-engine]: edge_sufficient uses abs(edge) >= 0.03 — both positive and negative edges qualify at 3pp threshold
 - [Phase 17-context-aggregation]: SYSTEM_PROMPT enforces context aggregator role at system prompt level — NOT probability oracle pattern
 - [Phase 17-context-aggregation]: asyncio.to_thread wraps sync Anthropic SDK for async interface in generate_context_report()
+- [Phase 15-historical-base-rates-v2]: CLOB /prices-history endpoint is publicly accessible (no auth) — use httpx directly for horizon price fetching, not polymarket-apis SDK
+- [Phase 15-historical-base-rates-v2]: horizon=None default in get_base_rate/compute_base_rate_table/compute_fair_value preserves full backwards compatibility with last_traded_price
 
 ### Pending Todos
 
@@ -83,6 +85,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-31T13:52:36.669Z
-Stopped at: Completed 17-01-PLAN.md — Context aggregation engine
+Last session: 2026-03-31T14:28:24.301Z
+Stopped at: Completed quick task 1 — Multi-horizon base rates (phase-15-v2)
 Resume file: None
