@@ -187,12 +187,16 @@ Plans:
   2. User can run `paper_trader results` and see a P&L summary of all resolved paper trades with hypothetical profit/loss using quarter-Kelly sizing
   3. User can run `paper_trader pending` and see all open paper trades with current market price vs entry price
   4. User can run `paper_trader resolve` and have the system check Polymarket for resolved markets, update outcomes, and compute final P&L automatically
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+- [ ] 20-01-PLAN.md — PaperTradeLogRow model + auto-logging from pipeline + results/pending CLI commands
+- [ ] 20-02-PLAN.md — resolve_trades function for automatic resolution checking + paper-resolve CLI
 
 **Implementation notes:**
-- Build `src/paper_trader.py` with SQLite table: market_id, market_question, timestamp, market_price_at_signal, fair_value_phase1, calibrated_probability_phase2, confidence, recommendation, edge, resolution_date, actual_resolution, pnl_if_traded
+- Build `scout/paper_trader.py` with SQLite table: market_id, market_question, timestamp, market_price_at_signal, fair_value_phase1, calibrated_probability_phase2, confidence, recommendation, edge, resolution_date, actual_resolution, pnl_if_traded
 - Wire into `scout.py` scan flow so BUY signals auto-log without user action
-- P&L calculation: edge × hypothetical stake using quarter-Kelly sizing
+- P&L calculation: edge x hypothetical stake using quarter-Kelly sizing
 - `paper_trader resolve` queries Polymarket for resolution status of open trades
 
 ---
@@ -212,7 +216,7 @@ Plans:
 | 17. Context Aggregation | 1/1 | Complete    | 2026-03-31 | - |
 | 18. Adversarial Debate | 2/2 | Complete    | 2026-03-31 | - |
 | 19. Pipeline Integration | 2/2 | Complete    | 2026-03-31 | - |
-| 20. Paper Trading Logger | v2.0 | 0/TBD | Not started | - |
+| 20. Paper Trading Logger | v2.0 | 0/2 | Not started | - |
 
 ---
 
