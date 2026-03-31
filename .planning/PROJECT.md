@@ -1,101 +1,101 @@
-# Polymarket Smart Scout
+# Polymarket Scout v2.0
 
 ## What This Is
 
-A research, recommendation, and paper trading system for Polymarket prediction markets. Scans active markets via Gamma API, uses two-tier Claude AI analysis (Sonnet scan + Opus deep dive) with price-blind prompts to estimate true probabilities, detects edges against market prices, tracks whale activity for composite signals, and manages a virtual portfolio to validate the strategy. Includes parallel analysis (3 concurrent markets), daily position re-evaluation agent with Telegram alerts for material shifts, a React dark-mode trading dashboard, and Telegram notifications.
+A prediction market edge-detection system for Polymarket focused on politics/geopolitics markets. Uses multi-agent adversarial debate (not naive single-prompt probability estimates) to produce calibrated fair value estimates, then trades when structural edge criteria are met. Paper trading first, live trading only after proven ROI.
 
 ## Core Value
 
-Detect profitable edges in Polymarket by comparing AI probability estimates to market prices, and prove the strategy works through paper trading before going live.
+Generate alpha on Polymarket by combining empirical base rates with bounded LLM adjustments through adversarial debate, applying strict structural filters and disciplined position sizing.
 
-## Requirements
+## Stack
 
-### Validated
+| Layer | Tech |
+|-------|------|
+| Backend | Python 3.12+, SQLAlchemy + SQLite (WAL) |
+| AI | Claude API — Sonnet 4.6 for scanning, Opus 4.6 for deep adversarial analysis |
+| Market Data | Polymarket Gamma API + CLOB API |
+| Notifications | Telegram Bot (python-telegram-bot) |
+| API | FastAPI |
+| Frontend | React + Vite + Tailwind v4 + Recharts |
+| CLI | `py` command via `__main__.py` entry point |
+| Platform | Windows 11, pathlib for all paths |
 
-- ✓ Scan Polymarket via Gamma API for active markets meeting criteria (volume, liquidity, time to expiry) — v1.0
-- ✓ Track whale/large trader activity ($10K+ trades) via CLOB API as an additional signal — v1.0
-- ✓ Analyze markets with two-tier Claude AI (price-blind prompts) to estimate true probabilities — v1.0
-- ✓ Enrich market context with web search before AI analysis — v1.0
-- ✓ Combine signals (AI edge, confidence, whale activity) into composite scores — v1.0
-- ✓ Apply configurable rules engine to filter recommendations (min edge, min liquidity, position limits) — v1.0
-- ✓ Calculate position sizing using 0.25x fractional Kelly Criterion — v1.0
-- ✓ Execute paper trades automatically when recommendations pass rules — v1.0
-- ✓ Manage virtual portfolio ($200 starting) with balance tracking, position management, and P&L calculation — v1.0
-- ✓ Model slippage (1-3 cent impact) for realistic paper trading — v1.0
-- ✓ Update positions with current market prices and settle resolved markets — v1.0
-- ✓ Store portfolio snapshots for time-series performance tracking — v1.0
-- ✓ Log AI estimates vs outcomes for calibration metrics — v1.0
-- ✓ Send Telegram notifications for new recommendations — v1.0
-- ✓ Send daily Telegram digest with portfolio performance — v1.0
-- ✓ FastAPI backend serving markets, recommendations, portfolio, performance data — v1.0
-- ✓ POST /api/scan trigger with background task and conflict guard — v1.0
-- ✓ React dashboard: markets table, recommendations panel, portfolio P&L chart — v1.0
-- ✓ React dashboard: whale panel, calibration chart, scan button — v1.0
-- ✓ CLI scripts for one-off scans and daily automated runs — v1.0
-- ✓ APScheduler daemon for unattended daily execution — v1.0
+## Key Architectural Decisions
 
-- ✓ Trade guard clauses: duplicate position prevention + zero-size trade rejection — v1.1 Phase 10
-- ✓ Prompt de-anchoring: AI estimates independent of market prices — v1.1 Phase 10
-- ✓ Parallel analysis: 3x scan speed via semaphore-gated concurrency — v1.1 Phase 11
-- ✓ Whale tracker restoration: fixed timestamp units, field mapping, lowered threshold — v1.1 Phase 12
-- ✓ Position re-evaluation agent: daily re-assessment against fresh news with Telegram alerts — v1.1 Phase 13
+### 1. Politics/Geopolitics Focus Only
+Filter markets to political/geopolitical categories. These have the most analyzable information asymmetries and the best base rate data. Sports, crypto, entertainment markets are out of scope — different dynamics, less LLM advantage.
 
-### Active
+### 2. Multi-Agent Adversarial Debate (Not Single Naive Prompts)
+v1.0 used a single Claude call to estimate probability. v2.0 uses adversarial prompting:
+- **Bull agent**: argues for YES outcome
+- **Bear agent**: argues for NO outcome
+- **Synthesizer**: weighs arguments, produces final estimate with confidence interval
 
-None — v1.1 milestone complete. Next milestone TBD.
+This prevents single-model bias, forces consideration of both sides, and produces more calibrated estimates. The debate transcript becomes an auditable reasoning chain.
 
-### Out of Scope
+### 3. Fair Value = Empirical Base Rate +/- Bounded LLM Adjustment (Max +/-10pp)
+The LLM does NOT produce the probability from scratch. Instead:
+1. Compute empirical base rate from historical data, reference classes, polls, prediction market history
+2. LLM analyzes current context and argues for adjustment
+3. Adjustment is hard-capped at +/-10 percentage points from base rate
+4. Final fair value = base_rate + clamped_adjustment
 
-- Live trading with real money — must prove paper trading ROI first (92.4% of Polymarket wallets are unprofitable)
-- OAuth/social login — personal tool, no auth needed
-- Mobile app — localhost dashboard sufficient
-- OpenAI integration — Claude API only per project decision
-- PostgreSQL — SQLite sufficient for personal MVP
-- Real-time WebSocket streaming — batch scanning every 15-30 min sufficient for prediction market edges
-- Multi-model AI ensemble — tripled cost, one well-prompted model beats three mediocre ones
-- Copy trading / auto-follow whales — chasing entries after price moved negates edge
-- Cross-platform arbitrage (Kalshi) — legal review required
-- Social/sentiment analysis — high noise, low signal, already priced in
+This prevents hallucinated probabilities and anchors estimates in reality.
 
-## Context
+### 4. Quarter-Kelly Position Sizing, Max 5% Bankroll
+- Kelly fraction = (edge * (1 - implied_prob)) / (payout - 1) for binary markets
+- Apply 0.25x Kelly (quarter-Kelly) for conservative sizing
+- Hard cap: no single position > 5% of bankroll
+- This survived from v1.0 but is now more important with real edge detection
 
-Shipped v1.0 with ~9,600 LOC Python + React/TypeScript dashboard.
-v1.1 hardened production behavior and added intelligence features (4 phases, 5 plans).
-Tech stack: Python 3.12, SQLAlchemy + SQLite (WAL), FastAPI, React + Vite + Tailwind v4 + Recharts, Claude API (Anthropic SDK).
-Built in 2 days (2026-03-28 → 2026-03-30), 9 phases for v1.0 + 4 phases for v1.1.
-Two-tier AI: Sonnet for initial scan, Opus for deep analysis (max 5 tier-2 per run).
-Position re-eval agent: independent CLI process (`scout reeval`) with Sonnet-tier analysis.
-Known tech debt: slippage model parameters not validated against real order book depth; dual-session pattern in daily pipeline.
+### 5. Structural Filters (Pre-Analysis Gate)
+Markets must pass ALL filters before any AI analysis runs:
+- **Probability band**: 10-90% (no near-certainties, they're already priced)
+- **Liquidity floor**: >$50K volume (can actually enter/exit)
+- **Time horizon**: 7-90 days to resolution (too short = no edge development, too long = too much uncertainty)
+- **Minimum edge**: 3 percentage points between fair value and market price
+- **Category**: politics/geopolitics only
+
+### 6. Calibration Loop (Built in v1.0/v1.1, Enhanced in v2.0)
+Track AI estimates vs outcomes. Compute Brier scores. Use calibration data to:
+- Adjust confidence intervals
+- Identify systematic biases (e.g., consistently overconfident on incumbent markets)
+- Feed calibration metrics back into the synthesizer prompt
+
+## Prior Work (v1.0 + v1.1)
+
+Shipped ~9,600 LOC across 13 phases. Key infrastructure that v2.0 builds on:
+- Gamma API scanner with filtering
+- Two-tier Claude analysis (Sonnet scan + Opus deep)
+- Paper trading engine with Kelly sizing
+- Whale tracker via CLOB API
+- Position re-evaluation agent
+- Calibration logging infrastructure
+- FastAPI + React dashboard
+- Telegram notifications
+- CLI entry point (`scout` commands)
+
+## Current Milestone: v2.0 Calibrated Fair Value Engine + Multi-Agent Adversarial Debate
+
+**Goal:** Replace naive single-prompt probability estimates with calibrated fair values derived from empirical base rates and multi-agent adversarial debate, gated by structural filters.
+
+**Target features:**
+- Calibrated fair value engine (base rates + bounded LLM adjustment)
+- Multi-agent adversarial debate (Bull/Bear/Calibrator agents)
+- Structural pre-analysis filters
+- Paper trading logger with P&L tracking
+- End-to-end pipeline integration with Telegram alerts
 
 ## Constraints
 
-- **Platform**: Windows 11 — all paths use `pathlib`, all scripts work in PowerShell
-- **Tech stack**: Python 3.12+ backend, React + Vite + Tailwind + Recharts frontend, SQLite via SQLAlchemy, FastAPI
-- **AI provider**: Claude API only (Anthropic SDK)
-- **Notifications**: Telegram Bot (python-telegram-bot)
-- **Security**: No private keys in code/git, .env only
-- **Code quality**: Full type hints on all functions, Python logging module, try/except with retry on all API calls
-- **Budget**: Paper starting balance $200, configurable risk parameters via dataclass
-
-## Key Decisions
-
-| Decision | Rationale | Outcome |
-|----------|-----------|---------|
-| Python over Node.js | Official Polymarket SDK is Python, data science ecosystem | ✓ Good |
-| SQLite over PostgreSQL | Zero external deps, single file, perfect for personal MVP on Windows | ✓ Good |
-| Claude API only (no OpenAI) | Simpler implementation, consistent analysis quality | ✓ Good |
-| Include whale tracker in v1 | Additional signal source strengthens recommendations | ✓ Good |
-| Modular rules engine with dataclass params | Easy to tune strategy without code changes | ✓ Good |
-| Two-tier AI (Sonnet scan + Opus deep) | Cost control: max 5 Opus calls per run; Sonnet filters first | ✓ Good |
-| Price-blind prompt design | Prevents AI anchoring on market price; more independent estimates | ✓ Good |
-| Tailwind v4 CSS-first config | No tailwind.config.js needed; @import 'tailwindcss' + vite plugin | ✓ Good |
-| SQLAlchemy event listener for WAL pragma | Ensures WAL mode on every connection without manual post-connect | ✓ Good |
-| FastAPI BackgroundTasks for scan | Non-blocking POST /scan; avoids asyncio.create_task lifecycle issues | ✓ Good |
-| execute_trade returns None for skips | Callers handle None instead of catching exceptions for skip conditions | ✓ Good |
-| SCOUT_MAX_PARALLEL as env var | Operational tuning knob (not in RulesConfig), default 3 | ✓ Good |
-| Popen for concurrent subprocesses | Kill-on-cancel in concurrent context; subprocess.run can't be cancelled | ✓ Good |
-| _invoke_reeval returns raw dict | Captures news_summary field not in ClaudeAnalysis dataclass | ✓ Good |
-| Optional notifier injection | evaluate_all_open(notifier=None) — no Telegram config = no crash | ✓ Good |
+- **No live trading** until paper trading proves positive ROI over 30+ trades
+- **No real money** flows through the system
+- **Claude API only** — no OpenAI, no local models
+- **SQLite only** — no PostgreSQL
+- **.env for secrets** — no keys in code/git
+- **Full type hints** on all new functions
+- **Windows-compatible** paths and commands
 
 ---
-*Last updated: 2026-03-30 after v1.1 milestone complete*
+*Last updated: 2026-03-31 after v2.0 milestone restart*
