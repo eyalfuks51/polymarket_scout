@@ -153,6 +153,7 @@ async def analyze_market(url_or_id: str) -> AnalysisReport:
 async def scan_markets(
     phase1_only: bool = False,
     top_n: int = 5,
+    dry_run: bool = False,
 ) -> list[AnalysisReport]:
     """Scan all active Polymarket markets through the v2.0 pipeline.
 
@@ -164,13 +165,15 @@ async def scan_markets(
         5. Sort all reports by abs(edge) descending
         6. If phase1_only: return all reports with debate_result=None
         7. Otherwise: run_debate on top_n markets with edge_sufficient=True
-        8. Return all reports (debated ones updated with DebateResult)
+        8. For BUY_YES/BUY_NO results, send Telegram alert (unless dry_run)
+        9. Return all reports (debated ones updated with DebateResult)
 
     Args:
         phase1_only: If True, skip debate entirely (cheap Sonnet-only mode).
             All reports returned with debate_result=None.
         top_n: Number of top edge-sufficient markets to run debate on
             when phase1_only=False. Ignored if phase1_only=True.
+        dry_run: If True, suppress Telegram notifications (log intent only).
 
     Returns:
         List of AnalysisReport sorted by abs(edge) descending.
@@ -179,7 +182,7 @@ async def scan_markets(
     """
     gamma = GammaClient()
     try:
-        return await _scan_markets_impl(gamma, phase1_only=phase1_only, top_n=top_n)
+        return await _scan_markets_impl(gamma, phase1_only=phase1_only, top_n=top_n, dry_run=dry_run)
     finally:
         await gamma.close()
 
@@ -188,12 +191,22 @@ async def _scan_markets_impl(
     gamma: GammaClient,
     phase1_only: bool,
     top_n: int,
+    dry_run: bool = False,
 ) -> list[AnalysisReport]:
     """Internal scan implementation using a provided GammaClient.
 
     Separated from scan_markets() for testability — tests can inject a
     mock GammaClient directly via the GammaClient constructor patch.
     """
+    import os
+
+    from scout.notifications.telegram import TelegramNotifier
+
+    # Create Telegram notifier once at scan start (non-fatal if unconfigured)
+    _tg_token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+    _tg_chat = os.environ.get("TELEGRAM_CHAT_ID", "")
+    notifier = TelegramNotifier(token=_tg_token, chat_id=_tg_chat)
+
     logger.info("scan_markets: fetching active markets (phase1_only=%s)", phase1_only)
     gamma_markets = await gamma.fetch_active_markets()
     logger.info("scan_markets: got %d raw markets from Gamma", len(gamma_markets))
@@ -289,10 +302,28 @@ async def _scan_markets_impl(
                 debate_result.recommendation,
                 debate_result.total_cost_usd,
             )
+
+            # Send Telegram alert for BUY signals (non-fatal)
+            if debate_result.recommendation in ("BUY_YES", "BUY_NO"):
+                q_short = report.market_data.question[:50]
+                if dry_run:
+                    logger.info("DRY RUN: would send Telegram alert for %s", q_short)
+                else:
+                    try:
+                        await notifier.send_v2_signal(report)
+                        logger.info("Sent Telegram alert for %s", q_short)
+                    except Exception as tg_exc:  # noqa: BLE001
+                        logger.warning("Telegram alert failed for %s: %s", q_short, tg_exc)
+
         except Exception:
             logger.warning(
                 "scan_markets: debate failed for %s",
                 report.market_data.condition_id,
             )
+
+    try:
+        await notifier.close()
+    except Exception:  # noqa: BLE001
+        pass
 
     return reports

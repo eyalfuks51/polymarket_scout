@@ -212,7 +212,7 @@ def upsert_recommendations(session: Session, recommendations: list[dict]) -> int
 # ---------------------------------------------------------------------------
 
 
-async def _analyze_async(url_or_id: str) -> None:
+async def _analyze_async(url_or_id: str, dry_run: bool = False) -> None:
     """Async implementation of the analyze command (v2.0 pipeline).
 
     Runs the full v2.0 pipeline on a single market and displays a Rich panel
@@ -220,6 +220,7 @@ async def _analyze_async(url_or_id: str) -> None:
 
     Args:
         url_or_id: Polymarket URL or condition_id.
+        dry_run: If True, suppress Telegram notifications.
     """
     from rich.panel import Panel
     from rich.table import Table
@@ -329,6 +330,35 @@ async def _analyze_async(url_or_id: str) -> None:
         console.print(
             Panel(debate_table, title="[bold]Debate Result[/bold]", border_style="magenta")
         )
+
+        # Send Telegram alert for BUY signals (non-fatal)
+        if debate.recommendation in ("BUY_YES", "BUY_NO"):
+            if dry_run:
+                console.print(
+                    f"[yellow]--dry-run: would send Telegram alert for {market.question[:50]}[/yellow]"
+                )
+            else:
+                import os
+
+                from scout.notifications.telegram import TelegramNotifier
+
+                token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+                chat_id = os.environ.get("TELEGRAM_CHAT_ID", "")
+                if token and chat_id:
+                    tg = TelegramNotifier(token=token, chat_id=chat_id)
+                    try:
+                        import asyncio as _asyncio
+
+                        sent = await tg.send_v2_signal(report)
+                        if sent:
+                            console.print(
+                                f"[green]Telegram alert sent for {market.question[:50]}[/green]"
+                            )
+                    except Exception as tg_exc:  # noqa: BLE001
+                        logger.warning("Telegram alert failed: %s", tg_exc)
+                    finally:
+                        await tg.close()
+
     elif fv is not None and not fv.edge_sufficient:
         console.print("\n[dim]Edge insufficient — debate skipped.[/dim]")
 
@@ -360,7 +390,7 @@ async def _scan_v2_async(
         console.print(f"[dim]Running v2.0 scan — {mode_str}...[/dim]")
 
     try:
-        reports = await scan_markets(phase1_only=phase1_only, top_n=top_n)
+        reports = await scan_markets(phase1_only=phase1_only, top_n=top_n, dry_run=dry_run)
     except Exception as exc:  # noqa: BLE001
         console.print(f"[red]Scan failed:[/red] {exc}")
         return
@@ -619,7 +649,8 @@ def import_recommendations(file) -> None:  # noqa: ANN001
 
 @cli.command("analyze")
 @click.argument("market")
-def analyze(market: str) -> None:
+@click.option("--dry-run", is_flag=True, default=False, help="Suppress Telegram notifications.")
+def analyze(market: str, dry_run: bool) -> None:
     """Run the v2.0 deep analysis pipeline on a single market.
 
     MARKET can be a Polymarket URL (https://polymarket.com/event/...) or
@@ -629,7 +660,7 @@ def analyze(market: str) -> None:
     fair value, and adversarial debate recommendation.
     """
     setup_logging()
-    asyncio.run(_analyze_async(market))
+    asyncio.run(_analyze_async(market, dry_run=dry_run))
 
 
 @cli.command("scan")
