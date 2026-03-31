@@ -133,6 +133,19 @@ class TelegramNotifier:
 
         trades_line = "No new trades" if trades == 0 else f"{trades} new trades"
 
+        usage = stats.get("usage", {})
+        usage_line = ""
+        if usage and usage.get("total_calls", 0) > 0:
+            usage_line = (
+                "\n<b>Token Usage:</b>\n"
+                f"  Calls: {usage['total_calls']} "
+                f"(T1: {int(usage.get('tier1', {}).get('calls', 0))}, "
+                f"T2: {int(usage.get('tier2', {}).get('calls', 0))})\n"
+                f"  Tokens: {usage['total_input_tokens']:,} in / "
+                f"{usage['total_output_tokens']:,} out\n"
+                f"  Cost: ${usage['total_cost_usd']:.4f}"
+            )
+
         return (
             "<b>Daily Digest</b>\n\n"
             f"<b>Scan:</b> {scanned} markets scanned, {recommendations} recommendations\n"
@@ -144,7 +157,125 @@ class TelegramNotifier:
             f"  Total P&L: ${total_pnl:.2f}\n"
             f"  ROI: {roi:.1%}\n"
             f"  Win Rate: {win_rate:.1%}"
+            f"{usage_line}"
         )
+
+    def format_weekly_calibration(self, calibration_data: dict) -> str:
+        """Format a weekly calibration digest message in HTML.
+
+        Args:
+            calibration_data: Dict from CalibrationTracker.export_calibration_data().
+
+        Returns:
+            Formatted HTML string for Telegram sendMessage.
+        """
+        total = calibration_data.get("total_resolved", 0)
+        brier_scores = calibration_data.get("brier_scores", [])
+
+        lines = ["<b>Weekly Calibration Report</b>\n"]
+        lines.append(f"<b>Resolved Markets:</b> {total}\n")
+
+        if not brier_scores:
+            lines.append("No resolved markets yet — calibration pending.")
+            return "\n".join(lines)
+
+        lines.append("<b>Brier Scores by Category:</b>")
+        for b in brier_scores:
+            cat = b["category"].capitalize()
+            if b["sufficient"]:
+                bias = b["bias"]
+                bias_label = "overconfident" if bias > 0.02 else "underconfident" if bias < -0.02 else "well-calibrated"
+                lines.append(f"  {cat}: {b['score']:.3f} ({b['count']} mkts, {bias_label})")
+            else:
+                lines.append(f"  {cat}: insufficient data ({b['count']}/{5} needed)")
+
+        return "\n".join(lines)
+
+    def format_v2_signal_message(
+        self,
+        market_question: str,
+        recommendation: str,
+        market_price: float,
+        calibrated_prob: float,
+        edge: float,
+        confidence: str,
+        bear_summary: str,
+        bull_summary: str,
+        total_cost_usd: float,
+    ) -> str:
+        """Format a v2.0 BUY signal alert message in HTML.
+
+        Args:
+            market_question: The market question text.
+            recommendation: BUY_YES or BUY_NO.
+            market_price: Current market price as a decimal (e.g. 0.45 for 45%).
+            calibrated_prob: Calibrated probability as a decimal (e.g. 0.62 for 62%).
+            edge: Edge as a decimal fraction (e.g. 0.17 for 17pp).
+            confidence: Confidence level (HIGH/MEDIUM/LOW).
+            bear_summary: One-line bear case summary.
+            bull_summary: One-line bull case summary.
+            total_cost_usd: Total analysis cost in USD.
+
+        Returns:
+            Formatted HTML string for Telegram sendMessage.
+        """
+        return (
+            f"<b>{recommendation} Signal</b>\n\n"
+            f"<b>Market:</b> {market_question}\n"
+            f"<b>Market Price:</b> {market_price:.1%}\n"
+            f"<b>Calibrated Prob:</b> {calibrated_prob:.1%}\n"
+            f"<b>Edge:</b> {edge:+.1%} ({abs(edge) * 100:.1f}pp)\n"
+            f"<b>Confidence:</b> {confidence}\n\n"
+            f"<b>Bear:</b> {bear_summary}\n"
+            f"<b>Bull:</b> {bull_summary}\n\n"
+            f"<i>Analysis cost: ${total_cost_usd:.3f}</i>"
+        )
+
+    async def send_v2_signal(self, report: object) -> bool:  # type: ignore[type-arg]
+        """Send a v2.0 BUY signal alert via Telegram.
+
+        Args:
+            report: AnalysisReport instance with market_data, debate_result,
+                fv_result, and total_cost_usd fields.
+
+        Returns:
+            True if sent successfully, False if not configured, debate_result
+            is None, or any failure occurs (exceptions are logged).
+        """
+        if not self._configured:
+            return False
+
+        # Import AnalysisReport at function level to avoid circular imports
+        from scout.pipeline import AnalysisReport  # noqa: PLC0415
+
+        if not isinstance(report, AnalysisReport):
+            # Allow duck-typed callers (e.g. tests with MagicMock)
+            pass
+
+        debate_result = getattr(report, "debate_result", None)
+        if debate_result is None:
+            return False
+
+        market_data = report.market_data  # type: ignore[union-attr]
+        fv_result = getattr(report, "fv_result", None)
+        edge = fv_result.edge if fv_result is not None else 0.0
+
+        text = self.format_v2_signal_message(
+            market_question=market_data.question,
+            recommendation=debate_result.recommendation,
+            market_price=market_data.market_price,
+            calibrated_prob=debate_result.calibrated_prob,
+            edge=edge,
+            confidence=debate_result.confidence,
+            bear_summary=debate_result.bear_summary,
+            bull_summary=debate_result.bull_summary,
+            total_cost_usd=report.total_cost_usd,  # type: ignore[union-attr]
+        )
+        try:
+            return await self._send_message(text)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("send_v2_signal failed: %s", exc)
+            return False
 
     # ---------------------------------------------------------------------------
     # Public async send methods
@@ -245,6 +376,24 @@ class TelegramNotifier:
             return await self._send_message(text)
         except Exception as exc:  # noqa: BLE001
             logger.warning("send_reeval_alert failed: %s", exc)
+            return False
+
+    async def send_weekly_calibration(self, calibration_data: dict) -> bool:
+        """Send a weekly calibration digest via Telegram.
+
+        Args:
+            calibration_data: Dict from CalibrationTracker.export_calibration_data().
+
+        Returns:
+            True if the message was sent successfully, False otherwise.
+        """
+        if not self._configured:
+            return False
+        text = self.format_weekly_calibration(calibration_data)
+        try:
+            return await self._send_message(text)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("send_weekly_calibration failed: %s", exc)
             return False
 
     # ---------------------------------------------------------------------------
