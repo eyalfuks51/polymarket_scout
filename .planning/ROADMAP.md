@@ -61,7 +61,7 @@ Phases 10-13 delivered: trade guard clauses, prompt de-anchoring, parallel Tier 
 **Plans**: 1 plan
 
 Plans:
-- [ ] 14-01-PLAN.md — MarketData fetcher + structural filters with rejection reasons and ambiguity warnings
+- [x] 14-01-PLAN.md — MarketData fetcher + structural filters with rejection reasons and ambiguity warnings
 
 **Implementation notes:**
 - Build `scout/market_data.py` — accepts URL or condition_id, returns typed `MarketData` dataclass
@@ -78,10 +78,13 @@ Plans:
   1. User can run `scout base-rates --collect` and have resolved politics/geopolitics markets fetched and stored in local SQLite without re-fetching on repeat runs
   2. User can run `scout base-rates --show` and see a calibration table with 10pp buckets (10-20%, 20-30%, ..., 80-90%) showing historical resolution rates and sample counts per bucket
   3. The calibration table shows at least one bucket with N > 5 resolved markets (data actually populated, not empty)
-**Plans**: TBD
+**Plans**: 1 plan
+
+Plans:
+- [ ] 15-01-PLAN.md — Resolved market collector + calibration table with CLI commands
 
 **Implementation notes:**
-- Build `src/base_rates.py` — queries Polymarket Gamma API for RESOLVED markets in politics/geopolitics
+- Build `scout/base_rates.py` — queries Polymarket Gamma API for RESOLVED markets in politics/geopolitics
 - Store in `data/calibration.db` SQLite with fields: final_resolution, last_price, category, resolution_date
 - Calibration function: given price bucket → historical YES resolution rate + sample count
 - No LLM calls in this module — pure empirical data
@@ -190,7 +193,7 @@ Plans:
 | 1-9. MVP | v1.0 | 19/19 | Complete | 2026-03-30 |
 | 10-13. Hardening | v1.1 | 5/5 | Complete | 2026-03-30 |
 | 14. Market Data + Filters | 1/1 | Complete    | 2026-03-31 | - |
-| 15. Historical Base Rates | v2.0 | 0/TBD | Not started | - |
+| 15. Historical Base Rates | v2.0 | 0/1 | Not started | - |
 | 16. Fair Value Engine | v2.0 | 0/TBD | Not started | - |
 | 17. Context Aggregation | v2.0 | 0/TBD | Not started | - |
 | 18. Adversarial Debate | v2.0 | 0/TBD | Not started | - |
