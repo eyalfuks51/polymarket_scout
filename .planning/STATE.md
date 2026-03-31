@@ -2,14 +2,15 @@
 gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Calibrated Fair Value Engine + Multi-Agent Adversarial Debate
-status: in_progress
-last_updated: "2026-03-31"
-last_activity: 2026-03-31 — Roadmap created, v2.0 phases 14-20 defined
+status: planning
+stopped_at: Completed 14-01-PLAN.md — MarketData fetcher + structural filters
+last_updated: "2026-03-31T11:10:41.767Z"
+last_activity: 2026-03-31 — Roadmap created, ready to plan Phase 14
 progress:
   total_phases: 7
-  completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
+  completed_phases: 1
+  total_plans: 1
+  completed_plans: 1
   percent: 0
 ---
 
@@ -45,6 +46,7 @@ Progress: [░░░░░░░░░░] 0%
 | - | - | - | - |
 
 *Updated after each plan completion*
+| Phase 14 P01 | 6 | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -54,6 +56,9 @@ Progress: [░░░░░░░░░░] 0%
 - Fair value formula: base_rate + clamp(llm_adjustment, -0.10, +0.10), then clamp to [0.05, 0.95]
 - Model split: Sonnet for context aggregation, Opus for all three debate agents
 - Phase 17 (context) can be built in parallel with 15-16 but integrates at Phase 16
+- [Phase 14]: @dataclass for v2.0 internal types; Pydantic reserved for API models
+- [Phase 14]: market_price is CLOB midpoint (not Gamma price) for fresh execution pricing
+- [Phase 14]: Ambiguity warning (DATA-04) is non-blocking — fires on absent/short description, never causes filter rejection
 
 ### Pending Todos
 
@@ -67,6 +72,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-31
-Stopped at: Roadmap created — phases 14-20 defined, 23 requirements mapped
+Last session: 2026-03-31T11:10:41.765Z
+Stopped at: Completed 14-01-PLAN.md — MarketData fetcher + structural filters
 Resume file: None

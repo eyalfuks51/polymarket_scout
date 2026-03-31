@@ -9,10 +9,10 @@ Requirements for v2.0 release. Each maps to roadmap phases.
 
 ### Market Data
 
-- [ ] **DATA-01**: User can fetch structured market data (price, volume, liquidity, resolution date, category) for any Polymarket market by URL or condition ID
-- [ ] **DATA-02**: User can run structural filters on a market (10-90% prob, >$50K liquidity, 7-90d resolution, politics/geopolitics category)
-- [ ] **DATA-03**: User receives clear rejection reasons when a market fails structural filters
-- [ ] **DATA-04**: User can flag markets with ambiguous resolution criteria (warning, not hard reject)
+- [x] **DATA-01**: User can fetch structured market data (price, volume, liquidity, resolution date, category) for any Polymarket market by URL or condition ID
+- [x] **DATA-02**: User can run structural filters on a market (10-90% prob, >$50K liquidity, 7-90d resolution, politics/geopolitics category)
+- [x] **DATA-03**: User receives clear rejection reasons when a market fails structural filters
+- [x] **DATA-04**: User can flag markets with ambiguous resolution criteria (warning, not hard reject)
 
 ### Calibration
 
@@ -79,10 +79,10 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| DATA-01 | Phase 14 | Pending |
-| DATA-02 | Phase 14 | Pending |
-| DATA-03 | Phase 14 | Pending |
-| DATA-04 | Phase 14 | Pending |
+| DATA-01 | Phase 14 | Complete |
+| DATA-02 | Phase 14 | Complete |
+| DATA-03 | Phase 14 | Complete |
+| DATA-04 | Phase 14 | Complete |
 | CAL-01 | Phase 15 | Pending |
 | CAL-02 | Phase 15 | Pending |
 | CAL-03 | Phase 16 | Pending |
