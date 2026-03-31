@@ -58,14 +58,17 @@ Phases 10-13 delivered: trade guard clauses, prompt de-anchoring, parallel Tier 
   3. User can see an ambiguity warning when a market's resolution criteria are absent or suspiciously short, without the market being hard-rejected
   4. A market at 65% YES, $120K liquidity, resolving in 45 days in the politics category passes all filters
   5. A market at 5% YES or $10K liquidity or resolving in 3 days is rejected with the specific failing reason
-**Plans**: TBD
+**Plans**: 1 plan
+
+Plans:
+- [ ] 14-01-PLAN.md — MarketData fetcher + structural filters with rejection reasons and ambiguity warnings
 
 **Implementation notes:**
-- Build `src/polymarket_client.py` — accepts URL or condition_id, returns typed `MarketData` dataclass
-- Build `src/filters.py` — returns `FilterResult(passed, rejection_reasons)` with DATA-04 ambiguity warning
+- Build `scout/market_data.py` — accepts URL or condition_id, returns typed `MarketData` dataclass
+- Build `scout/filters.py` — returns `FilterResult(passed, rejection_reasons)` with DATA-04 ambiguity warning
 - Use Polymarket CLOB API + Gamma API; search for current endpoint structure before building
 - Category matching may need fuzzy matching or a whitelist (check actual Polymarket category strings)
-- CLI test: `py -m src.polymarket_client <url>` and `py -m src.filters <condition_id>`
+- CLI test: `py -m scout.market_data <url>` and `py -m scout.filters <condition_id>`
 
 ### Phase 15: Historical Base Rates
 **Goal**: Users can view an empirical calibration table showing how often politics/geopolitics markets at each price bucket actually resolved YES
@@ -186,7 +189,7 @@ Phases 10-13 delivered: trade guard clauses, prompt de-anchoring, parallel Tier 
 |-------|-----------|----------------|--------|-----------|
 | 1-9. MVP | v1.0 | 19/19 | Complete | 2026-03-30 |
 | 10-13. Hardening | v1.1 | 5/5 | Complete | 2026-03-30 |
-| 14. Market Data + Filters | v2.0 | 0/TBD | Not started | - |
+| 14. Market Data + Filters | v2.0 | 0/1 | Planning complete | - |
 | 15. Historical Base Rates | v2.0 | 0/TBD | Not started | - |
 | 16. Fair Value Engine | v2.0 | 0/TBD | Not started | - |
 | 17. Context Aggregation | v2.0 | 0/TBD | Not started | - |
