@@ -793,3 +793,312 @@ Based on synthesizing both cases and the context, output your calibrator adjustm
         return cal_dict, usage
 
     return await asyncio.to_thread(_call_api)
+
+
+# ---------------------------------------------------------------------------
+# Retry helpers
+# ---------------------------------------------------------------------------
+
+_RETRY_BACKOFF_SECONDS = 2
+
+
+async def _run_bear_with_retry(market, context) -> tuple[BearCase, AgentUsage]:
+    """Run bear agent with a single retry on APIError (2s backoff).
+
+    On second failure, raises the exception to caller.
+    """
+    try:
+        return await _run_bear(market, context)
+    except anthropic.APIError as exc:
+        logger.warning("Bear agent failed (attempt 1): %s — retrying in %ds", exc, _RETRY_BACKOFF_SECONDS)
+        await asyncio.sleep(_RETRY_BACKOFF_SECONDS)
+        return await _run_bear(market, context)
+
+
+async def _run_bull_with_retry(market, context) -> tuple[BullCase, AgentUsage]:
+    """Run bull agent with a single retry on APIError (2s backoff).
+
+    On second failure, raises the exception to caller.
+    """
+    try:
+        return await _run_bull(market, context)
+    except anthropic.APIError as exc:
+        logger.warning("Bull agent failed (attempt 1): %s — retrying in %ds", exc, _RETRY_BACKOFF_SECONDS)
+        await asyncio.sleep(_RETRY_BACKOFF_SECONDS)
+        return await _run_bull(market, context)
+
+
+def _degraded_bear(reason: str) -> BearCase:
+    """Create a degraded BearCase for graceful degradation on agent failure."""
+    return BearCase(
+        risk_factors=[],
+        failure_argument=f"[DEGRADED — bear agent failed: {reason}]",
+        estimated_failure_prob=0.5,
+        bear_summary="[Bear agent failed — degraded result]",
+    )
+
+
+def _degraded_bull(reason: str) -> BullCase:
+    """Create a degraded BullCase for graceful degradation on agent failure."""
+    return BullCase(
+        success_factors=[],
+        success_argument=f"[DEGRADED — bull agent failed: {reason}]",
+        estimated_success_prob=0.5,
+        bull_summary="[Bull agent failed — degraded result]",
+    )
+
+
+def _zero_usage() -> AgentUsage:
+    """Create a zero-cost AgentUsage for failed agents."""
+    return AgentUsage(input_tokens=0, output_tokens=0, cost_usd=0.0)
+
+
+# ---------------------------------------------------------------------------
+# run_debate orchestrator
+# ---------------------------------------------------------------------------
+
+
+async def run_debate(market, context=None, fv_result=None) -> DebateResult:
+    """Orchestrate the full adversarial debate pipeline.
+
+    Fetches context and fair value if not provided. Runs bear and bull agents
+    in parallel, then calibrator sequentially. Handles graceful degradation
+    if one agent fails (forced LOW confidence, zero-cost AgentUsage).
+
+    Args:
+        market: MarketData instance from scout.market_data.
+        context: ContextReport from scout.context_engine, or None to auto-generate.
+        fv_result: FairValueResult from scout.fair_value, or None to auto-compute.
+
+    Returns:
+        DebateResult with all fields including per-agent usage and total_cost_usd.
+    """
+    from scout.context_engine import generate_context_report
+    from scout.fair_value import compute_fair_value
+
+    # Step 1: Generate context if not provided
+    if context is None:
+        logger.info("Generating context report for market: %s", market.question[:60])
+        context = await generate_context_report(market)
+
+    # Step 2: Compute fair value if not provided
+    if fv_result is None:
+        logger.info("Computing fair value (llm_adjustment=%.4f)", context.llm_adjustment)
+        fv_result = compute_fair_value(
+            market.market_price,
+            llm_adjustment=context.llm_adjustment,
+        )
+
+    # Step 3: Run bear and bull in parallel with graceful degradation
+    bear_degraded = False
+    bull_degraded = False
+
+    async def _safe_bear():
+        nonlocal bear_degraded
+        try:
+            return await _run_bear_with_retry(market, context)
+        except Exception as exc:  # noqa: BLE001
+            logger.error("Bear agent failed after retry: %s — using degraded case", exc)
+            bear_degraded = True
+            return _degraded_bear(str(exc)), _zero_usage()
+
+    async def _safe_bull():
+        nonlocal bull_degraded
+        try:
+            return await _run_bull_with_retry(market, context)
+        except Exception as exc:  # noqa: BLE001
+            logger.error("Bull agent failed after retry: %s — using degraded case", exc)
+            bull_degraded = True
+            return _degraded_bull(str(exc)), _zero_usage()
+
+    logger.info("Running bear and bull agents in parallel")
+    (bear, bear_usage), (bull, bull_usage) = await asyncio.gather(
+        _safe_bear(), _safe_bull()
+    )
+
+    # Step 4: Compute disagreement score and confidence
+    disagreement_score = abs(bear.estimated_failure_prob - bull.estimated_success_prob)
+    confidence = compute_confidence(disagreement_score)
+
+    # Force LOW confidence if either agent was degraded
+    if bear_degraded or bull_degraded:
+        logger.warning("One or both agents degraded — forcing LOW confidence")
+        confidence = "LOW"
+
+    # Step 5: Run calibrator (sequential, after both agents complete)
+    logger.info("Running calibrator agent")
+    cal_result, calibrator_usage = await _run_calibrator(market, context, bear, bull, fv_result)
+
+    # Step 6: Compute calibrated probability
+    raw_calibrated = fv_result.fair_value + cal_result["calibrator_adjustment"]
+    calibrated_prob = max(_CAL_PROB_MIN, min(_CAL_PROB_MAX, raw_calibrated))
+    edge = calibrated_prob - market.market_price
+
+    # Step 7: Compute recommendation
+    recommendation, sizing_tier = compute_recommendation(calibrated_prob, market.market_price, confidence)
+
+    # Step 8: Assemble total cost
+    total_cost_usd = bear_usage.cost_usd + bull_usage.cost_usd + calibrator_usage.cost_usd
+
+    logger.info(
+        "Debate complete: calibrated_prob=%.4f, edge=%.4f, confidence=%s, recommendation=%s, total_cost=$%.4f",
+        calibrated_prob, edge, confidence, recommendation, total_cost_usd,
+    )
+
+    return DebateResult(
+        bear=bear,
+        bull=bull,
+        calibrated_prob=calibrated_prob,
+        calibrator_adjustment=cal_result["calibrator_adjustment"],
+        confidence=confidence,
+        recommendation=recommendation,
+        sizing_tier=sizing_tier,
+        edge=edge,
+        disagreement_score=disagreement_score,
+        extraordinary_flag=cal_result["extraordinary_flag"],
+        extraordinary_reasoning=cal_result["extraordinary_reasoning"],
+        raw_adjustment=cal_result["raw_adjustment"],
+        bear_summary=bear.bear_summary,
+        bull_summary=bull.bull_summary,
+        bear_usage=bear_usage,
+        bull_usage=bull_usage,
+        calibrator_usage=calibrator_usage,
+        total_cost_usd=total_cost_usd,
+    )
+
+
+# ---------------------------------------------------------------------------
+# CLI entry point
+# ---------------------------------------------------------------------------
+
+
+def _run_cli(condition_id: str) -> None:
+    """Fetch market data, run full debate pipeline, display Rich panel."""
+    import sys
+
+    try:
+        from rich.console import Console
+        from rich.panel import Panel
+        from rich.text import Text
+
+        from scout.market_data import fetch_market_data
+    except ImportError as e:
+        print(f"Import error: {e}")
+        sys.exit(1)
+
+    console = Console()
+
+    console.print(f"[dim]Fetching market data for: {condition_id}[/dim]")
+    try:
+        market = asyncio.run(fetch_market_data(condition_id))
+    except Exception as exc:  # noqa: BLE001
+        console.print(f"[red]Failed to fetch market data: {exc}[/red]")
+        sys.exit(1)
+
+    console.print("[dim]Generating context report (searching the web)...[/dim]")
+    console.print("[dim]Running bear and bull agents in parallel (web search enabled)...[/dim]")
+    console.print("[dim]Running calibrator (synthesis only)...[/dim]")
+
+    try:
+        result = asyncio.run(run_debate(market))
+    except Exception as exc:  # noqa: BLE001
+        console.print(f"[red]Failed to run debate: {exc}[/red]")
+        sys.exit(1)
+
+    # --- Build Rich display ---
+    lines = []
+
+    lines.append(("Market:         ", "bold"))
+    lines.append((market.question + "\n", ""))
+
+    lines.append(("Market Price:   ", "bold"))
+    lines.append((f"{market.market_price * 100:.1f}%\n", ""))
+
+    # Bear case
+    lines.append(("\nBear Case\n", "bold red"))
+    for i, factor in enumerate(result.bear.risk_factors, 1):
+        lines.append((f"  {i}. {factor}\n", ""))
+    lines.append(("  Summary: ", "dim"))
+    lines.append((result.bear_summary + "\n", "dim"))
+
+    # Bull case
+    lines.append(("\nBull Case\n", "bold green"))
+    for i, factor in enumerate(result.bull.success_factors, 1):
+        lines.append((f"  {i}. {factor}\n", ""))
+    lines.append(("  Summary: ", "dim"))
+    lines.append((result.bull_summary + "\n", "dim"))
+
+    # Calibrated output
+    lines.append(("\nDebate Output\n", "bold cyan"))
+
+    cal_pct = result.calibrated_prob * 100
+    lines.append(("  Calibrated Prob: ", "bold"))
+    lines.append((f"{cal_pct:.1f}%\n", ""))
+
+    edge_pct = result.edge * 100
+    edge_sign = "+" if edge_pct >= 0 else ""
+    edge_color = "green" if edge_pct > 0 else ("red" if edge_pct < 0 else "white")
+    lines.append(("  Edge:            ", "bold"))
+    lines.append((f"{edge_sign}{edge_pct:.1f} pp\n", edge_color))
+
+    lines.append(("  Disagreement:    ", "bold"))
+    lines.append((f"{result.disagreement_score * 100:.1f} pp\n", ""))
+
+    conf_color = {"HIGH": "green", "MEDIUM": "yellow", "LOW": "red"}.get(result.confidence, "white")
+    lines.append(("  Confidence:      ", "bold"))
+    lines.append((result.confidence + "\n", conf_color))
+
+    rec_color = {"BUY_YES": "green", "BUY_NO": "red", "SKIP": "yellow"}.get(result.recommendation, "white")
+    lines.append(("  Recommendation:  ", "bold"))
+    lines.append((result.recommendation + "\n", rec_color))
+
+    lines.append(("  Sizing Tier:     ", "bold"))
+    lines.append((result.sizing_tier + "\n", ""))
+
+    if result.extraordinary_flag:
+        lines.append(("\nExtraordinary Evidence\n", "bold magenta"))
+        lines.append((f"  {result.extraordinary_reasoning}\n", "magenta"))
+        lines.append((f"  Raw adjustment: {result.raw_adjustment * 100:+.1f} pp (clamped to {result.calibrator_adjustment * 100:+.1f} pp)\n", "dim"))
+
+    # Cost breakdown
+    lines.append(("\nCost Breakdown\n", "bold"))
+    lines.append(("  Bear:       ", "dim"))
+    lines.append((f"{result.bear_usage.input_tokens:,} in / {result.bear_usage.output_tokens:,} out — ${result.bear_usage.cost_usd:.4f}\n", "dim"))
+    lines.append(("  Bull:       ", "dim"))
+    lines.append((f"{result.bull_usage.input_tokens:,} in / {result.bull_usage.output_tokens:,} out — ${result.bull_usage.cost_usd:.4f}\n", "dim"))
+    lines.append(("  Calibrator: ", "dim"))
+    lines.append((f"{result.calibrator_usage.input_tokens:,} in / {result.calibrator_usage.output_tokens:,} out — ${result.calibrator_usage.cost_usd:.4f}\n", "dim"))
+    lines.append(("  Total:      ", "bold"))
+    lines.append((f"${result.total_cost_usd:.4f}\n", ""))
+
+    content = Text.assemble(*lines)
+    console.print(
+        Panel(content, title="[bold]Debate Result[/bold]", border_style="blue")
+    )
+
+
+if __name__ == "__main__":
+    import argparse
+    import sys
+
+    parser = argparse.ArgumentParser(
+        description="Run the adversarial debate pipeline for a Polymarket market.",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="""
+Examples:
+  py -m scout.debate 0x1234...abcd
+  py -m scout.debate https://polymarket.com/event/will-fed-raise-rates
+        """,
+    )
+    parser.add_argument(
+        "condition_id",
+        nargs="?",
+        help="Polymarket condition_id or URL",
+    )
+    args = parser.parse_args()
+
+    if not args.condition_id:
+        parser.print_help()
+        sys.exit(0)
+
+    _run_cli(args.condition_id)
