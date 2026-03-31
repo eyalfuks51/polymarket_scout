@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Calibrated Fair Value Engine + Multi-Agent Adversarial Debate
 status: planning
-stopped_at: Completed 20-paper-trading-logger-01-PLAN.md
-last_updated: "2026-03-31T23:36:27.317Z"
+stopped_at: Completed 20-paper-trading-logger-02-PLAN.md
+last_updated: "2026-03-31T23:46:25.014Z"
 last_activity: "2026-03-31 - Completed quick task 1: Phase 15 additional requirements: multi-horizon price history"
 progress:
   total_phases: 7
-  completed_phases: 6
+  completed_phases: 7
   total_plans: 10
-  completed_plans: 9
+  completed_plans: 10
   percent: 0
 ---
 
@@ -55,6 +55,7 @@ Progress: [░░░░░░░░░░] 0%
 | Phase 19-pipeline-integration P01 | 22 | 2 tasks | 3 files |
 | Phase 19-pipeline-integration P02 | 10 | 2 tasks | 4 files |
 | Phase 20-paper-trading-logger P01 | 5 | 2 tasks | 5 files |
+| Phase 20 P02 | 8 | 1 tasks | 3 files |
 
 ## Accumulated Context
 
@@ -89,6 +90,8 @@ Progress: [░░░░░░░░░░] 0%
 - [Phase 20-paper-trading-logger]: PaperTradeLogRow.condition_id has no FK to markets table — paper trades may reference markets not in local DB
 - [Phase 20-paper-trading-logger]: Paper trade logging in scan_markets is non-fatal (try/except, log warning) — same pattern as Telegram alerts
 - [Phase 20-paper-trading-logger]: BANKROLL=1000.0, MAX_POSITION_PCT=0.05 as module-level constants; quarter_kelly = bankroll * 0.25 * abs(edge), capped at 5%
+- [Phase 20]: resolve_trades patches scout.clients.gamma.GammaClient in tests (function-level import requires source module patch)
+- [Phase 20]: resolve_trades commits per-trade (not batch) — individual failures don't roll back others; winning_outcome normalized via .upper()
 
 ### Pending Todos
 
@@ -108,6 +111,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-03-31T23:36:27.315Z
-Stopped at: Completed 20-paper-trading-logger-01-PLAN.md
+Last session: 2026-03-31T23:46:25.012Z
+Stopped at: Completed 20-paper-trading-logger-02-PLAN.md
 Resume file: None
