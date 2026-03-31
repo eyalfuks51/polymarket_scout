@@ -15,8 +15,10 @@ from unittest.mock import patch
 
 import pytest
 
-from scout.fair_value import FairValueResult, compute_fair_value
-
+from scout.fair_value import (
+    FairValueResult,  # noqa: E402
+    compute_fair_value,
+)
 
 # ---------------------------------------------------------------------------
 # Helper
@@ -78,14 +80,24 @@ class TestBaseRateLookup:
         assert result.base_rate == pytest.approx(0.65)
         # confidence_note should mention no historical data or warning
         note_lower = result.confidence_note.lower()
-        assert "no historical data" in note_lower or "warning" in note_lower or "fallback" in note_lower
+        has_warning = (
+            "no historical data" in note_lower
+            or "warning" in note_lower
+            or "fallback" in note_lower
+        )
+        assert has_warning
 
     def test_market_price_outside_range_falls_back(self):
         """market_price=0.05 (outside 10-90%) -> DB returns (None, 0) -> fallback."""
         result = _compute(0.05, (None, 0))
         assert result.base_rate == pytest.approx(0.05)
         note_lower = result.confidence_note.lower()
-        assert "no historical data" in note_lower or "warning" in note_lower or "fallback" in note_lower
+        has_warning = (
+            "no historical data" in note_lower
+            or "warning" in note_lower
+            or "fallback" in note_lower
+        )
+        assert has_warning
 
 
 # ---------------------------------------------------------------------------
@@ -184,7 +196,12 @@ class TestConfidenceNoteFormatting:
         """sample_count=0 (fallback) -> note contains warning about no historical data."""
         result = _compute(0.65, (None, 0))
         note_lower = result.confidence_note.lower()
-        assert "no historical data" in note_lower or "warning" in note_lower or "fallback" in note_lower
+        has_warning = (
+            "no historical data" in note_lower
+            or "warning" in note_lower
+            or "fallback" in note_lower
+        )
+        assert has_warning
 
 
 # ---------------------------------------------------------------------------
