@@ -56,6 +56,9 @@ class TestParsePolymarketUrl:
 # ---------------------------------------------------------------------------
 
 
+_SENTINEL = object()
+
+
 class TestMarketDataDataclass:
     def _make_market_data(
         self,
@@ -67,10 +70,10 @@ class TestMarketDataDataclass:
         market_price: float = 0.65,
         volume_24h: float = 120_000.0,
         liquidity: float = 120_000.0,
-        end_date: datetime | None = None,
+        end_date=_SENTINEL,  # Use sentinel to distinguish "not provided" from explicit None
         tokens: list | None = None,
     ) -> MarketData:
-        if end_date is None:
+        if end_date is _SENTINEL:
             end_date = datetime.now(timezone.utc) + timedelta(days=45)
         if tokens is None:
             tokens = [
