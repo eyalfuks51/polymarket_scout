@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-03-31)
 Phase: 14 of 20 (Market Data + Structural Filters)
 Plan: — (not yet planned)
 Status: Ready to plan
-Last activity: 2026-03-31 — Roadmap created, ready to plan Phase 14
+Last activity: 2026-03-31 - Completed quick task 1: Phase 15 additional requirements: multi-horizon price history
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -82,6 +82,12 @@ None yet.
 - Slippage model parameters still unvalidated against real order book depth (v1.0 tech debt, deferred)
 - Pre-existing test failure: tests/test_rules.py::TestEdgeRule::test_edge_below_min_fails (pre-existing, not blocking v2.0)
 - Polymarket API endpoint structure for resolved markets needs web search verification before Phase 15 build
+
+### Quick Tasks Completed
+
+| # | Description | Date | Commit | Directory |
+|---|-------------|------|--------|-----------|
+| 1 | Phase 15 additional requirements: multi-horizon price history, check polymarket-apis/poly_data packages, dual-mode script | 2026-03-31 | 7bfd7f4 | [1-phase-15-additional-requirements-multi-h](./quick/1-phase-15-additional-requirements-multi-h/) |
 
 ## Session Continuity
 
