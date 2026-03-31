@@ -102,7 +102,7 @@ Plans:
 **Plans**: 1 plan
 
 Plans:
-- [ ] 16-01-PLAN.md — FairValueResult dataclass + compute_fair_value with TDD (base rate lookup, LLM adjustment clamping, edge calculation, confidence notes)
+- [x] 16-01-PLAN.md — FairValueResult dataclass + compute_fair_value with TDD (base rate lookup, LLM adjustment clamping, edge calculation, confidence notes)
 
 **Implementation notes:**
 - Build `scout/fair_value.py` — accepts market_price, optional llm_adjustment, returns `FairValueResult`
@@ -123,7 +123,7 @@ Plans:
 **Plans**: 1 plan
 
 Plans:
-- [ ] 17-01-PLAN.md — ContextReport dataclass + generate_context_report with Anthropic SDK + CLI
+- [x] 17-01-PLAN.md — ContextReport dataclass + generate_context_report with Anthropic SDK + CLI
 
 **Implementation notes:**
 - Build `src/context_engine.py` using `claude-sonnet-4-20250514` via Anthropic SDK
@@ -141,14 +141,18 @@ Plans:
   2. User sees a bull case argument (200-400 words) with 3-5 success factors from an optimistic Opus agent that has run web search
   3. User sees a calibrated probability from the neutral Calibrator agent that is within ±10pp of the Phase 16 fair value, or includes extraordinary evidence justification if it deviates
   4. User sees a recommendation of BUY_YES / BUY_NO / SKIP with a confidence rating (HIGH/MEDIUM/LOW), and LOW confidence always yields SKIP
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+- [ ] 18-01-PLAN.md — BearCase/BullCase dataclasses + Bear and Bull agent functions with TDD
+- [ ] 18-02-PLAN.md — DebateResult + Calibrator agent + compute_recommendation + run_debate orchestrator + CLI
 
 **Implementation notes:**
-- Build `src/agents/bear.py` — `claude-opus-4-20250514`, web search enabled, forceful bear case
-- Build `src/agents/bull.py` — `claude-opus-4-20250514`, web search enabled, forceful bull case
-- Build `src/agents/calibrator.py` — `claude-opus-4-20250514`, web search DISABLED, synthesizes from prior evidence
-- Calibrator recommendation logic: LOW confidence → SKIP; |edge| < 3pp → SKIP; edge > 3pp → BUY_YES; edge < -3pp → BUY_NO
-- CLI test: `py -m src.agents.calibrator <condition_id>` runs full chain through all three agents
+- Single module `scout/debate.py` — BearCase/BullCase/DebateResult dataclasses, internal agent functions, public `run_debate()` orchestrator, `compute_recommendation()`, CLI entry point
+- `claude-opus-4-20250514` for all three agents; Bear/Bull have web search, Calibrator does NOT
+- Bear/Bull run in parallel via `asyncio.gather()`; Calibrator runs after both complete
+- Recommendation computed deterministically in Python (not by LLM): confidence-tiered sizing
+- CLI test: `py -m scout.debate <condition_id>` runs full chain through all three agents
 - Cost note: 3 Opus calls per market — Phase 19 `--phase1-only` flag limits Opus spend on scans
 
 ### Phase 19: Pipeline Integration
@@ -202,7 +206,7 @@ Plans:
 | 15. Historical Base Rates | 1/1 | Complete    | 2026-03-31 | - |
 | 16. Fair Value Engine | 1/1 | Complete    | 2026-03-31 | - |
 | 17. Context Aggregation | 1/1 | Complete    | 2026-03-31 | - |
-| 18. Adversarial Debate | v2.0 | 0/TBD | Not started | - |
+| 18. Adversarial Debate | v2.0 | 0/2 | Not started | - |
 | 19. Pipeline Integration | v2.0 | 0/TBD | Not started | - |
 | 20. Paper Trading Logger | v2.0 | 0/TBD | Not started | - |
 
