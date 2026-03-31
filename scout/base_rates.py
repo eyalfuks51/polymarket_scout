@@ -16,7 +16,7 @@ import logging
 import os
 import sqlite3
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import click
 import httpx
@@ -198,7 +198,7 @@ async def collect_resolved_markets(
 
     inserted = 0
     limit = 100
-    now = datetime.now(timezone.utc).isoformat()
+    now = datetime.now(UTC).isoformat()
 
     async with httpx.AsyncClient(timeout=30.0) as http:
         for page in range(max_pages):
