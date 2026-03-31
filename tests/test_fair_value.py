@@ -7,6 +7,7 @@ Tests cover all computation paths:
 - Fair value clamping to [0.05, 0.95]
 - Edge calculation and threshold (CAL-04)
 - Confidence note formatting (CAL-05)
+- Horizon-aware base rate integration
 """
 
 from __future__ import annotations
@@ -28,13 +29,16 @@ def _compute(
     market_price: float,
     base_rate_return: tuple[float | None, int],
     llm_adjustment: float | None = None,
+    horizon: int | None = None,
 ) -> FairValueResult:
     """Call compute_fair_value with a patched get_base_rate.
 
     Patches scout.fair_value.get_base_rate so no DB is needed in tests.
     """
     with patch("scout.fair_value.get_base_rate", return_value=base_rate_return):
-        return compute_fair_value(market_price, llm_adjustment=llm_adjustment)
+        return compute_fair_value(
+            market_price, llm_adjustment=llm_adjustment, horizon=horizon
+        )
 
 
 # ---------------------------------------------------------------------------
@@ -226,3 +230,67 @@ class TestComputeFairValueIntegration:
         result = _compute(0.60, (0.60, 20), llm_adjustment=0.20)
         # Over +0.10 limit -> clamped to 0.10
         assert result.llm_adjustment == pytest.approx(0.10)
+
+
+# ---------------------------------------------------------------------------
+# Test: Horizon-aware fair value integration
+# ---------------------------------------------------------------------------
+
+class TestComputeFairValueHorizon:
+    def test_horizon_14_passes_to_get_base_rate(self):
+        """compute_fair_value(horizon=14) passes horizon=14 to get_base_rate."""
+        with patch("scout.fair_value.get_base_rate", return_value=(0.613, 47)) as mock_get:
+            compute_fair_value(0.65, horizon=14)
+        mock_get.assert_called_once()
+        call_kwargs = mock_get.call_args
+        assert call_kwargs.kwargs.get("horizon") == 14
+
+    def test_horizon_none_passes_none_to_get_base_rate(self):
+        """compute_fair_value(horizon=None) passes horizon=None (backwards compat)."""
+        with patch("scout.fair_value.get_base_rate", return_value=(0.62, 47)) as mock_get:
+            compute_fair_value(0.65, horizon=None)
+        mock_get.assert_called_once()
+        call_kwargs = mock_get.call_args
+        assert call_kwargs.kwargs.get("horizon") is None
+
+    def test_confidence_note_mentions_horizon_14(self):
+        """confidence_note includes '14 days before resolution' when horizon=14."""
+        result = _compute(0.65, (0.613, 47), horizon=14)
+        assert "14 days before resolution" in result.confidence_note
+
+    def test_confidence_note_mentions_horizon_30(self):
+        """confidence_note includes '30 days before resolution' when horizon=30."""
+        result = _compute(0.65, (0.55, 20), horizon=30)
+        assert "30 days before resolution" in result.confidence_note
+
+    def test_confidence_note_no_horizon_mention_when_none(self):
+        """confidence_note does NOT mention horizon when horizon=None."""
+        result = _compute(0.65, (0.62, 47), horizon=None)
+        assert "days before resolution" not in result.confidence_note
+
+    def test_confidence_note_with_fallback_mentions_horizon(self):
+        """When fallback (no data), confidence_note still mentions horizon if specified."""
+        result = _compute(0.65, (None, 0), horizon=14)
+        assert "14 days before resolution" in result.confidence_note
+
+    def test_confidence_note_fallback_no_horizon_when_none(self):
+        """When fallback (no data) and horizon=None, no horizon mention in note."""
+        result = _compute(0.65, (None, 0), horizon=None)
+        assert "days before resolution" not in result.confidence_note
+
+    def test_horizon_does_not_affect_fair_value_formula(self):
+        """The horizon parameter only affects which base rate is looked up, not the formula."""
+        # Same base rate, same llm_adjustment — should give same fair_value regardless of horizon
+        result_none = _compute(0.65, (0.613, 47), horizon=None)
+        result_14 = _compute(0.65, (0.613, 47), horizon=14)
+        assert result_none.fair_value == pytest.approx(result_14.fair_value)
+        assert result_none.base_rate == pytest.approx(result_14.base_rate)
+
+    def test_full_pipeline_horizon_14(self):
+        """Integration test: compute_fair_value with horizon=14 returns correct result."""
+        result = _compute(0.65, (0.613, 47), llm_adjustment=0.02, horizon=14)
+        assert result.base_rate == pytest.approx(0.613)
+        assert result.fair_value == pytest.approx(0.633)
+        assert "14 days before resolution" in result.confidence_note
+        assert "47" in result.confidence_note
+        assert "60-70%" in result.confidence_note

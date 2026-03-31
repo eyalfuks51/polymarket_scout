@@ -66,6 +66,7 @@ def compute_fair_value(
     llm_adjustment: float | None = None,
     db_path: str | None = None,
     conn=None,  # sqlite3.Connection | None
+    horizon: int | None = None,
 ) -> FairValueResult:
     """Compute fair value for a market.
 
@@ -75,21 +76,27 @@ def compute_fair_value(
             Pass None if no context report is available yet (treated as 0.0).
         db_path: Path to calibration SQLite DB. Defaults to data/calibration.db.
         conn: Optional pre-opened sqlite3.Connection (used in tests / batch mode).
+        horizon: Calibration horizon in days (7, 14, 30, or 60). When None (default),
+            uses last_traded_price for full backwards compatibility. When specified,
+            uses prices captured at that many days before market resolution.
 
     Returns:
         FairValueResult with fair_value, base_rate, llm_adjustment, edge,
         edge_sufficient, and confidence_note.
     """
     # --- Step 1: Look up base rate from calibration DB ---
-    yes_rate, sample_count = get_base_rate(market_price, db_path=db_path, conn=conn)
+    yes_rate, sample_count = get_base_rate(
+        market_price, db_path=db_path, conn=conn, horizon=horizon
+    )
 
     if yes_rate is None:
         # Fallback: use market_price as base_rate, set warning note
         base_rate = market_price
         bucket_lower = int(market_price * 100) // 10 * 10
         bucket_label = f"{bucket_lower}-{bucket_lower + 10}%"
+        horizon_note = f" at {horizon} days before resolution" if horizon is not None else ""
         confidence_note = (
-            f"No historical data available for {bucket_label} bucket "
+            f"No historical data available for {bucket_label} bucket{horizon_note} "
             f"(market_price={market_price:.1%} used as fallback base rate). "
             "Warning: calibration data absent — estimate unreliable."
         )
@@ -98,9 +105,13 @@ def compute_fair_value(
         # Determine bucket label from market_price
         bucket_lower = int(market_price * 100) // 10 * 10
         bucket_label = f"{bucket_lower}-{bucket_lower + 10}%"
+        if horizon is not None:
+            horizon_note = f" at {horizon} days before resolution"
+        else:
+            horizon_note = ""
         confidence_note = (
-            f"Base rate from {sample_count} historical markets in {bucket_label} bucket "
-            f"(yes_rate={yes_rate:.1%})."
+            f"Base rate from {sample_count} historical markets in {bucket_label} bucket"
+            f"{horizon_note} (yes_rate={yes_rate:.1%})."
         )
 
     # --- Step 2: Clamp LLM adjustment to ±10pp ---
