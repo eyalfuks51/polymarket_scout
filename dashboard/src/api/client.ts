@@ -4,6 +4,7 @@ import type {
   PortfolioOut,
   SnapshotOut,
   PerformanceOut,
+  CalibrationOut,
   WhaleTradeOut,
 } from '../types/api'
 
@@ -47,6 +48,9 @@ export const api = {
 
   performance: (): Promise<PerformanceOut> =>
     fetch(`${BASE}/performance`).then(checkOk).then((r) => r.json()),
+
+  calibration: (): Promise<CalibrationOut> =>
+    fetch(`${BASE}/calibration`).then(checkOk).then((r) => r.json()),
 
   whales: (): Promise<WhaleTradeOut[]> =>
     fetch(`${BASE}/whales`).then(checkOk).then((r) => r.json()),

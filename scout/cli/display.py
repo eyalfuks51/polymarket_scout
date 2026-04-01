@@ -15,52 +15,74 @@ def build_scan_table(
     results: list[dict],
     scanned_count: int,
     filtered_count: int,
+    recommended_ids: set[str] | None = None,
 ) -> Table:
     """Build a Rich Table for scan results.
 
+    Shows ALL analyzed markets sorted by edge. Edge-positive markets are
+    highlighted green, recommended markets are marked with a star.
+
     Args:
-        results: List of recommendation/market dicts with keys:
-            question, yes_price (or market_price), edge, volume_24h,
-            liquidity, hours_to_expiry.
+        results: List of analyzed market dicts with keys:
+            question, yes_price, edge, ai_probability, confidence,
+            volume_24h, liquidity, hours_to_expiry.
         scanned_count: Total markets scanned from Gamma API.
         filtered_count: Markets filtered out (did not pass thresholds).
+        recommended_ids: Set of condition_ids that became recommendations.
 
     Returns:
         Rich Table ready to print.
     """
+    recommended_ids = recommended_ids or set()
     table = Table(title="Scout Scan Results", show_header=True, header_style="bold")
 
-    table.add_column("Question", style="cyan", max_width=50, no_wrap=False)
-    table.add_column("YES Price", style="magenta", justify="right")
-    table.add_column("Edge", style="green", justify="right")
-    table.add_column("Volume 24h", justify="right")
-    table.add_column("Liquidity", justify="right")
-    table.add_column("Hrs to Expiry", justify="right")
+    table.add_column("Question", max_width=45, no_wrap=False)
+    table.add_column("AI Prob", justify="right")
+    table.add_column("Price", justify="right")
+    table.add_column("Edge", justify="right")
+    table.add_column("Conf", justify="center")
+    table.add_column("Side", justify="center")
+    table.add_column("Vol 24h", justify="right")
 
     for rec in results:
+        condition_id = rec.get("condition_id", "")
+        is_rec = condition_id in recommended_ids
         question = rec.get("question", "")
-        # Truncate to 50 chars for readability
-        if len(question) > 50:
-            question = question[:47] + "..."
+        if len(question) > 45:
+            question = question[:42] + "..."
 
-        yes_price = rec.get("yes_price", rec.get("market_price", 0.0))
         edge = rec.get("edge", 0.0)
-        volume_24h = rec.get("volume_24h", 0.0)
-        liquidity = rec.get("liquidity", 0.0)
-        hours_to_expiry = rec.get("hours_to_expiry", 0.0)
+        ai_prob = rec.get("ai_probability", 0)
+        confidence = rec.get("confidence", "")
+        side = rec.get("recommended_side", "")
+
+        # Color coding: green for positive edge, red for negative, bold for recommendations
+        if is_rec:
+            edge_style = "bold green"
+            q_style = "bold cyan"
+        elif edge > 0:
+            edge_style = "green"
+            q_style = "cyan"
+        else:
+            edge_style = "red"
+            q_style = "dim"
+
+        marker = " *" if is_rec else ""
 
         table.add_row(
-            question,
-            f"{yes_price:.3f}",
-            f"{edge:+.3f}",
-            f"${volume_24h:,.0f}",
-            f"${liquidity:,.0f}",
-            f"{hours_to_expiry:.1f}",
+            Text(question + marker, style=q_style),
+            f"{ai_prob}%",
+            f"{rec.get('yes_price', 0.0):.2f}",
+            Text(f"{edge:+.3f}", style=edge_style),
+            confidence,
+            side,
+            f"${rec.get('volume_24h', 0.0):,.0f}",
         )
 
-    found_count = len(results)
+    rec_count = len(recommended_ids)
     table.caption = (
-        f"{found_count} markets found | {scanned_count} scanned | {filtered_count} filtered"
+        f"{len(results)} analyzed | {rec_count} recommended | "
+        f"{scanned_count} fetched | {filtered_count} filtered"
     )
 
     return table

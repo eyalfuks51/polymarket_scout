@@ -118,6 +118,15 @@ _PRICE_CONTEXT_WORDS = re.compile(
 
 
 @dataclass
+class ClaudeUsage:
+    """Token usage and cost from a single Claude CLI invocation."""
+
+    input_tokens: int = 0
+    output_tokens: int = 0
+    cost_usd: float = 0.0
+
+
+@dataclass
 class ClaudeAnalysis:
     """Structured output from a Claude analysis invocation."""
 
@@ -161,6 +170,12 @@ class ClaudeRunner:
         )
         self.timeout = timeout
         self.max_description_chars = max_description_chars
+
+        # Token usage tracking: accumulated across all invocations
+        self.usage: dict[str, dict[str, float]] = {
+            "tier1": {"calls": 0, "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0},
+            "tier2": {"calls": 0, "input_tokens": 0, "output_tokens": 0, "cost_usd": 0.0},
+        }
 
     # ------------------------------------------------------------------
     # Prompt rendering
@@ -309,6 +324,15 @@ class ClaudeRunner:
             )
             return None
 
+        # Parse token usage from the wrapper (if present)
+        last_usage = ClaudeUsage()
+        if isinstance(data, dict):
+            last_usage = ClaudeUsage(
+                input_tokens=data.get("input_tokens", 0) or 0,
+                output_tokens=data.get("output_tokens", 0) or 0,
+                cost_usd=data.get("total_cost_usd", 0.0) or 0.0,
+            )
+
         # --output-format json wraps the AI response in {"result": "...", ...}.
         # The "result" value is a text string containing the JSON we asked for.
         if isinstance(data, dict) and "result" in data:
@@ -336,6 +360,8 @@ class ClaudeRunner:
             logger.error("Failed to parse analysis JSON from result field")
             return None
 
+        self._last_usage = last_usage
+
         try:
             return ClaudeAnalysis(**structured)
         except (TypeError, KeyError) as exc:
@@ -345,6 +371,34 @@ class ClaudeRunner:
     # ------------------------------------------------------------------
     # Tier-specific entry points
     # ------------------------------------------------------------------
+
+    def _accumulate_usage(self, tier: str) -> None:
+        """Add the last invocation's usage to the running tier total."""
+        usage = getattr(self, "_last_usage", None)
+        if usage is None:
+            return
+        bucket = self.usage[tier]
+        bucket["calls"] += 1
+        bucket["input_tokens"] += usage.input_tokens
+        bucket["output_tokens"] += usage.output_tokens
+        bucket["cost_usd"] += usage.cost_usd
+
+    def get_usage_summary(self) -> dict:
+        """Return accumulated usage stats for logging and notifications.
+
+        Returns:
+            Dict with tier1, tier2 breakdowns and totals.
+        """
+        t1 = self.usage["tier1"]
+        t2 = self.usage["tier2"]
+        return {
+            "tier1": dict(t1),
+            "tier2": dict(t2),
+            "total_calls": int(t1["calls"] + t2["calls"]),
+            "total_input_tokens": int(t1["input_tokens"] + t2["input_tokens"]),
+            "total_output_tokens": int(t1["output_tokens"] + t2["output_tokens"]),
+            "total_cost_usd": round(t1["cost_usd"] + t2["cost_usd"], 4),
+        }
 
     async def run_tier1(self, market: dict) -> ClaudeAnalysis | None:
         """Run Tier 1 (Sonnet) scan for the given market.
@@ -358,7 +412,9 @@ class ClaudeRunner:
         template_path = _PROMPTS_DIR / "tier1_scan.md"
         prompt = self.render_prompt(template_path, market)
         logger.info("Tier 1 scan for condition_id=%s", market.get("condition_id"))
-        return await self.invoke(prompt, self.tier1_model)
+        result = await self.invoke(prompt, self.tier1_model)
+        self._accumulate_usage("tier1")
+        return result
 
     async def run_tier2(self, market: dict) -> ClaudeAnalysis | None:
         """Run Tier 2 (Opus) deep analysis for the given market.
@@ -375,4 +431,6 @@ class ClaudeRunner:
         template_path = _PROMPTS_DIR / "tier2_deep.md"
         prompt = self.render_prompt(template_path, market)
         logger.info("Tier 2 deep analysis for condition_id=%s", market.get("condition_id"))
-        return await self.invoke(prompt, self.tier2_model)
+        result = await self.invoke(prompt, self.tier2_model)
+        self._accumulate_usage("tier2")
+        return result

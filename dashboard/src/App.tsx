@@ -17,7 +17,7 @@ function App() {
     queryFn: api.portfolio,
   })
 
-  const balance = isLoading || !portfolio ? '--' : fmt.compact(portfolio.balance)
+  const balance = isLoading || !portfolio ? '--' : fmt.compact(portfolio.total_value)
   const unrealizedPnl = isLoading || !portfolio ? '--' : fmt.usd(portfolio.unrealized_pnl)
   const realizedPnl = isLoading || !portfolio ? '--' : fmt.usd(portfolio.realized_pnl)
   const roi = isLoading || !portfolio ? '--' : fmt.pct(portfolio.roi)

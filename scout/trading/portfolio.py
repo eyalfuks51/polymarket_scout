@@ -225,6 +225,9 @@ class PortfolioManager:
         open_count = len(open_positions)
         unrealized_pnl = sum(p.unrealized_pnl for p in open_positions)
 
+        # Total current value of open positions (invested capital + unrealized P&L)
+        position_value = sum(p.size_usd + p.unrealized_pnl for p in open_positions)
+
         # Realized P&L for closed positions: current_price encodes win (1.0) or loss (0.0)
         # payout = current_price * shares; realized = payout - size_usd
         realized_pnl = sum(
@@ -236,7 +239,8 @@ class PortfolioManager:
         total_closed = len(closed_positions)
         win_rate = wins / total_closed if total_closed > 0 else 0.0
 
-        roi = (self.balance + unrealized_pnl - self.starting_balance) / self.starting_balance
+        # ROI: total portfolio value (cash + open position values) vs starting balance
+        roi = (self.balance + position_value - self.starting_balance) / self.starting_balance
 
         snapshot = PortfolioSnapshotRow(
             balance=self.balance,

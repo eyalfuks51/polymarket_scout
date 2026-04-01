@@ -32,6 +32,8 @@ class RulesConfig:
     min_edge: float = 0.05
     max_trade_size: float = 50.0
     min_trade_size: float = 5.0
+    max_days_to_expiry: int = 45
+    short_term_boost: float = 1.5
 
     def __post_init__(self) -> None:
         """Override defaults with SCOUT_* environment variables if set."""

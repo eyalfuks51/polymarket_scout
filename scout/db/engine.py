@@ -60,6 +60,7 @@ def get_session(engine: Engine | None = None) -> Session:
     """
     if engine is None:
         engine = get_engine()
+    Base.metadata.create_all(engine)
     factory = sessionmaker(bind=engine)
     return factory()
 

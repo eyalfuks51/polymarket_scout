@@ -178,6 +178,7 @@ async def run_daily_async() -> dict:
         "balance": 200.0,
         "day_pnl": 0.0,
         "errors": 0,
+        "usage": {},
     }
 
     config = RulesConfig()
@@ -221,8 +222,9 @@ async def run_daily_async() -> dict:
         # Stage 2: Analyze and Trade
         # ----------------------------------------------------------------
         try:
-            recommendations = await run_analysis(config=config, balance=balance)
+            recommendations, _all_analyzed, usage_summary = await run_analysis(config=config, balance=balance)
             stats["recommendations"] = len(recommendations)
+            stats["usage"] = usage_summary
 
             if recommendations:
                 # Build (rec_dict, rec_id) pairs for active recommendations

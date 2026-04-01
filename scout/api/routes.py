@@ -176,6 +176,7 @@ class PortfolioOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     balance: float
+    total_value: float
     unrealized_pnl: float
     realized_pnl: float
     roi: float
@@ -214,6 +215,27 @@ class PerformanceOut(BaseModel):
     roi: float
     total_trades: int
     calibration_buckets: list[CalibrationBucketOut]
+
+
+class BrierScoreOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    category: str
+    score: float
+    count: int
+    sufficient: bool
+    avg_predicted: float
+    avg_actual: float
+    bias: float
+
+
+class CalibrationOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    total_resolved: int
+    sufficient_for_tuning: bool
+    brier_scores: list[BrierScoreOut]
+    buckets: list[CalibrationBucketOut]
 
 
 class WhaleTradeOut(BaseModel):
@@ -366,6 +388,7 @@ def get_portfolio(session: Session = Depends(db_session)) -> PortfolioOut:
     if snapshot is None:
         return PortfolioOut(
             balance=200.0,
+            total_value=200.0,
             unrealized_pnl=0.0,
             realized_pnl=0.0,
             roi=0.0,
@@ -373,8 +396,13 @@ def get_portfolio(session: Session = Depends(db_session)) -> PortfolioOut:
             open_positions=[],
         )
 
+    # Total portfolio value = cash balance + current value of all open positions
+    position_value = sum(p.size_usd + p.unrealized_pnl for p in open_positions)
+    total_value = snapshot.balance + position_value
+
     return PortfolioOut(
         balance=snapshot.balance,
+        total_value=total_value,
         unrealized_pnl=snapshot.unrealized_pnl,
         realized_pnl=snapshot.realized_pnl,
         roi=snapshot.roi,
@@ -439,6 +467,24 @@ def get_performance(session: Session = Depends(db_session)) -> PerformanceOut:
         roi=roi,
         total_trades=total_trades,
         calibration_buckets=calibration_buckets,
+    )
+
+
+# ---------------------------------------------------------------------------
+# Endpoint: GET /calibration
+# ---------------------------------------------------------------------------
+
+
+@router.get("/calibration", response_model=CalibrationOut)
+def get_calibration(session: Session = Depends(db_session)) -> CalibrationOut:
+    """Return Brier scores by category and calibration buckets."""
+    tracker = CalibrationTracker(session)
+    data = tracker.export_calibration_data()
+    return CalibrationOut(
+        total_resolved=data["total_resolved"],
+        sufficient_for_tuning=data["sufficient_for_tuning"],
+        brier_scores=[BrierScoreOut(**b) for b in data["brier_scores"]],
+        buckets=[CalibrationBucketOut(**b) for b in data["buckets"]],
     )
 
 

@@ -261,6 +261,7 @@ class AnalysisPipeline:
         # ----------------------------------------------------------------
         # Step 4: Composite score
         # ----------------------------------------------------------------
+        short_term_days = 30
         for item in tier2_results:
             score = compute_composite_score(
                 edge=item["avg_edge"],
@@ -268,6 +269,23 @@ class AnalysisPipeline:
                 whale_signal=item.get("whale_signal"),
                 recommended_side=item.get("final_recommended_side"),
             )
+            # Boost short-term markets (<30 days to expiry) for faster calibration
+            hours_to_expiry = item.get("hours_to_expiry", 0.0)
+            if 0 < hours_to_expiry < short_term_days * 24:
+                boosted_total = score.total * self.config.short_term_boost
+                score = type(score)(
+                    edge_component=score.edge_component,
+                    confidence_component=score.confidence_component,
+                    whale_component=score.whale_component,
+                    total=boosted_total,
+                )
+                logger.info(
+                    "Short-term boost applied to %s: %.3f -> %.3f (expires in %.0fh)",
+                    item["condition_id"],
+                    boosted_total / self.config.short_term_boost,
+                    boosted_total,
+                    hours_to_expiry,
+                )
             item["composite_score"] = score
 
         # ----------------------------------------------------------------
@@ -305,6 +323,12 @@ class AnalysisPipeline:
                 )
                 continue
 
+            # Filter SKIP — not a tradeable signal
+            final_side = item["final_recommended_side"]
+            if final_side.upper() == "SKIP":
+                logger.info("Skipped %s: recommended_side is SKIP", condition_id)
+                continue
+
             # ----------------------------------------------------------------
             # Step 6: Format recommendation
             # ----------------------------------------------------------------
@@ -321,12 +345,31 @@ class AnalysisPipeline:
             }
             recommendations.append(rec)
 
+        # Log token usage summary
+        try:
+            usage = self._claude_runner.get_usage_summary()
+            if isinstance(usage, dict) and usage.get("total_calls", 0) > 0:
+                logger.info(
+                    "Token usage: %d calls, %d input/%d output tokens, $%.4f",
+                    usage["total_calls"],
+                    usage["total_input_tokens"],
+                    usage["total_output_tokens"],
+                    usage["total_cost_usd"],
+                )
+            self._usage_summary = usage if isinstance(usage, dict) else {}
+        except (TypeError, AttributeError):
+            self._usage_summary = {}
+
         logger.info(
             "Pipeline complete: %d recommendations from %d initial candidates",
             len(recommendations),
             len(candidates),
         )
         return recommendations, all_analyzed
+
+    def get_usage_summary(self) -> dict:
+        """Return token usage summary from the last run."""
+        return getattr(self, "_usage_summary", self._claude_runner.get_usage_summary())
 
     async def close(self) -> None:
         """Close the whale tracker HTTP client."""
@@ -341,7 +384,7 @@ class AnalysisPipeline:
 async def run_analysis(
     config: RulesConfig | None = None,
     balance: float = 200.0,
-) -> tuple[list[dict], list[dict]]:
+) -> tuple[list[dict], list[dict], dict]:
     """Run the full analysis pipeline and persist recommendations to DB.
 
     This is the single entry point the Phase 4 CLI scheduler will call.
@@ -354,8 +397,9 @@ async def run_analysis(
         balance: Portfolio balance in USD for Kelly sizing.
 
     Returns:
-        Tuple of (recommendations, all_analyzed) where all_analyzed
-        contains every market that got a Tier 1 result.
+        Tuple of (recommendations, all_analyzed, usage_summary) where
+        all_analyzed contains every market that got a Tier 1 result
+        and usage_summary has token/cost breakdowns.
     """
     if config is None:
         config = RulesConfig()
@@ -373,7 +417,8 @@ async def run_analysis(
             count = upsert_recommendations(session, recommendations)
             logger.info("Upserted %d recommendation(s)", count)
 
-        return recommendations, all_analyzed
+        usage = pipeline.get_usage_summary()
+        return recommendations, all_analyzed, usage
     finally:
         await pipeline.close()
         session.close()

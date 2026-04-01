@@ -346,7 +346,7 @@ class TestRunAnalysisUsesbridge:
             }
             with patch.object(AnalysisPipeline, "run", AsyncMock(return_value=([fake_rec], []))):
                 with patch.object(AnalysisPipeline, "close", AsyncMock()):
-                    result, _ = await run_analysis()
+                    result, _, _usage = await run_analysis()
 
         mock_get_candidates.assert_called_once()
         mock_upsert.assert_called_once()

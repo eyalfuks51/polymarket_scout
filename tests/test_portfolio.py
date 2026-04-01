@@ -373,17 +373,19 @@ def test_take_snapshot_with_open_position(session):
 
 
 def test_take_snapshot_roi_calculation(session):
-    """ROI = (balance + unrealized - starting) / starting."""
+    """ROI = (balance + position_value - starting) / starting."""
     _seed_position(
-        session, condition_id="cond21", side="YES", unrealized_pnl=10.0, status="open"
+        session, condition_id="cond21", side="YES", unrealized_pnl=10.0,
+        size_usd=10.0, status="open",
     )
     session.commit()
-    # Balance 190 (spent 10), unrealized 10, starting 200
+    # Balance 190 (spent 10), position value = size(10) + unrealized(10) = 20, starting 200
     pm = _make_portfolio(session, balance=190.0, starting_balance=200.0)
 
     snap = pm.take_snapshot()
 
-    expected_roi = (190.0 + 10.0 - 200.0) / 200.0  # = 0.0
+    # Total value = 190 + 20 = 210; ROI = (210 - 200) / 200 = 0.05
+    expected_roi = (190.0 + (10.0 + 10.0) - 200.0) / 200.0  # = 0.05
     assert abs(snap.roi - expected_roi) < 1e-6
 
 

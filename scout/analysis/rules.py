@@ -61,7 +61,7 @@ class RulesEngine:
 
         # AI-04: LOW confidence always fails
         if confidence == "LOW":
-            failures.append(f"confidence is LOW (must be MEDIUM or HIGH)")
+            failures.append("confidence is LOW (must be MEDIUM or HIGH)")
 
         # Edge rule
         if edge < self.config.min_edge:
@@ -78,13 +78,15 @@ class RulesEngine:
         # Time to expiry rule
         if hours_to_expiry < self.config.min_hours_to_expiry:
             failures.append(
-                f"hours_to_expiry {hours_to_expiry:.1f} below minimum {self.config.min_hours_to_expiry}"
+                f"hours_to_expiry {hours_to_expiry:.1f} below minimum "
+                f"{self.config.min_hours_to_expiry}"
             )
 
         # Open positions rule
         if open_positions >= self.config.max_open_positions:
             failures.append(
-                f"open_positions {open_positions} at or above maximum {self.config.max_open_positions}"
+                f"open_positions {open_positions} at or above maximum "
+                f"{self.config.max_open_positions}"
             )
 
         # Market price bounds

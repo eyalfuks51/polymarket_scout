@@ -81,17 +81,35 @@ class PaperTradeExecutor:
         market_price: float = recommendation["market_price"]
         liquidity: float = recommendation.get("liquidity", _DEFAULT_LIQUIDITY)
 
-        # Step 0a: Duplicate position guard
+        logger.info(
+            "Guard check: condition_id=%s, side=%s, size=%.2f",
+            condition_id,
+            side,
+            size_usd,
+        )
+
+        # Step 0a: SKIP side guard — never trade a SKIP recommendation
+        if side.upper() == "SKIP":
+            logger.info("Skipping %s: side is SKIP — not a tradeable signal", condition_id)
+            return None
+
+        # Step 0b: Duplicate position guard
         existing = (
             self.session.query(PositionRow)
             .filter_by(condition_id=condition_id, status="open")
             .first()
         )
         if existing is not None:
-            logger.info("Skipping %s: already has an open position", condition_id)
+            logger.info(
+                "Skipping %s: already has open position (id=%d, side=%s, size=$%.2f)",
+                condition_id,
+                existing.id,
+                existing.side,
+                existing.size_usd,
+            )
             return None
 
-        # Step 0b: Zero or below-minimum trade size guard
+        # Step 0c: Zero or below-minimum trade size guard
         _MIN_TRADE_SIZE = 5.0
         if size_usd <= 0 or size_usd < _MIN_TRADE_SIZE:
             logger.info(

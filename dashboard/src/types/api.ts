@@ -41,6 +41,7 @@ export interface PositionOut {
 
 export interface PortfolioOut {
   balance: number
+  total_value: number
   unrealized_pnl: number
   realized_pnl: number
   roi: number
@@ -73,6 +74,23 @@ export interface PerformanceOut {
   roi: number
   total_trades: number
   calibration_buckets: CalibrationBucketOut[]
+}
+
+export interface BrierScoreOut {
+  category: string
+  score: number
+  count: number
+  sufficient: boolean
+  avg_predicted: number
+  avg_actual: number
+  bias: number
+}
+
+export interface CalibrationOut {
+  total_resolved: number
+  sufficient_for_tuning: boolean
+  brier_scores: BrierScoreOut[]
+  buckets: CalibrationBucketOut[]
 }
 
 export interface WhaleTradeOut {
