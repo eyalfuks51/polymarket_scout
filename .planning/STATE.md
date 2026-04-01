@@ -96,6 +96,8 @@ Progress: [░░░░░░░░░░] 0%
 - [Phase 21-bridge-wiring-fixes]: Paper trade logging in _analyze_async uses same non-fatal pattern as pipeline.py scan_markets
 - [Phase quick-2]: COALESCE(price_at_1d, last_traded_price) as default calibration price -- prefers 1d pre-settlement price, falls back when unavailable
 - [Phase quick-2]: CLOB API does not retain historical price data for older resolved markets -- backfill returns 0; fix targets future collections
+- [Phase quick-4]: scan_markets uses /events endpoint (not /markets) for category data -- /markets never returns tags in embedded events
+- [Phase quick-4]: Category value is the tag slug (not label) -- slugs are lowercase/hyphenated, match FilterConfig.allowed_categories directly
 
 ### Pending Todos
 
@@ -114,9 +116,10 @@ None yet.
 | 1 | Phase 15 additional requirements: multi-horizon price history, check polymarket-apis/poly_data packages, dual-mode script | 2026-03-31 | 7bfd7f4 | [1-phase-15-additional-requirements-multi-h](./quick/1-phase-15-additional-requirements-multi-h/) |
 | 2 | Fix base rates calibration: add price_at_1d with COALESCE default to bypass settlement prices | 2026-04-01 | 82e96b6 | [2-fix-base-rates-calibration-investigate-c](./quick/2-fix-base-rates-calibration-investigate-c/) |
 | 3 | Fix scan pagination (max_pages=50) and add per-category filter rejection breakdown log | 2026-04-01 | 628cf0f | [3-investigate-scan-pagination-and-add-filt](./quick/3-investigate-scan-pagination-and-add-filt/) |
+| 4 | Fix category extraction: use /events endpoint for scan, slug-based whitelist, 567/1814 politics markets now pass | 2026-04-01 | 1feb07b | [4-fix-category-extraction-from-gamma-api-c](./quick/4-fix-category-extraction-from-gamma-api-c/) |
 
 ## Session Continuity
 
-Last session: 2026-04-01T16:19:30.000Z
-Stopped at: Completed quick task 3: fix scan pagination and add filter rejection breakdown
+Last session: 2026-04-01T18:00:00.000Z
+Stopped at: Completed quick task 4: fix category extraction from Gamma API
 Resume file: None
