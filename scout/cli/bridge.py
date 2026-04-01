@@ -26,6 +26,7 @@ from scout.config import RulesConfig
 from scout.db.engine import get_session
 from scout.db.models import MarketRow, MarketSnapshotRow, RecommendationRow
 from scout.logging_setup import setup_logging
+from scout.base_rates import base_rates_cli
 from scout.trading.calibration import CalibrationTracker
 from scout.trading.executor import PaperTradeExecutor
 from scout.trading.portfolio import PortfolioManager
@@ -359,6 +360,23 @@ async def _analyze_async(url_or_id: str, dry_run: bool = False) -> None:
                     finally:
                         await tg.close()
 
+            # Auto-log paper trade for BUY signals (TRADE-01, non-fatal)
+            try:
+                from scout.db.engine import get_session as _get_pt_session  # noqa: PLC0415
+                from scout.paper_trader import log_buy_signal as _log_buy  # noqa: PLC0415
+
+                pt_session = _get_pt_session()
+                try:
+                    _log_buy(pt_session, report)
+                    pt_session.commit()
+                    console.print(
+                        f"[green]Paper trade logged for {market.question[:50]}[/green]"
+                    )
+                finally:
+                    pt_session.close()
+            except Exception as pt_exc:  # noqa: BLE001
+                logger.warning("Paper trade logging failed: %s", pt_exc)
+
     elif fv is not None and not fv.edge_sufficient:
         console.print("\n[dim]Edge insufficient — debate skipped.[/dim]")
 
@@ -593,6 +611,9 @@ async def _update_portfolio_async() -> tuple[int, int]:
 @click.group()
 def cli() -> None:
     """Scout CLI: tools for the Polymarket analysis pipeline."""
+
+
+cli.add_command(base_rates_cli, "base-rates")
 
 
 @cli.command("export-candidates")
