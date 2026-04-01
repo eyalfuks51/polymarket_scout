@@ -45,6 +45,7 @@ Phases 10-13 delivered: trade guard clauses, prompt de-anchoring, parallel Tier 
 - [x] **Phase 18: Adversarial Debate** - Bear/Bull/Calibrator agents producing confidence-rated recommendation (completed 2026-03-31)
 - [x] **Phase 19: Pipeline Integration** - End-to-end CLI commands with Telegram alerts (completed 2026-03-31)
 - [x] **Phase 20: Paper Trading Logger** - Auto-log BUY signals and track P&L through resolution (completed 2026-03-31)
+- [ ] **Phase 21: Bridge Wiring Fixes** - Register base-rates CLI + wire analyze-path paper trade logging (gap closure)
 
 ## Phase Details
 
@@ -199,6 +200,26 @@ Plans:
 - P&L calculation: edge x hypothetical stake using quarter-Kelly sizing
 - `paper_trader resolve` queries Polymarket for resolution status of open trades
 
+### Phase 21: Bridge Wiring Fixes
+**Goal**: Close audit gaps by wiring base-rates CLI into unified entrypoint and adding paper trade logging to the analyze path
+**Depends on**: Phase 20
+**Requirements**: CAL-01, CAL-02, TRADE-01
+**Gap Closure:** Closes gaps from v2.0 milestone audit
+**Success Criteria** (what must be TRUE):
+  1. User can run `scout base-rates collect` and `scout base-rates show` from the unified CLI (not just `py -m scout.base_rates`)
+  2. Running `scout analyze <url>` on a market that produces a BUY signal automatically logs the signal to `paper_trade_logs` table
+  3. All existing tests continue to pass
+**Plans**: 1 plan
+
+Plans:
+- [ ] 21-01-PLAN.md — Register base_rates_cli in bridge.py + wire log_buy_signal in _analyze_async + tests
+
+**Implementation notes:**
+- Register `base_rates_cli` Click group in `bridge.py` unified CLI (one `cli.add_command()` call)
+- Add `log_buy_signal()` call in `_analyze_async` when recommendation is BUY_YES or BUY_NO
+- Add integration tests verifying both wiring paths
+- Minimal change — all underlying functionality already works
+
 ---
 
 ## Progress
@@ -217,6 +238,7 @@ Plans:
 | 18. Adversarial Debate | 2/2 | Complete    | 2026-03-31 | - |
 | 19. Pipeline Integration | 2/2 | Complete    | 2026-03-31 | - |
 | 20. Paper Trading Logger | 2/2 | Complete    | 2026-03-31 | - |
+| 21. Bridge Wiring Fixes | 0/1 | Not Started | - | - |
 
 ---
 
