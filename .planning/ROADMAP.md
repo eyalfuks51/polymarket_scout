@@ -238,7 +238,7 @@ Plans:
 | 18. Adversarial Debate | 2/2 | Complete    | 2026-03-31 | - |
 | 19. Pipeline Integration | 2/2 | Complete    | 2026-03-31 | - |
 | 20. Paper Trading Logger | 2/2 | Complete    | 2026-03-31 | - |
-| 21. Bridge Wiring Fixes | 1/1 | Complete   | 2026-04-01 | - |
+| 21. Bridge Wiring Fixes | 1/1 | Complete    | 2026-04-01 | - |
 
 ---
 
