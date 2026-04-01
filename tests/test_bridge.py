@@ -2,8 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import datetime
 import json
+from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 from click.testing import CliRunner
@@ -447,3 +449,132 @@ class TestImportRecommendationsCLI:
         with Session(engine) as sess:
             rows = sess.query(RecommendationRow).all()
         assert len(rows) == 0
+
+
+# ---------------------------------------------------------------------------
+# Phase 21 — base-rates CLI registration tests
+# ---------------------------------------------------------------------------
+
+
+class TestBaseRatesCLIRegistered:
+    """Verify base_rates_cli is wired into the unified CLI group."""
+
+    def test_base_rates_cli_registered(self):
+        """'base-rates' appears as a subcommand of the cli group."""
+        assert "base-rates" in cli.commands
+
+    @patch("scout.base_rates.collect_resolved_markets", return_value=0)
+    def test_base_rates_collect_invocable(self, mock_collect):
+        """'scout base-rates collect' invokes without error (mocked collector)."""
+        runner = CliRunner()
+        result = runner.invoke(cli, ["base-rates", "collect"])
+        assert result.exit_code == 0, result.output
+
+    @patch("scout.base_rates.compute_base_rate_table", return_value=[])
+    def test_base_rates_show_invocable(self, mock_table):
+        """'scout base-rates show' invokes without error (mocked table)."""
+        runner = CliRunner()
+        result = runner.invoke(cli, ["base-rates", "show"])
+        assert result.exit_code == 0, result.output
+
+
+# ---------------------------------------------------------------------------
+# Phase 21 — paper trade logging in _analyze_async
+# ---------------------------------------------------------------------------
+
+
+def _make_fake_report(recommendation: str = "BUY_YES") -> MagicMock:
+    """Build a minimal mock AnalysisReport for _analyze_async tests."""
+    report = MagicMock()
+
+    # market_data
+    report.market_data.question = "Will something happen by end of year?"
+    report.market_data.market_price = 0.50
+    report.market_data.liquidity = 100_000
+    report.market_data.days_to_resolution = 30
+    report.market_data.category = "Politics"
+    report.market_data.condition_id = "0xtest"
+
+    # filter_result
+    report.filter_result.passed = True
+    report.filter_result.rejection_reasons = []
+    report.filter_result.ambiguity_warning = None
+
+    # context
+    report.context = None
+
+    # fv_result
+    report.fv_result.fair_value = 0.60
+    report.fv_result.base_rate = 0.55
+    report.fv_result.llm_adjustment = 0.05
+    report.fv_result.edge = 0.10
+    report.fv_result.edge_sufficient = True
+    report.fv_result.confidence_note = "test"
+
+    # debate_result
+    report.debate_result.recommendation = recommendation
+    report.debate_result.confidence = "HIGH"
+    report.debate_result.calibrated_prob = 0.62
+    report.debate_result.sizing_tier = "quarter_kelly"
+    report.debate_result.bear_summary = "risk"
+    report.debate_result.bull_summary = "upside"
+    report.debate_result.total_cost_usd = 0.01
+
+    # top-level cost
+    report.total_cost_usd = 0.01
+
+    return report
+
+
+class TestAnalyzePaperTradeLogging:
+    """Verify paper trade auto-logging in _analyze_async for BUY signals."""
+
+    @patch("scout.paper_trader.log_buy_signal")
+    @patch("scout.db.engine.get_session")
+    @patch("scout.pipeline.analyze_market", new_callable=AsyncMock)
+    def test_analyze_buy_signal_logs_paper_trade(
+        self, mock_analyze, mock_get_session, mock_log_buy
+    ):
+        """BUY_YES triggers log_buy_signal call."""
+        mock_analyze.return_value = _make_fake_report("BUY_YES")
+        mock_session = MagicMock()
+        mock_get_session.return_value = mock_session
+
+        from scout.cli.bridge import _analyze_async
+
+        asyncio.run(_analyze_async("https://polymarket.com/event/test", dry_run=False))
+
+        mock_log_buy.assert_called_once()
+
+    @patch("scout.paper_trader.log_buy_signal")
+    @patch("scout.db.engine.get_session")
+    @patch("scout.pipeline.analyze_market", new_callable=AsyncMock)
+    def test_analyze_skip_signal_no_paper_trade(
+        self, mock_analyze, mock_get_session, mock_log_buy
+    ):
+        """SKIP recommendation does NOT trigger log_buy_signal."""
+        mock_analyze.return_value = _make_fake_report("SKIP")
+        mock_session = MagicMock()
+        mock_get_session.return_value = mock_session
+
+        from scout.cli.bridge import _analyze_async
+
+        asyncio.run(_analyze_async("https://polymarket.com/event/test", dry_run=False))
+
+        mock_log_buy.assert_not_called()
+
+    @patch("scout.paper_trader.log_buy_signal", side_effect=RuntimeError("DB error"))
+    @patch("scout.db.engine.get_session")
+    @patch("scout.pipeline.analyze_market", new_callable=AsyncMock)
+    def test_analyze_paper_trade_failure_nonfatal(
+        self, mock_analyze, mock_get_session, mock_log_buy
+    ):
+        """Paper trade logging failure does NOT crash _analyze_async."""
+        mock_analyze.return_value = _make_fake_report("BUY_YES")
+        mock_session = MagicMock()
+        mock_get_session.return_value = mock_session
+
+        from scout.cli.bridge import _analyze_async
+
+        # Should complete without raising
+        asyncio.run(_analyze_async("https://polymarket.com/event/test", dry_run=False))
