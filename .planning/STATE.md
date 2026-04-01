@@ -113,9 +113,10 @@ None yet.
 |---|-------------|------|--------|-----------|
 | 1 | Phase 15 additional requirements: multi-horizon price history, check polymarket-apis/poly_data packages, dual-mode script | 2026-03-31 | 7bfd7f4 | [1-phase-15-additional-requirements-multi-h](./quick/1-phase-15-additional-requirements-multi-h/) |
 | 2 | Fix base rates calibration: add price_at_1d with COALESCE default to bypass settlement prices | 2026-04-01 | 82e96b6 | [2-fix-base-rates-calibration-investigate-c](./quick/2-fix-base-rates-calibration-investigate-c/) |
+| 3 | Fix scan pagination (max_pages=50) and add per-category filter rejection breakdown log | 2026-04-01 | 628cf0f | [3-investigate-scan-pagination-and-add-filt](./quick/3-investigate-scan-pagination-and-add-filt/) |
 
 ## Session Continuity
 
-Last session: 2026-04-01T08:30:37.134Z
-Stopped at: Completed quick task 2: fix base rates calibration pre-settlement price
+Last session: 2026-04-01T16:19:30.000Z
+Stopped at: Completed quick task 3: fix scan pagination and add filter rejection breakdown
 Resume file: None
