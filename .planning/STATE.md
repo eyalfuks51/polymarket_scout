@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-03-31)
 Phase: 14 of 20 (Market Data + Structural Filters)
 Plan: — (not yet planned)
 Status: Ready to plan
-Last activity: 2026-03-31 - Completed quick task 1: Phase 15 additional requirements: multi-horizon price history
+Last activity: 2026-04-01 - Completed quick task 4: Fix category extraction from Gamma API
 
 Progress: [░░░░░░░░░░] 0%
 
