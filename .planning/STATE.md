@@ -3,8 +3,8 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Calibrated Fair Value Engine + Multi-Agent Adversarial Debate
 status: planning
-stopped_at: Completed 21-bridge-wiring-fixes-01-PLAN.md
-last_updated: "2026-04-01T07:47:01.594Z"
+stopped_at: "Completed quick task 2: fix base rates calibration pre-settlement price"
+last_updated: "2026-04-01T08:30:37.136Z"
 last_activity: "2026-03-31 - Completed quick task 1: Phase 15 additional requirements: multi-horizon price history"
 progress:
   total_phases: 8
@@ -94,6 +94,8 @@ Progress: [░░░░░░░░░░] 0%
 - [Phase 20]: resolve_trades patches scout.clients.gamma.GammaClient in tests (function-level import requires source module patch)
 - [Phase 20]: resolve_trades commits per-trade (not batch) — individual failures don't roll back others; winning_outcome normalized via .upper()
 - [Phase 21-bridge-wiring-fixes]: Paper trade logging in _analyze_async uses same non-fatal pattern as pipeline.py scan_markets
+- [Phase quick-2]: COALESCE(price_at_1d, last_traded_price) as default calibration price -- prefers 1d pre-settlement price, falls back when unavailable
+- [Phase quick-2]: CLOB API does not retain historical price data for older resolved markets -- backfill returns 0; fix targets future collections
 
 ### Pending Todos
 
@@ -110,9 +112,10 @@ None yet.
 | # | Description | Date | Commit | Directory |
 |---|-------------|------|--------|-----------|
 | 1 | Phase 15 additional requirements: multi-horizon price history, check polymarket-apis/poly_data packages, dual-mode script | 2026-03-31 | 7bfd7f4 | [1-phase-15-additional-requirements-multi-h](./quick/1-phase-15-additional-requirements-multi-h/) |
+| 2 | Fix base rates calibration: add price_at_1d with COALESCE default to bypass settlement prices | 2026-04-01 | 82e96b6 | [2-fix-base-rates-calibration-investigate-c](./quick/2-fix-base-rates-calibration-investigate-c/) |
 
 ## Session Continuity
 
-Last session: 2026-04-01T07:44:05.937Z
-Stopped at: Completed 21-bridge-wiring-fixes-01-PLAN.md
+Last session: 2026-04-01T08:30:37.134Z
+Stopped at: Completed quick task 2: fix base rates calibration pre-settlement price
 Resume file: None
