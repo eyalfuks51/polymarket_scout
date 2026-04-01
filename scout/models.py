@@ -76,6 +76,30 @@ class Market(BaseModel):
             })
 
         data["tokens"] = tokens
+
+        # Extract category from events[0].tags when top-level category is absent.
+        # The Gamma /events endpoint returns events with tags (list of dicts with
+        # label/slug keys). The /markets endpoint returns embedded events WITHOUT
+        # tags, so this path only fires when the caller uses the events endpoint.
+        if not data.get("category"):
+            events = data.get("events", [])
+            if events and isinstance(events, list):
+                event = events[0]
+                if isinstance(event, dict):
+                    tags = event.get("tags")
+                    if tags and isinstance(tags, list):
+                        # Use the slug of the first available tag as the category.
+                        # Slugs are stable identifiers that match FilterConfig.allowed_categories.
+                        for tag in tags:
+                            if isinstance(tag, dict):
+                                slug = tag.get("slug", "")
+                                if slug:
+                                    data["category"] = slug
+                                    break
+                            elif isinstance(tag, str) and tag:
+                                data["category"] = tag
+                                break
+
         return data
 
 

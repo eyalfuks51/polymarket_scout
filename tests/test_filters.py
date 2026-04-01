@@ -83,6 +83,11 @@ class TestFilterConfigDefaults:
         config = FilterConfig()
         assert "politics" in config.allowed_categories
         assert "geopolitics" in config.allowed_categories
+        assert "elections" in config.allowed_categories
+        assert "midterms" in config.allowed_categories
+        assert "us-presidential-election" in config.allowed_categories
+        assert "world" in config.allowed_categories
+        assert "foreign-policy" in config.allowed_categories
 
     def test_min_description_length_default(self):
         config = FilterConfig()
@@ -284,6 +289,62 @@ class TestCategoryFilter:
     def test_geopolitics_mixed_case_passes(self):
         """'Geopolitics' (title case) passes."""
         market = _make_market(category="Geopolitics")
+        result = run_structural_filters(market)
+        cat_failures = [r for r in result.rejection_reasons if "ategory" in r]
+        assert len(cat_failures) == 0
+
+    def test_elections_passes(self):
+        """'elections' category (slug) passes."""
+        market = _make_market(category="elections")
+        result = run_structural_filters(market)
+        cat_failures = [r for r in result.rejection_reasons if "ategory" in r]
+        assert len(cat_failures) == 0
+
+    def test_elections_label_passes(self):
+        """'Elections' (label) passes — case-insensitive match on slug."""
+        market = _make_market(category="Elections")
+        result = run_structural_filters(market)
+        cat_failures = [r for r in result.rejection_reasons if "ategory" in r]
+        assert len(cat_failures) == 0
+
+    def test_world_passes(self):
+        """'world' category (slug) passes."""
+        market = _make_market(category="world")
+        result = run_structural_filters(market)
+        cat_failures = [r for r in result.rejection_reasons if "ategory" in r]
+        assert len(cat_failures) == 0
+
+    def test_foreign_policy_passes(self):
+        """'foreign-policy' category (slug) passes."""
+        market = _make_market(category="foreign-policy")
+        result = run_structural_filters(market)
+        cat_failures = [r for r in result.rejection_reasons if "ategory" in r]
+        assert len(cat_failures) == 0
+
+    def test_midterms_passes(self):
+        """'midterms' category (slug) passes."""
+        market = _make_market(category="midterms")
+        result = run_structural_filters(market)
+        cat_failures = [r for r in result.rejection_reasons if "ategory" in r]
+        assert len(cat_failures) == 0
+
+    def test_us_presidential_election_passes(self):
+        """'us-presidential-election' category (slug) passes."""
+        market = _make_market(category="us-presidential-election")
+        result = run_structural_filters(market)
+        cat_failures = [r for r in result.rejection_reasons if "ategory" in r]
+        assert len(cat_failures) == 0
+
+    def test_trump_presidency_passes(self):
+        """'trump-presidency' category passes (Polymarket tag slug)."""
+        market = _make_market(category="trump-presidency")
+        result = run_structural_filters(market)
+        cat_failures = [r for r in result.rejection_reasons if "ategory" in r]
+        assert len(cat_failures) == 0
+
+    def test_military_action_passes(self):
+        """'military-action' category passes (Polymarket tag slug)."""
+        market = _make_market(category="military-action")
         result = run_structural_filters(market)
         cat_failures = [r for r in result.rejection_reasons if "ategory" in r]
         assert len(cat_failures) == 0

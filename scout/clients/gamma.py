@@ -89,6 +89,105 @@ class GammaClient:
         response.raise_for_status()
         return response
 
+    async def fetch_active_markets_via_events(self, max_pages: int = 50) -> list[Market]:
+        """Fetch active markets via the /events endpoint, which includes tag data.
+
+        The /markets endpoint never returns tags in embedded events, making
+        category extraction impossible. The /events endpoint returns events
+        with a 'tags' array (list of {label, slug} dicts). This method
+        fetches events, injects the event's first tag as category into each
+        nested market dict, then parses Market objects.
+
+        Markets nested under events have slightly different field shapes
+        (no liquidityNum, no volume24hr) so we best-effort populate from
+        available fields (volumeNum for volume, liquidityClob for liquidity).
+
+        Args:
+            max_pages: Maximum number of event pages to fetch (100 events each).
+
+        Returns:
+            List of validated Market objects with category populated from tags.
+        """
+        cache_key = "active_markets_via_events"
+        now = time.monotonic()
+
+        cached = self._cache.get(cache_key)
+        if cached is not None:
+            cached_time, cached_data = cached
+            if now - cached_time < _CACHE_TTL_SECONDS:
+                logger.info("Returning %d cached markets (events path)", len(cached_data))
+                return cached_data
+
+        logger.info("Fetching active markets via %s/events", self._base_url)
+        all_markets: list[Market] = []
+        page_size = 100
+
+        for page in range(max_pages):
+            offset = page * page_size
+            response = await self._fetch_events_page(offset, page_size)
+            raw_events: list[dict] = response.json()
+            if not raw_events:
+                break
+
+            for event in raw_events:
+                # Extract first tag slug as category from the event.
+                # Slugs are stable identifiers that match FilterConfig.allowed_categories.
+                tags = event.get("tags") or []
+                category: str | None = None
+                if tags and isinstance(tags, list):
+                    first_tag = tags[0]
+                    if isinstance(first_tag, dict):
+                        category = first_tag.get("slug") or first_tag.get("label") or None
+                    elif isinstance(first_tag, str):
+                        category = first_tag
+
+                nested_markets: list[dict] = event.get("markets") or []
+                for m in nested_markets:
+                    if not isinstance(m, dict):
+                        continue
+                    # Inject category and normalize field names for Market parsing.
+                    # Markets from /events use different field names than /markets.
+                    m_enriched = dict(m)
+                    if category and not m_enriched.get("category"):
+                        m_enriched["category"] = category
+                    # Inject event tags into a synthetic events[] so Market validator
+                    # can also extract category via the standard path if needed.
+                    if not m_enriched.get("events"):
+                        m_enriched["events"] = [{"tags": tags}]
+                    # Normalize missing aliased fields
+                    if "liquidityNum" not in m_enriched:
+                        m_enriched["liquidityNum"] = m_enriched.get("liquidityClob", 0.0)
+                    if "volume24hr" not in m_enriched:
+                        m_enriched["volume24hr"] = 0.0  # not available from events endpoint
+
+                    try:
+                        all_markets.append(Market(**m_enriched))
+                    except Exception as exc:  # noqa: BLE001
+                        logger.debug(
+                            "Skipping malformed market from events endpoint: %s", exc
+                        )
+
+            logger.info(
+                "Events page %d: fetched %d events (total markets: %d)",
+                page + 1, len(raw_events), len(all_markets),
+            )
+            if len(raw_events) < page_size:
+                break
+
+        logger.info("Fetched %d active markets via events endpoint", len(all_markets))
+        self._cache[cache_key] = (now, all_markets)
+        return all_markets
+
+    @with_retry()
+    async def _fetch_events_page(self, offset: int, limit: int) -> httpx.Response:
+        """Fetch a single page of events with retry support."""
+        response = await self._http.get(
+            "/events",
+            params={"active": "true", "closed": "false", "limit": str(limit), "offset": str(offset)},
+        )
+        response.raise_for_status()
+        return response
+
     @with_retry()
     async def fetch_market_by_condition(self, condition_id: str) -> Market | None:
         """Fetch a single market by its condition_id.
@@ -103,7 +202,7 @@ class GammaClient:
         """
         response = await self._http.get(
             "/markets",
-            params={"condition_id": condition_id},
+            params={"condition_ids": condition_id},
         )
         response.raise_for_status()
         raw_markets: list[dict] = response.json()

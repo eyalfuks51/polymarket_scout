@@ -221,9 +221,9 @@ async def _scan_markets_impl(
     _tg_chat = os.environ.get("TELEGRAM_CHAT_ID", "")
     notifier = TelegramNotifier(token=_tg_token, chat_id=_tg_chat)
 
-    logger.info("scan_markets: fetching active markets (phase1_only=%s)", phase1_only)
-    gamma_markets = await gamma.fetch_active_markets(max_pages=50)
-    logger.info("scan_markets: got %d raw markets from Gamma (max_pages=50)", len(gamma_markets))
+    logger.info("scan_markets: fetching active markets via events endpoint (phase1_only=%s)", phase1_only)
+    gamma_markets = await gamma.fetch_active_markets_via_events(max_pages=50)
+    logger.info("scan_markets: got %d raw markets from Gamma events endpoint (max_pages=50)", len(gamma_markets))
 
     reports: list[AnalysisReport] = []
 

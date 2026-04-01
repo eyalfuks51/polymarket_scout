@@ -87,6 +87,90 @@ class TestMarketModel:
         assert token.token_id == "abc"
         assert token.price == 0.65
 
+    def test_category_extracted_from_events_tags(self) -> None:
+        """Market validator extracts category slug from events[0].tags when absent."""
+        data = {
+            "conditionId": "0xtest",
+            "question": "Will X happen?",
+            "description": "Test",
+            "clobTokenIds": '["tok1", "tok2"]',
+            "outcomes": '["Yes", "No"]',
+            "outcomePrices": '["0.6", "0.4"]',
+            "volume24hr": 0.0,
+            "liquidityNum": 0.0,
+            "events": [
+                {
+                    "tags": [
+                        {"label": "Politics", "slug": "politics"},
+                        {"label": "France", "slug": "france"},
+                    ]
+                }
+            ],
+        }
+        market = Market(**data)
+        assert market.category == "politics"
+
+    def test_category_extracted_uses_first_tag_slug(self) -> None:
+        """Market validator uses slug (not label) from first events[0].tags entry."""
+        data = {
+            "conditionId": "0xtest2",
+            "question": "Will Y happen?",
+            "description": "",
+            "clobTokenIds": '["tok1", "tok2"]',
+            "outcomes": '["Yes", "No"]',
+            "outcomePrices": '["0.5", "0.5"]',
+            "volume24hr": 0.0,
+            "liquidityNum": 0.0,
+            "events": [
+                {
+                    "tags": [
+                        {"label": "Geopolitics", "slug": "geopolitics"},
+                    ]
+                }
+            ],
+        }
+        market = Market(**data)
+        assert market.category == "geopolitics"
+
+    def test_category_not_overwritten_when_already_set(self) -> None:
+        """Existing top-level category is preserved over events[] tags."""
+        data = {
+            "conditionId": "0xtest3",
+            "question": "Will Z happen?",
+            "description": "",
+            "category": "sports",
+            "clobTokenIds": '["tok1", "tok2"]',
+            "outcomes": '["Yes", "No"]',
+            "outcomePrices": '["0.5", "0.5"]',
+            "volume24hr": 0.0,
+            "liquidityNum": 0.0,
+            "events": [
+                {
+                    "tags": [
+                        {"label": "Politics", "slug": "politics"},
+                    ]
+                }
+            ],
+        }
+        market = Market(**data)
+        assert market.category == "sports"
+
+    def test_category_none_when_no_events_tags(self) -> None:
+        """Category remains None when events[] has no tags."""
+        data = {
+            "conditionId": "0xtest4",
+            "question": "Will W happen?",
+            "description": "",
+            "clobTokenIds": '["tok1", "tok2"]',
+            "outcomes": '["Yes", "No"]',
+            "outcomePrices": '["0.5", "0.5"]',
+            "volume24hr": 0.0,
+            "liquidityNum": 0.0,
+            "events": [{"tags": None}],
+        }
+        market = Market(**data)
+        assert market.category is None
+
 
 # ---------------------------------------------------------------------------
 # Test 2: GammaClient.fetch_active_markets returns list of Market objects
@@ -249,7 +333,7 @@ class TestFetchMarketByCondition:
 
         mock_get.assert_called_once_with(
             "/markets",
-            params={"condition_id": "cond_xyz"},
+            params={"condition_ids": "cond_xyz"},
         )
 
     async def test_fetch_market_by_condition_populates_winning_outcome(self) -> None:

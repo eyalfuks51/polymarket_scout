@@ -4,7 +4,7 @@ Provides FilterResult and run_structural_filters() that enforce v2.0 thresholds:
   - Probability band: 10-90%
   - Minimum liquidity: $50,000
   - Resolution window: 7-90 days
-  - Allowed categories: politics, geopolitics
+  - Allowed categories: politics, geopolitics, elections, world, foreign-policy, and related
 
 Collects ALL rejection reasons (no short-circuit) following the RulesEngine
 pattern from scout/analysis/rules.py.
@@ -43,7 +43,31 @@ class FilterConfig:
     min_days_to_resolution: int = 7
     max_days_to_resolution: int = 90
     allowed_categories: list[str] = field(
-        default_factory=lambda: ["politics", "geopolitics"]
+        default_factory=lambda: [
+            # Core politics tags (Gamma API tag slugs — case-insensitive match)
+            "politics",
+            "geopolitics",
+            # US elections
+            "elections",
+            "midterms",
+            "us-presidential-election",
+            "global-elections",
+            "world-elections",
+            "senate-elections",
+            "primary-elections",
+            # World / international affairs
+            "world",
+            "world-affairs",
+            "foreign-policy",
+            "macro-geopolitics",
+            "middle-east",
+            "military-action",
+            # US political institutions
+            "congress",
+            "supreme-court",
+            "us-government",
+            "trump-presidency",
+        ]
     )
     min_description_length: int = 50  # For ambiguity check (DATA-04)
 
