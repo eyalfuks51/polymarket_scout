@@ -67,6 +67,7 @@ def compute_fair_value(
     db_path: str | None = None,
     conn=None,  # sqlite3.Connection | None
     horizon: int | None = None,
+    market_question: str | None = None,
 ) -> FairValueResult:
     """Compute fair value for a market.
 
@@ -79,39 +80,53 @@ def compute_fair_value(
         horizon: Calibration horizon in days (7, 14, 30, or 60). When None (default),
             uses last_traded_price for full backwards compatibility. When specified,
             uses prices captured at that many days before market resolution.
+        market_question: Market question text for subcategory classification.
+            When bucket-level calibration data is insufficient, enables fallback
+            to subcategory-specific base rate (e.g., elections ~20% vs overall ~27%).
 
     Returns:
         FairValueResult with fair_value, base_rate, llm_adjustment, edge,
         edge_sufficient, and confidence_note.
     """
     # --- Step 1: Look up base rate from calibration DB ---
-    yes_rate, sample_count = get_base_rate(
-        market_price, db_path=db_path, conn=conn, horizon=horizon
+    yes_rate, sample_count, source = get_base_rate(
+        market_price, db_path=db_path, conn=conn, horizon=horizon,
+        market_question=market_question,
     )
+
+    bucket_lower = int(market_price * 100) // 10 * 10
+    bucket_label = f"{bucket_lower}-{bucket_lower + 10}%"
+    horizon_note = f" at {horizon} days before resolution" if horizon is not None else ""
 
     if yes_rate is None:
         # Fallback: use market_price as base_rate, set warning note
         base_rate = market_price
-        bucket_lower = int(market_price * 100) // 10 * 10
-        bucket_label = f"{bucket_lower}-{bucket_lower + 10}%"
-        horizon_note = f" at {horizon} days before resolution" if horizon is not None else ""
         confidence_note = (
             f"No historical data available for {bucket_label} bucket{horizon_note} "
             f"(market_price={market_price:.1%} used as fallback base rate). "
             "Warning: calibration data absent — estimate unreliable."
         )
-    else:
+    elif source == "bucket":
         base_rate = yes_rate
-        # Determine bucket label from market_price
-        bucket_lower = int(market_price * 100) // 10 * 10
-        bucket_label = f"{bucket_lower}-{bucket_lower + 10}%"
-        if horizon is not None:
-            horizon_note = f" at {horizon} days before resolution"
-        else:
-            horizon_note = ""
         confidence_note = (
             f"Base rate from {sample_count} historical markets in {bucket_label} bucket"
             f"{horizon_note} (yes_rate={yes_rate:.1%})."
+        )
+    elif source == "subcategory":
+        from scout.base_rates import classify_subcategory
+        subcat = classify_subcategory(market_question or "")
+        base_rate = yes_rate
+        confidence_note = (
+            f"Category base rate from {sample_count} '{subcat}' markets "
+            f"(yes_rate={yes_rate:.1%}). Bucket {bucket_label}{horizon_note} "
+            f"has insufficient data — using subcategory fallback."
+        )
+    else:  # source == "category"
+        base_rate = yes_rate
+        confidence_note = (
+            f"Overall politics base rate from {sample_count} markets "
+            f"(yes_rate={yes_rate:.1%}). Bucket {bucket_label}{horizon_note} "
+            f"has insufficient data — using category-wide fallback."
         )
 
     # --- Step 2: Clamp LLM adjustment to ±10pp ---

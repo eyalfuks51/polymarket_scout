@@ -115,6 +115,7 @@ async def analyze_market(url_or_id: str) -> AnalysisReport:
     fv_result = compute_fair_value(
         market.market_price,
         llm_adjustment=context.llm_adjustment,
+        market_question=market.question,
     )
     logger.info(
         "analyze_market: fair_value=%.3f edge=%.3f edge_sufficient=%s",
@@ -200,7 +201,20 @@ async def _scan_markets_impl(
     """
     import os
 
+    from scout.base_rates import reconstruct_horizon_prices, snapshot_active_markets
     from scout.notifications.telegram import TelegramNotifier
+
+    # Snapshot active market prices for future calibration (non-fatal)
+    try:
+        snapshot_count = await snapshot_active_markets(max_pages=50)
+        if snapshot_count > 0:
+            logger.info("scan_markets: snapshotted %d active market prices", snapshot_count)
+        # Reconstruct horizon prices for any newly-resolved markets
+        reconstructed = reconstruct_horizon_prices()
+        if reconstructed > 0:
+            logger.info("scan_markets: reconstructed horizons for %d markets", reconstructed)
+    except Exception:  # noqa: BLE001
+        logger.warning("scan_markets: price snapshot failed — continuing scan")
 
     # Create Telegram notifier once at scan start (non-fatal if unconfigured)
     _tg_token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
@@ -245,6 +259,7 @@ async def _scan_markets_impl(
             fv_result = compute_fair_value(
                 market.market_price,
                 llm_adjustment=context.llm_adjustment,
+                market_question=market.question,
             )
         except Exception:
             logger.warning(

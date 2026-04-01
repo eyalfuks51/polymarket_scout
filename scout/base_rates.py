@@ -81,6 +81,9 @@ _CLOB_BASE_URL = "https://clob.polymarket.com"
 # Supported calibration horizons in days
 _VALID_HORIZONS = frozenset([1, 7, 14, 30, 60])
 
+# Minimum bucket sample size — below this, fall back to category base rate
+_MIN_BUCKET_SAMPLE = 10
+
 # Map horizon days -> resolved_markets column name
 _HORIZON_COLUMN: dict[int, str] = {
     1: "price_at_1d",
@@ -124,6 +127,42 @@ class BaseBucket:
     count: int   # total resolved markets in bucket
     yes_count: int  # markets that resolved YES
     yes_rate: float | None  # yes_count / count, or None if count == 0
+
+
+@dataclass
+class CategoryBaseRate:
+    """Overall YES resolution rate for a category of politics markets."""
+
+    category: str          # "all", "elections", "conflict", "leadership", "other"
+    yes_rate: float        # empirical YES resolution rate
+    count: int             # total resolved markets
+    yes_count: int         # markets that resolved YES
+
+
+# Keyword patterns for subcategory classification
+_SUBCATEGORY_KEYWORDS: dict[str, list[str]] = {
+    "elections": [
+        "elect", "win the", "nominee", "primary", "vote", "ballot",
+        "caucus", "runoff", "parliamentary",
+    ],
+    "conflict": [
+        "war", "invade", "invasion", "military", "nato", "sanction",
+        "strike", "troops", "ceasefire", "annex",
+    ],
+    "leadership": [
+        "resign", "impeach", "cabinet", "approval", "out by",
+        "removed", "step down",
+    ],
+}
+
+
+def classify_subcategory(question: str) -> str:
+    """Classify a market question into a politics subcategory."""
+    q = question.lower()
+    for subcat, keywords in _SUBCATEGORY_KEYWORDS.items():
+        if any(kw in q for kw in keywords):
+            return subcat
+    return "other"
 
 
 # ---------------------------------------------------------------------------
@@ -294,14 +333,12 @@ async def _fetch_resolved_page(
             if resolution is None:
                 continue  # Not clearly resolved
 
-            # Skip markets with no lastTradePrice (pre-CLOB era, no reliable price data)
+            # Extract lastTradePrice — may be 0 for recently-settled markets
             last_trade = mraw.get("lastTradePrice") or 0
             try:
                 last_trade = float(last_trade)
             except (ValueError, TypeError):
                 last_trade = 0.0
-            if last_trade == 0.0:
-                continue
 
             # Inject fields for Market model compatibility
             mraw_copy = dict(mraw)
@@ -309,8 +346,13 @@ async def _fetch_resolved_page(
             mraw_copy["category"] = category
             # Override outcomePrices with lastTradePrice for the YES token so that
             # Market.tokens[0].price reflects the pre-settlement price, not 0/1.
-            no_price = round(1.0 - last_trade, 6)
-            mraw_copy["outcomePrices"] = json.dumps([str(last_trade), str(no_price)])
+            # When lastTradePrice is 0, use 0.5 placeholder — actual price comes
+            # from price_at_1d via CLOB API.
+            display_price = last_trade if last_trade > 0.0 else 0.5
+            no_price = round(1.0 - display_price, 6)
+            mraw_copy["outcomePrices"] = json.dumps(
+                [str(display_price), str(no_price)]
+            )
 
             try:
                 market = Market.model_validate(mraw_copy)
@@ -558,8 +600,15 @@ async def collect_resolved_markets(
         conn = _get_db(db_path=db_path)
 
     inserted = 0
+    updated = 0
     limit = 100
     now = datetime.now(UTC).isoformat()
+
+    # Track existing condition_ids to distinguish inserts from updates
+    existing_ids = {
+        row[0]
+        for row in conn.execute("SELECT condition_id FROM resolved_markets").fetchall()
+    }
 
     async with httpx.AsyncClient(timeout=30.0) as http:
         for page in range(max_pages):
@@ -598,11 +647,18 @@ async def collect_resolved_markets(
                 try:
                     cursor = conn.execute(
                         """
-                        INSERT OR IGNORE INTO resolved_markets
+                        INSERT INTO resolved_markets
                         (condition_id, question, final_resolution, last_traded_price,
                          category, end_date, collected_at, clob_token_id,
                          price_at_1d, price_at_7d, price_at_14d, price_at_30d, price_at_60d)
                         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                        ON CONFLICT(condition_id) DO UPDATE SET
+                            clob_token_id = COALESCE(resolved_markets.clob_token_id, excluded.clob_token_id),
+                            price_at_1d = COALESCE(resolved_markets.price_at_1d, excluded.price_at_1d),
+                            price_at_7d = COALESCE(resolved_markets.price_at_7d, excluded.price_at_7d),
+                            price_at_14d = COALESCE(resolved_markets.price_at_14d, excluded.price_at_14d),
+                            price_at_30d = COALESCE(resolved_markets.price_at_30d, excluded.price_at_30d),
+                            price_at_60d = COALESCE(resolved_markets.price_at_60d, excluded.price_at_60d)
                         """,
                         (
                             market.condition_id,
@@ -620,7 +676,11 @@ async def collect_resolved_markets(
                             horizon_prices.get(60),
                         ),
                     )
-                    inserted += cursor.rowcount
+                    if market.condition_id in existing_ids:
+                        updated += cursor.rowcount
+                    else:
+                        inserted += cursor.rowcount
+                        existing_ids.add(market.condition_id)
                 except sqlite3.IntegrityError:
                     pass  # Already exists — idempotent
 
@@ -629,7 +689,7 @@ async def collect_resolved_markets(
     if close_conn:
         conn.close()
 
-    logger.info("Inserted %d new resolved markets.", inserted)
+    logger.info("Inserted %d new, updated %d existing resolved markets.", inserted, updated)
     return inserted
 
 
@@ -728,8 +788,13 @@ def get_base_rate(
     db_path: str | None = None,
     conn: sqlite3.Connection | None = None,
     horizon: int | None = None,
-) -> tuple[float | None, int]:
+    market_question: str | None = None,
+) -> tuple[float | None, int, str]:
     """Look up the empirical YES resolution rate for a market at the given price.
+
+    Uses bucket-level calibration when sufficient data exists (>= 10 markets
+    in bucket). Falls back to category-level base rate when bucket data is
+    insufficient, using subcategory if the market question is provided.
 
     Args:
         price: The YES token price (0.0-1.0 scale).
@@ -737,22 +802,265 @@ def get_base_rate(
         conn: Optional pre-opened SQLite connection (used in tests).
         horizon: Calibration horizon in days (7, 14, 30, or 60). When None (default),
             uses last_traded_price — backwards compatible.
+        market_question: Market question text for subcategory classification.
 
     Returns:
-        (yes_rate, sample_count) — yes_rate is None if insufficient data or
-        price is outside the 10-90% range.
+        (yes_rate, sample_count, source) — yes_rate is None if price is outside
+        the 10-90% range. source is "bucket", "subcategory", "category", or "none".
     """
     if price < 0.10 or price >= 0.90:
-        return (None, 0)
+        return (None, 0, "none")
 
     buckets = compute_base_rate_table(db_path=db_path, conn=conn, horizon=horizon)
     bucket_lower = int(price * 100) // 10 * 10
 
     for bucket in buckets:
         if bucket.lower == bucket_lower:
-            return (bucket.yes_rate, bucket.count)
+            if bucket.count >= _MIN_BUCKET_SAMPLE and bucket.yes_rate is not None:
+                return (bucket.yes_rate, bucket.count, "bucket")
+            break
 
-    return (None, 0)
+    # Fallback: category-level base rate
+    cat_rates = get_category_base_rates(db_path=db_path, conn=conn)
+
+    # Try subcategory first if question provided
+    if market_question:
+        subcat = classify_subcategory(market_question)
+        subcat_rate = cat_rates.get(subcat)
+        if subcat_rate and subcat_rate.count >= _MIN_BUCKET_SAMPLE:
+            return (subcat_rate.yes_rate, subcat_rate.count, "subcategory")
+
+    # Fall back to overall category rate
+    all_rate = cat_rates.get("all")
+    if all_rate and all_rate.count > 0:
+        return (all_rate.yes_rate, all_rate.count, "category")
+
+    return (None, 0, "none")
+
+
+def get_category_base_rates(
+    db_path: str | None = None,
+    conn: sqlite3.Connection | None = None,
+) -> dict[str, CategoryBaseRate]:
+    """Compute overall and per-subcategory YES resolution rates.
+
+    Returns a dict keyed by subcategory name ("all", "elections", "conflict",
+    "leadership", "other") with CategoryBaseRate values.
+    """
+    close_conn = conn is None
+    if conn is None:
+        conn = _get_db(db_path=db_path)
+
+    rows = conn.execute(
+        "SELECT question, final_resolution FROM resolved_markets"
+    ).fetchall()
+
+    if close_conn:
+        conn.close()
+
+    # Accumulate counts: {subcategory: [total, yes_count]}
+    accum: dict[str, list[int]] = {"all": [0, 0]}
+    for question, resolution in rows:
+        subcat = classify_subcategory(question)
+        if subcat not in accum:
+            accum[subcat] = [0, 0]
+        accum[subcat][0] += 1
+        if resolution == "YES":
+            accum[subcat][1] += 1
+        accum["all"][0] += 1
+        if resolution == "YES":
+            accum["all"][1] += 1
+
+    result: dict[str, CategoryBaseRate] = {}
+    for cat, (total, yes_count) in accum.items():
+        result[cat] = CategoryBaseRate(
+            category=cat,
+            yes_rate=yes_count / total if total > 0 else 0.0,
+            count=total,
+            yes_count=yes_count,
+        )
+
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Snapshot collection for active markets
+# ---------------------------------------------------------------------------
+
+
+async def snapshot_active_markets(
+    db_path: str | None = None,
+    conn: sqlite3.Connection | None = None,
+    max_pages: int = 50,
+) -> int:
+    """Snapshot current YES prices for all active politics/geopolitics markets.
+
+    Stores a daily snapshot in market_snapshots table. When these markets
+    eventually resolve, their horizon prices can be reconstructed from
+    snapshots taken X days before resolution.
+
+    Returns:
+        Number of snapshots inserted.
+    """
+    close_conn = conn is None
+    if conn is None:
+        conn = _get_db(db_path=db_path)
+
+    today = datetime.now(UTC).strftime("%Y-%m-%d")
+    inserted = 0
+
+    async with httpx.AsyncClient(timeout=30.0) as http:
+        for page in range(max_pages):
+            offset = page * 100
+            try:
+                response = await http.get(
+                    f"{_GAMMA_BASE_URL}/events",
+                    params={
+                        "closed": "false",
+                        "limit": "100",
+                        "offset": str(offset),
+                    },
+                )
+                response.raise_for_status()
+            except httpx.HTTPError:
+                logger.warning("snapshot: HTTP error at page %d — stopping.", page)
+                break
+
+            raw = response.json()
+            if not isinstance(raw, list) or len(raw) == 0:
+                break
+
+            for event in raw:
+                if not isinstance(event, dict) or not _is_politics_event(event):
+                    continue
+
+                for mraw in event.get("markets", []) or []:
+                    if not isinstance(mraw, dict):
+                        continue
+
+                    condition_id = mraw.get("conditionId")
+                    if not condition_id:
+                        continue
+
+                    # Extract YES price from outcomePrices
+                    prices = _parse_outcome_prices(
+                        mraw.get("outcomePrices", "[]")
+                    )
+                    if not prices:
+                        continue
+
+                    yes_price = prices[0]
+                    # Skip markets at extreme prices (already settled or near-certainty)
+                    if yes_price < 0.01 or yes_price > 0.99:
+                        continue
+
+                    try:
+                        cursor = conn.execute(
+                            """
+                            INSERT OR IGNORE INTO market_snapshots
+                            (condition_id, snapshot_date, yes_price)
+                            VALUES (?, ?, ?)
+                            """,
+                            (condition_id, today, yes_price),
+                        )
+                        inserted += cursor.rowcount
+                    except sqlite3.IntegrityError:
+                        pass  # Already snapshotted today
+
+            conn.commit()
+
+    logger.info("Snapshotted %d active politics markets for %s.", inserted, today)
+
+    if close_conn:
+        conn.close()
+
+    return inserted
+
+
+def reconstruct_horizon_prices(
+    db_path: str | None = None,
+    conn: sqlite3.Connection | None = None,
+) -> int:
+    """Reconstruct horizon prices for resolved markets using snapshot history.
+
+    When a market resolves, looks up snapshots taken 1/7/14/30/60 days before
+    end_date and fills in the corresponding price_at_Xd columns.
+
+    Returns:
+        Number of markets updated.
+    """
+    close_conn = conn is None
+    if conn is None:
+        conn = _get_db(db_path=db_path)
+
+    # Find resolved markets that have snapshots but missing horizon prices
+    markets = conn.execute(
+        """
+        SELECT rm.condition_id, rm.end_date
+        FROM resolved_markets rm
+        WHERE rm.end_date IS NOT NULL
+          AND (rm.price_at_1d IS NULL OR rm.price_at_7d IS NULL
+               OR rm.price_at_14d IS NULL OR rm.price_at_30d IS NULL
+               OR rm.price_at_60d IS NULL)
+          AND EXISTS (
+              SELECT 1 FROM market_snapshots ms
+              WHERE ms.condition_id = rm.condition_id
+          )
+        """
+    ).fetchall()
+
+    if not markets:
+        if close_conn:
+            conn.close()
+        return 0
+
+    updated = 0
+    for condition_id, end_date_str in markets:
+        try:
+            end_date = datetime.fromisoformat(end_date_str.replace("Z", "+00:00"))
+        except (ValueError, AttributeError):
+            continue
+
+        any_filled = False
+        for horizon_days, col_name in _HORIZON_COLUMN.items():
+            # Check if this column is already filled
+            current = conn.execute(
+                f"SELECT {col_name} FROM resolved_markets WHERE condition_id = ?",  # noqa: S608
+                (condition_id,),
+            ).fetchone()
+            if current and current[0] is not None:
+                continue
+
+            # Look for snapshot closest to (end_date - horizon_days)
+            target_date = (end_date - timedelta(days=horizon_days)).strftime("%Y-%m-%d")
+            # Allow ±1 day tolerance
+            snapshot = conn.execute(
+                """
+                SELECT yes_price FROM market_snapshots
+                WHERE condition_id = ?
+                  AND snapshot_date BETWEEN date(?, '-1 day') AND date(?, '+1 day')
+                ORDER BY ABS(julianday(snapshot_date) - julianday(?))
+                LIMIT 1
+                """,
+                (condition_id, target_date, target_date, target_date),
+            ).fetchone()
+
+            if snapshot:
+                conn.execute(
+                    f"UPDATE resolved_markets SET {col_name} = ? WHERE condition_id = ?",  # noqa: S608
+                    (snapshot[0], condition_id),
+                )
+                any_filled = True
+
+        if any_filled:
+            updated += 1
+
+    conn.commit()
+    if close_conn:
+        conn.close()
+
+    logger.info("Reconstructed horizon prices for %d markets from snapshots.", updated)
+    return updated
 
 
 # ---------------------------------------------------------------------------
@@ -850,6 +1158,77 @@ def show_cmd(horizon: str) -> None:
         console.print(
             "[yellow]No data yet. Run `py -m scout.base_rates collect` first.[/yellow]"
         )
+
+    # Always show category base rates as context
+    cat_rates = get_category_base_rates()
+    if cat_rates.get("all") and cat_rates["all"].count > 0:
+        console.print()
+        cat_table = Table(
+            title="Category Base Rates (fallback when bucket n < 10)",
+            show_header=True,
+            header_style="bold",
+        )
+        cat_table.add_column("Category", style="cyan", width=15)
+        cat_table.add_column("Markets", justify="right", width=9)
+        cat_table.add_column("YES Rate", justify="right", width=10)
+
+        for cat_name in ["all", "elections", "conflict", "leadership", "other"]:
+            cr = cat_rates.get(cat_name)
+            if cr and cr.count > 0:
+                style = "green" if cr.count >= _MIN_BUCKET_SAMPLE else ""
+                cat_table.add_row(
+                    cr.category,
+                    str(cr.count),
+                    f"{cr.yes_rate:.1%}",
+                    style=style,
+                )
+
+        console.print(cat_table)
+
+
+@base_rates_cli.command("snapshot-prices")
+@click.option("--max-pages", default=50, help="Maximum API pages to fetch.")
+def snapshot_prices_cmd(max_pages: int) -> None:
+    """Snapshot current YES prices for active politics markets."""
+    console.print("[bold]Snapshotting active politics market prices...[/bold]")
+    count = asyncio.run(snapshot_active_markets(max_pages=max_pages))
+    console.print(f"[green]Recorded {count} market price snapshots[/green]")
+
+    # Reconstruct horizon prices for any newly-resolved markets
+    reconstructed = reconstruct_horizon_prices()
+    if reconstructed > 0:
+        console.print(
+            f"[green]Reconstructed horizon prices for {reconstructed} "
+            f"resolved markets from snapshots[/green]"
+        )
+
+
+@base_rates_cli.command("stats")
+def stats_cmd() -> None:
+    """Show calibration data statistics."""
+    conn = _get_db()
+
+    total = conn.execute("SELECT COUNT(*) FROM resolved_markets").fetchone()[0]
+    yes = conn.execute(
+        "SELECT COUNT(*) FROM resolved_markets WHERE final_resolution='YES'"
+    ).fetchone()[0]
+    snapshots = conn.execute("SELECT COUNT(*) FROM market_snapshots").fetchone()[0]
+    snapshot_markets = conn.execute(
+        "SELECT COUNT(DISTINCT condition_id) FROM market_snapshots"
+    ).fetchone()[0]
+
+    console.print(f"[bold]Resolved markets:[/bold] {total}")
+    console.print(f"[bold]YES resolutions:[/bold] {yes} ({yes/total*100:.1f}%)" if total > 0 else "")
+    console.print(f"[bold]Price snapshots:[/bold] {snapshots} across {snapshot_markets} markets")
+
+    # Show category breakdown
+    cat_rates = get_category_base_rates(conn=conn)
+    for cat_name in ["elections", "conflict", "leadership", "other"]:
+        cr = cat_rates.get(cat_name)
+        if cr:
+            console.print(f"  {cat_name}: {cr.count} markets, {cr.yes_rate:.1%} YES")
+
+    conn.close()
 
 
 if __name__ == "__main__":

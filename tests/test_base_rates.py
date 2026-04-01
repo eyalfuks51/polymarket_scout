@@ -11,12 +11,16 @@ import pytest
 
 from scout.base_rates import (
     BaseBucket,
+    CategoryBaseRate,
     ResolvedMarket,
     _get_db,
     backfill_horizon_prices,
+    classify_subcategory,
     collect_resolved_markets,
     compute_base_rate_table,
     get_base_rate,
+    get_category_base_rates,
+    reconstruct_horizon_prices,
 )
 
 
@@ -546,30 +550,30 @@ class TestGetBaseRate:
         for i in range(3):
             _insert_market(conn, f"cond_{i}", f"Q{i}", "YES", 0.65)
 
-        rate, count = get_base_rate(0.65, conn=conn)
+        rate, count, _source = get_base_rate(0.65, conn=conn)
         assert count == 3
         assert rate == 1.0
 
     def test_returns_none_for_empty_bucket(self) -> None:
         conn = _make_in_memory_db()
-        rate, count = get_base_rate(0.65, conn=conn)
+        rate, count, _source = get_base_rate(0.65, conn=conn)
         assert rate is None
         assert count == 0
 
     def test_returns_none_outside_10_90_range(self) -> None:
         conn = _make_in_memory_db()
         # Even if there's data, price below 10% is out of range
-        rate, count = get_base_rate(0.05, conn=conn)
+        rate, count, _source = get_base_rate(0.05, conn=conn)
         assert rate is None
         assert count == 0
 
-        rate, count = get_base_rate(0.95, conn=conn)
+        rate, count, _source = get_base_rate(0.95, conn=conn)
         assert rate is None
         assert count == 0
 
     def test_boundary_price_0_10_excluded(self) -> None:
         conn = _make_in_memory_db()
-        rate, count = get_base_rate(0.10, conn=conn)
+        rate, count, _source = get_base_rate(0.10, conn=conn)
         # 0.10 maps to bucket lower=10 which IS in range (10-20)
         assert count == 0  # No data, but valid bucket
 
@@ -579,7 +583,7 @@ class TestGetBaseRate:
         _insert_market(conn, "cond_2", "Q2", "NO", 0.55)
         _insert_market(conn, "cond_3", "Q3", "YES", 0.55)
 
-        rate, count = get_base_rate(0.55, conn=conn)
+        rate, count, _source = get_base_rate(0.55, conn=conn)
         assert count == 3
         assert abs(rate - 2 / 3) < 0.001
 
@@ -823,7 +827,7 @@ class TestGetBaseRateHorizon:
         for i in range(3):
             _insert_market(conn, f"cond_{i}", f"Q{i}", "YES", 0.80, price_at_14d=0.65)
 
-        rate, count = get_base_rate(0.65, conn=conn, horizon=14)
+        rate, count, _source = get_base_rate(0.65, conn=conn, horizon=14)
         assert count == 3
         assert rate == 1.0
 
@@ -832,7 +836,7 @@ class TestGetBaseRateHorizon:
         _insert_market(conn, "c1", "Q1", "YES", 0.80, price_at_30d=0.65)
         _insert_market(conn, "c2", "Q2", "NO", 0.80, price_at_30d=0.65)
 
-        rate, count = get_base_rate(0.65, conn=conn, horizon=30)
+        rate, count, _source = get_base_rate(0.65, conn=conn, horizon=30)
         assert count == 2
         assert abs(rate - 0.5) < 0.001
 
@@ -841,25 +845,26 @@ class TestGetBaseRateHorizon:
         conn = _make_in_memory_db()
         _insert_market(conn, "cond_1", "Q1", "YES", 0.65)
 
-        rate_default, count_default = get_base_rate(0.65, conn=conn)
-        rate_none, count_none = get_base_rate(0.65, conn=conn, horizon=None)
+        rate_default, count_default, _s1 = get_base_rate(0.65, conn=conn)
+        rate_none, count_none, _s2 = get_base_rate(0.65, conn=conn, horizon=None)
 
         assert rate_default == rate_none
         assert count_default == count_none
 
     def test_horizon_returns_none_for_out_of_range_price(self) -> None:
         conn = _make_in_memory_db()
-        rate, count = get_base_rate(0.05, conn=conn, horizon=14)
+        rate, count, _source = get_base_rate(0.05, conn=conn, horizon=14)
         assert rate is None
         assert count == 0
 
-    def test_horizon_empty_bucket_returns_none(self) -> None:
+    def test_horizon_empty_bucket_falls_back_to_category(self) -> None:
         conn = _make_in_memory_db()
-        # Only data in 30d horizon for 40-50 bucket, not 60-70
+        # Only data in 14d horizon for 40-50 bucket, not 60-70
         _insert_market(conn, "c1", "Q1", "YES", 0.80, price_at_14d=0.45)
-        rate, count = get_base_rate(0.65, conn=conn, horizon=14)
-        assert rate is None
-        assert count == 0
+        rate, count, source = get_base_rate(0.65, conn=conn, horizon=14)
+        # Falls back to category rate (1 market, all YES)
+        assert rate is not None
+        assert source == "category"
 
 
 # ---------------------------------------------------------------------------
@@ -918,4 +923,140 @@ class TestBackfillHorizonPrices:
             price_at_60d=0.50,
         )
         updated = await backfill_horizon_prices(conn=conn)
+        assert updated == 0
+
+
+# ---------------------------------------------------------------------------
+# classify_subcategory
+# ---------------------------------------------------------------------------
+
+class TestClassifySubcategory:
+    def test_elections(self) -> None:
+        assert classify_subcategory("Will Trump win the 2024 election?") == "elections"
+        assert classify_subcategory("Who will be the Republican nominee?") == "elections"
+
+    def test_conflict(self) -> None:
+        assert classify_subcategory("Will NATO invoke Article 5?") == "conflict"
+        assert classify_subcategory("US military strike on Iran?") == "conflict"
+
+    def test_leadership(self) -> None:
+        assert classify_subcategory("Will Biden resign before 2025?") == "leadership"
+        assert classify_subcategory("Trump cabinet member out by March?") == "leadership"
+
+    def test_other(self) -> None:
+        assert classify_subcategory("Will Bitcoin hit $100K?") == "other"
+        assert classify_subcategory("GDP growth above 3%?") == "other"
+
+
+# ---------------------------------------------------------------------------
+# get_category_base_rates
+# ---------------------------------------------------------------------------
+
+class TestGetCategoryBaseRates:
+    def test_returns_all_category(self) -> None:
+        conn = _make_in_memory_db()
+        _insert_market(conn, "c1", "Will Trump win the election?", "YES", 0.65)
+        _insert_market(conn, "c2", "Will Biden resign?", "NO", 0.45)
+        _insert_market(conn, "c3", "GDP question?", "YES", 0.55)
+
+        rates = get_category_base_rates(conn=conn)
+        assert "all" in rates
+        assert rates["all"].count == 3
+        assert rates["all"].yes_count == 2
+        assert abs(rates["all"].yes_rate - 2 / 3) < 0.001
+
+    def test_returns_subcategories(self) -> None:
+        conn = _make_in_memory_db()
+        _insert_market(conn, "c1", "Will Trump win the election?", "YES", 0.65)
+        _insert_market(conn, "c2", "Will NATO strike?", "NO", 0.45)
+
+        rates = get_category_base_rates(conn=conn)
+        assert rates["elections"].count == 1
+        assert rates["elections"].yes_rate == 1.0
+        assert rates["conflict"].count == 1
+        assert rates["conflict"].yes_rate == 0.0
+
+
+# ---------------------------------------------------------------------------
+# get_base_rate with category fallback
+# ---------------------------------------------------------------------------
+
+class TestGetBaseRateCategoryFallback:
+    def test_bucket_with_sufficient_data_returns_bucket(self) -> None:
+        conn = _make_in_memory_db()
+        # Insert 12 markets in 60-70% bucket (above threshold of 10)
+        for i in range(12):
+            res = "YES" if i < 8 else "NO"
+            _insert_market(conn, f"c{i}", f"Q{i}", res, 0.65)
+
+        rate, count, source = get_base_rate(0.65, conn=conn)
+        assert source == "bucket"
+        assert count == 12
+        assert abs(rate - 8 / 12) < 0.001
+
+    def test_bucket_below_threshold_falls_back_to_subcategory(self) -> None:
+        conn = _make_in_memory_db()
+        # 3 markets in 60-70% bucket (below threshold)
+        for i in range(3):
+            _insert_market(conn, f"c{i}", f"Will Trump win election {i}?", "YES", 0.65)
+        # 15 more election markets in other buckets to build subcategory data
+        for i in range(15):
+            _insert_market(conn, f"bg{i}", f"Will X win the election {i}?", "NO", 0.25)
+
+        rate, count, source = get_base_rate(
+            0.65, conn=conn, market_question="Will Biden win the election?"
+        )
+        assert source == "subcategory"
+        assert count == 18  # All election markets
+
+    def test_falls_back_to_overall_category(self) -> None:
+        conn = _make_in_memory_db()
+        # 5 markets in bucket (below threshold), no subcategory match
+        for i in range(5):
+            _insert_market(conn, f"c{i}", f"Random question {i}", "YES", 0.65)
+        # 20 more markets in other buckets
+        for i in range(20):
+            _insert_market(conn, f"bg{i}", f"Another question {i}", "NO", 0.25)
+
+        rate, count, source = get_base_rate(0.65, conn=conn)
+        assert source == "category"
+        assert count == 25  # All markets
+
+
+# ---------------------------------------------------------------------------
+# reconstruct_horizon_prices
+# ---------------------------------------------------------------------------
+
+class TestReconstructHorizonPrices:
+    def test_reconstructs_from_snapshots(self) -> None:
+        conn = _make_in_memory_db()
+        # Insert a resolved market
+        _insert_market(
+            conn, "cond_1", "Q1", "YES", 0.65,
+            end_date="2025-06-15T00:00:00",
+        )
+        # Insert snapshots at various days before end_date
+        conn.execute(
+            "INSERT INTO market_snapshots (condition_id, snapshot_date, yes_price) VALUES (?, ?, ?)",
+            ("cond_1", "2025-06-14", 0.72),  # 1d before
+        )
+        conn.execute(
+            "INSERT INTO market_snapshots (condition_id, snapshot_date, yes_price) VALUES (?, ?, ?)",
+            ("cond_1", "2025-06-08", 0.61),  # 7d before
+        )
+        conn.commit()
+
+        updated = reconstruct_horizon_prices(conn=conn)
+        assert updated == 1
+
+        row = conn.execute(
+            "SELECT price_at_1d, price_at_7d FROM resolved_markets WHERE condition_id='cond_1'"
+        ).fetchone()
+        assert row[0] == pytest.approx(0.72)
+        assert row[1] == pytest.approx(0.61)
+
+    def test_no_snapshots_returns_zero(self) -> None:
+        conn = _make_in_memory_db()
+        _insert_market(conn, "cond_1", "Q1", "YES", 0.65)
+        updated = reconstruct_horizon_prices(conn=conn)
         assert updated == 0

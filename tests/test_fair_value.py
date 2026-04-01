@@ -27,15 +27,21 @@ from scout.fair_value import (
 
 def _compute(
     market_price: float,
-    base_rate_return: tuple[float | None, int],
+    base_rate_return: tuple[float | None, int] | tuple[float | None, int, str],
     llm_adjustment: float | None = None,
     horizon: int | None = None,
 ) -> FairValueResult:
     """Call compute_fair_value with a patched get_base_rate.
 
     Patches scout.fair_value.get_base_rate so no DB is needed in tests.
+    Accepts 2-tuple (old format) or 3-tuple (new format with source).
     """
-    with patch("scout.fair_value.get_base_rate", return_value=base_rate_return):
+    # Normalize to 3-tuple — default source to "bucket" for old-style tests
+    if len(base_rate_return) == 2:
+        normalized = (*base_rate_return, "bucket" if base_rate_return[0] is not None else "none")
+    else:
+        normalized = base_rate_return
+    with patch("scout.fair_value.get_base_rate", return_value=normalized):
         return compute_fair_value(
             market_price, llm_adjustment=llm_adjustment, horizon=horizon
         )
@@ -239,7 +245,7 @@ class TestComputeFairValueIntegration:
 class TestComputeFairValueHorizon:
     def test_horizon_14_passes_to_get_base_rate(self):
         """compute_fair_value(horizon=14) passes horizon=14 to get_base_rate."""
-        with patch("scout.fair_value.get_base_rate", return_value=(0.613, 47)) as mock_get:
+        with patch("scout.fair_value.get_base_rate", return_value=(0.613, 47, "bucket")) as mock_get:
             compute_fair_value(0.65, horizon=14)
         mock_get.assert_called_once()
         call_kwargs = mock_get.call_args
@@ -247,7 +253,7 @@ class TestComputeFairValueHorizon:
 
     def test_horizon_none_passes_none_to_get_base_rate(self):
         """compute_fair_value(horizon=None) passes horizon=None (backwards compat)."""
-        with patch("scout.fair_value.get_base_rate", return_value=(0.62, 47)) as mock_get:
+        with patch("scout.fair_value.get_base_rate", return_value=(0.62, 47, "bucket")) as mock_get:
             compute_fair_value(0.65, horizon=None)
         mock_get.assert_called_once()
         call_kwargs = mock_get.call_args
