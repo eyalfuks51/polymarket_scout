@@ -58,6 +58,7 @@ def _insert_market(
     category: str = "politics",
     end_date: str = "2025-01-01T00:00:00",
     collected_at: str = "2025-01-02T00:00:00",
+    price_at_1d: float | None = None,
     price_at_7d: float | None = None,
     price_at_14d: float | None = None,
     price_at_30d: float | None = None,
@@ -71,12 +72,12 @@ def _insert_market(
             """
             INSERT OR IGNORE INTO resolved_markets
             (condition_id, question, final_resolution, last_traded_price, category,
-             end_date, collected_at, clob_token_id, price_at_7d, price_at_14d,
+             end_date, collected_at, clob_token_id, price_at_1d, price_at_7d, price_at_14d,
              price_at_30d, price_at_60d)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             (condition_id, question, final_resolution, last_traded_price, category,
-             end_date, collected_at, clob_token_id, price_at_7d, price_at_14d,
+             end_date, collected_at, clob_token_id, price_at_1d, price_at_7d, price_at_14d,
              price_at_30d, price_at_60d),
         )
     else:
@@ -592,6 +593,7 @@ class TestMultiHorizonSchema:
         """_get_db on :memory: creates all four horizon price columns."""
         conn = _get_db(":memory:")
         col_names = {row[1] for row in conn.execute("PRAGMA table_info(resolved_markets)").fetchall()}
+        assert "price_at_1d" in col_names
         assert "price_at_7d" in col_names
         assert "price_at_14d" in col_names
         assert "price_at_30d" in col_names
@@ -771,6 +773,44 @@ class TestComputeBaseRateTableHorizon:
         assert total_none == 2  # Both markets for last_traded_price
         assert total_14 == 1   # Only market with price_at_14d
 
+    def test_horizon_1_uses_price_at_1d_column(self) -> None:
+        """horizon=1 uses price_at_1d column for calibration."""
+        conn = _make_in_memory_db()
+        _insert_market(
+            conn, "cond_1d", "Q 1d", "YES", 1.0,
+            price_at_1d=0.65,
+        )
+        buckets = compute_base_rate_table(conn=conn, horizon=1)
+        bucket_60 = next(b for b in buckets if b.lower == 60)
+        assert bucket_60.count == 1  # price_at_1d=0.65 in 60-70
+
+        # horizon=None also uses price_at_1d via COALESCE
+        buckets_default = compute_base_rate_table(conn=conn, horizon=None)
+        bucket_60_default = next(b for b in buckets_default if b.lower == 60)
+        assert bucket_60_default.count == 1
+
+    def test_default_horizon_prefers_price_at_1d_over_settlement_price(self) -> None:
+        """horizon=None uses COALESCE(price_at_1d, last_traded_price), preferring 1d."""
+        conn = _make_in_memory_db()
+        _insert_market(
+            conn, "cond_settle", "Q settle", "YES", 1.0,
+            price_at_1d=0.45,
+        )
+        buckets = compute_base_rate_table(conn=conn, horizon=None)
+        bucket_40 = next(b for b in buckets if b.lower == 40)
+        assert bucket_40.count == 1  # COALESCE picks 0.45, not 1.0
+
+    def test_default_horizon_falls_back_to_last_traded_when_1d_null(self) -> None:
+        """When price_at_1d is NULL, horizon=None falls back to last_traded_price."""
+        conn = _make_in_memory_db()
+        _insert_market(
+            conn, "cond_fallback", "Q fallback", "YES", 0.65,
+            price_at_1d=None,
+        )
+        buckets = compute_base_rate_table(conn=conn, horizon=None)
+        bucket_60 = next(b for b in buckets if b.lower == 60)
+        assert bucket_60.count == 1  # Falls back to last_traded_price=0.65
+
     def test_invalid_horizon_raises_value_error(self) -> None:
         conn = _make_in_memory_db()
         with pytest.raises(ValueError, match="Invalid horizon"):
@@ -871,6 +911,7 @@ class TestBackfillHorizonPrices:
             conn, "cond_full", "Full Q", "YES", 0.65,
             clob_token_id="tok_xyz",
             end_date="2025-06-01T00:00:00",
+            price_at_1d=0.63,
             price_at_7d=0.60,
             price_at_14d=0.58,
             price_at_30d=0.55,

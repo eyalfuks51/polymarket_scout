@@ -79,10 +79,11 @@ _BUCKET_LOWERS = [10, 20, 30, 40, 50, 60, 70, 80]
 _CLOB_BASE_URL = "https://clob.polymarket.com"
 
 # Supported calibration horizons in days
-_VALID_HORIZONS = frozenset([7, 14, 30, 60])
+_VALID_HORIZONS = frozenset([1, 7, 14, 30, 60])
 
 # Map horizon days -> resolved_markets column name
 _HORIZON_COLUMN: dict[int, str] = {
+    1: "price_at_1d",
     7: "price_at_7d",
     14: "price_at_14d",
     30: "price_at_30d",
@@ -106,6 +107,7 @@ class ResolvedMarket:
     end_date: str  # ISO format string
     collected_at: str  # ISO format string
     clob_token_id: str | None = None  # YES CLOB token ID (for fetching price history)
+    price_at_1d: float | None = None   # YES price 1 day before resolution
     price_at_7d: float | None = None   # YES price 7 days before resolution
     price_at_14d: float | None = None  # YES price 14 days before resolution
     price_at_30d: float | None = None  # YES price 30 days before resolution
@@ -166,6 +168,7 @@ def _get_db(db_path: str | None = None) -> sqlite3.Connection:
     }
     for col_name, col_type in [
         ("clob_token_id", "TEXT"),
+        ("price_at_1d", "REAL"),
         ("price_at_7d", "REAL"),
         ("price_at_14d", "REAL"),
         ("price_at_30d", "REAL"),
@@ -436,7 +439,7 @@ async def _fetch_all_horizon_prices(
         Dict mapping horizon_days -> price (or None if unavailable).
     """
     result: dict[int, float | None] = {}
-    for horizon in (7, 14, 30, 60):
+    for horizon in (1, 7, 14, 30, 60):
         price = await _fetch_horizon_price(http, token_id, horizon, end_date)
         result[horizon] = price
         if rate_limit_delay > 0:
@@ -473,7 +476,7 @@ async def backfill_horizon_prices(
         FROM resolved_markets
         WHERE clob_token_id IS NOT NULL
           AND end_date IS NOT NULL
-          AND (price_at_7d IS NULL OR price_at_14d IS NULL
+          AND (price_at_1d IS NULL OR price_at_7d IS NULL OR price_at_14d IS NULL
                OR price_at_30d IS NULL OR price_at_60d IS NULL)
         """
     ).fetchall()
@@ -503,10 +506,11 @@ async def backfill_horizon_prices(
             conn.execute(
                 """
                 UPDATE resolved_markets
-                SET price_at_7d = ?, price_at_14d = ?, price_at_30d = ?, price_at_60d = ?
+                SET price_at_1d = ?, price_at_7d = ?, price_at_14d = ?, price_at_30d = ?, price_at_60d = ?
                 WHERE condition_id = ?
                 """,
                 (
+                    prices.get(1),
                     prices.get(7),
                     prices.get(14),
                     prices.get(30),
@@ -585,7 +589,7 @@ async def collect_resolved_markets(
                 category = market.category or "politics"
 
                 # Fetch horizon prices if requested and we have the needed data
-                horizon_prices: dict[int, float | None] = {7: None, 14: None, 30: None, 60: None}
+                horizon_prices: dict[int, float | None] = {1: None, 7: None, 14: None, 30: None, 60: None}
                 if fetch_horizon_prices and yes_token_id and market.end_date:
                     horizon_prices = await _fetch_all_horizon_prices(
                         http, yes_token_id, market.end_date
@@ -597,8 +601,8 @@ async def collect_resolved_markets(
                         INSERT OR IGNORE INTO resolved_markets
                         (condition_id, question, final_resolution, last_traded_price,
                          category, end_date, collected_at, clob_token_id,
-                         price_at_7d, price_at_14d, price_at_30d, price_at_60d)
-                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                         price_at_1d, price_at_7d, price_at_14d, price_at_30d, price_at_60d)
+                        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
                         """,
                         (
                             market.condition_id,
@@ -609,6 +613,7 @@ async def collect_resolved_markets(
                             end_date_str,
                             now,
                             yes_token_id,
+                            horizon_prices.get(1),
                             horizon_prices.get(7),
                             horizon_prices.get(14),
                             horizon_prices.get(30),
@@ -666,7 +671,7 @@ def compute_base_rate_table(
         conn = _get_db(db_path=db_path)
 
     if horizon is None:
-        price_col = "last_traded_price"
+        price_col = "COALESCE(price_at_1d, last_traded_price)"
         rows = conn.execute(
             f"SELECT {price_col}, final_resolution FROM resolved_markets"  # noqa: S608
         ).fetchall()
@@ -813,14 +818,14 @@ def _show_horizon_table(buckets: list[BaseBucket], title: str) -> None:
 @click.option(
     "--horizon",
     default="all",
-    type=click.Choice(["all", "7", "14", "30", "60"], case_sensitive=False),
-    help="Horizon to display: 7, 14, 30, 60 days before resolution, or 'all' (default).",
+    type=click.Choice(["all", "1", "7", "14", "30", "60"], case_sensitive=False),
+    help="Horizon to display: 1, 7, 14, 30, 60 days before resolution, or 'all' (default).",
 )
 def show_cmd(horizon: str) -> None:
     """Display calibration table(s) with historical resolution rates."""
     # Determine which horizons to show
     if horizon == "all":
-        horizons_to_show: list[int | None] = [None, 7, 14, 30, 60]
+        horizons_to_show: list[int | None] = [None, 1, 7, 14, 30, 60]
     else:
         horizons_to_show = [int(horizon)]
 
@@ -830,7 +835,7 @@ def show_cmd(horizon: str) -> None:
         total = sum(b.count for b in buckets)
 
         if h is None:
-            title = "Historical Base Rates — Last Traded Price (pre-settlement)"
+            title = "Historical Base Rates — 1d before resolution (fallback: last traded)"
         else:
             title = f"Historical Base Rates — {h} days before resolution"
 
