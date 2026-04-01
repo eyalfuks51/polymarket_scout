@@ -45,7 +45,7 @@ Phases 10-13 delivered: trade guard clauses, prompt de-anchoring, parallel Tier 
 - [x] **Phase 18: Adversarial Debate** - Bear/Bull/Calibrator agents producing confidence-rated recommendation (completed 2026-03-31)
 - [x] **Phase 19: Pipeline Integration** - End-to-end CLI commands with Telegram alerts (completed 2026-03-31)
 - [x] **Phase 20: Paper Trading Logger** - Auto-log BUY signals and track P&L through resolution (completed 2026-03-31)
-- [ ] **Phase 21: Bridge Wiring Fixes** - Register base-rates CLI + wire analyze-path paper trade logging (gap closure)
+- [x] **Phase 21: Bridge Wiring Fixes** - Register base-rates CLI + wire analyze-path paper trade logging (gap closure) (completed 2026-04-01)
 
 ## Phase Details
 
@@ -238,7 +238,7 @@ Plans:
 | 18. Adversarial Debate | 2/2 | Complete    | 2026-03-31 | - |
 | 19. Pipeline Integration | 2/2 | Complete    | 2026-03-31 | - |
 | 20. Paper Trading Logger | 2/2 | Complete    | 2026-03-31 | - |
-| 21. Bridge Wiring Fixes | 0/1 | Not Started | - | - |
+| 21. Bridge Wiring Fixes | 1/1 | Complete   | 2026-04-01 | - |
 
 ---
 
