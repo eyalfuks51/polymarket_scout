@@ -222,10 +222,17 @@ async def _scan_markets_impl(
     notifier = TelegramNotifier(token=_tg_token, chat_id=_tg_chat)
 
     logger.info("scan_markets: fetching active markets (phase1_only=%s)", phase1_only)
-    gamma_markets = await gamma.fetch_active_markets()
-    logger.info("scan_markets: got %d raw markets from Gamma", len(gamma_markets))
+    gamma_markets = await gamma.fetch_active_markets(max_pages=50)
+    logger.info("scan_markets: got %d raw markets from Gamma (max_pages=50)", len(gamma_markets))
 
     reports: list[AnalysisReport] = []
+
+    # Filter rejection counters — incremented per reason, logged after loop
+    _rej_category = 0
+    _rej_liquidity = 0
+    _rej_probability_band = 0
+    _rej_time_horizon = 0  # covers both too-soon and too-far and no-date cases
+    _rej_markets = 0       # total markets with at least one rejection reason
 
     for gm in gamma_markets:
         condition_id = gm.condition_id
@@ -251,6 +258,16 @@ async def _scan_markets_impl(
                 debate_result=None,
                 total_cost_usd=0.0,
             ))
+            _rej_markets += 1
+            for reason in filter_result.rejection_reasons:
+                if "not in allowed" in reason:
+                    _rej_category += 1
+                if "Liquidity" in reason:
+                    _rej_liquidity += 1
+                if "probability band" in reason:
+                    _rej_probability_band += 1
+                if "below" in reason or "exceeds" in reason or "No resolution date" in reason:
+                    _rej_time_horizon += 1
             continue
 
         # Phase 1: context + fair value (Sonnet — cheap)
@@ -275,6 +292,20 @@ async def _scan_markets_impl(
             debate_result=None,  # filled in below if not phase1_only
             total_cost_usd=0.0,
         ))
+
+    _total_fetched = len(gamma_markets)
+    _passed = sum(1 for r in reports if r.filter_result.passed)
+    logger.info(
+        "scan_markets: filter breakdown — fetched=%d, passed=%d, rejected=%d "
+        "(category=%d, liquidity=%d, probability_band=%d, time_horizon=%d)",
+        _total_fetched,
+        _passed,
+        _rej_markets,
+        _rej_category,
+        _rej_liquidity,
+        _rej_probability_band,
+        _rej_time_horizon,
+    )
 
     # Sort all reports (with fv) by abs(edge) descending — best opportunities first
     # Reports without fv_result (filter failures) go to the end
