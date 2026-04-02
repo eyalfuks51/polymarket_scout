@@ -23,7 +23,7 @@ from scout.clients.gamma import GammaClient
 from scout.context_engine import ContextReport, generate_context_report
 from scout.debate import DebateResult, run_debate
 from scout.fair_value import FairValueResult, compute_fair_value
-from scout.filters import FilterResult, run_structural_filters
+from scout.filters import POLITICS_CATEGORIES, FilterResult, run_structural_filters
 from scout.market_data import MarketData, fetch_market_data
 
 logger = logging.getLogger("scout.pipeline")
@@ -242,9 +242,36 @@ async def _scan_markets_impl(
     _rej_probability_band = 0
     _rej_time_horizon = 0  # covers both too-soon and too-far and no-date cases
     _rej_markets = 0       # total markets with at least one rejection reason
+    _rej_duplicate = 0     # condition_ids seen more than once
+    _rej_early_category = 0  # category-first rejection before fetch_market_data
+
+    # Pre-compute lowercase allowed set once for O(1) early category check
+    _allowed_lower = {c.lower() for c in POLITICS_CATEGORIES}
+
+    # Deduplication set — tracks condition_ids already processed this scan
+    seen_ids: set[str] = set()
 
     for gm in gamma_markets:
         condition_id = gm.condition_id
+
+        # Dedup check — skip if we've already processed this condition_id
+        if condition_id in seen_ids:
+            logger.debug("scan_markets: duplicate condition_id %s — skipping", condition_id)
+            _rej_duplicate += 1
+            continue
+        seen_ids.add(condition_id)
+
+        # Early category check — gm.category already populated from /events tags.
+        # Skip expensive fetch_market_data + CLOB midpoint call for non-politics markets.
+        if gm.category is None or gm.category.lower() not in _allowed_lower:
+            logger.debug(
+                "scan_markets: skipping %s — category '%s' not in politics set",
+                condition_id,
+                gm.category,
+            )
+            _rej_early_category += 1
+            continue
+
         try:
             market = await fetch_market_data(condition_id)
         except Exception:
@@ -317,10 +344,13 @@ async def _scan_markets_impl(
     _total_fetched = len(gamma_markets)
     _passed = sum(1 for r in reports if r.filter_result.passed)
     logger.info(
-        "scan_markets: filter breakdown — fetched=%d, passed=%d, rejected=%d "
+        "scan_markets: filter breakdown — fetched=%d, passed=%d, "
+        "duplicate=%d, early_category=%d, rejected=%d "
         "(category=%d, liquidity=%d, probability_band=%d, time_horizon=%d)",
         _total_fetched,
         _passed,
+        _rej_duplicate,
+        _rej_early_category,
         _rej_markets,
         _rej_category,
         _rej_liquidity,
