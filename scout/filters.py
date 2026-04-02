@@ -2,7 +2,7 @@
 
 Provides FilterResult and run_structural_filters() that enforce v2.0 thresholds:
   - Probability band: 10-90%
-  - Minimum liquidity: $50,000
+  - Minimum liquidity: $10,000
   - Resolution window: 7-365 days
   - Allowed categories: politics, geopolitics, elections, world, foreign-policy, and related
 
@@ -39,7 +39,7 @@ class FilterConfig:
 
     min_price: float = 0.10
     max_price: float = 0.90
-    min_liquidity: float = 50_000.0
+    min_liquidity: float = 10_000.0
     min_days_to_resolution: int = 7
     max_days_to_resolution: int = 365
     allowed_categories: list[str] = field(

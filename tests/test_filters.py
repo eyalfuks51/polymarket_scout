@@ -69,7 +69,7 @@ class TestFilterConfigDefaults:
 
     def test_min_liquidity_default(self):
         config = FilterConfig()
-        assert config.min_liquidity == 50_000.0
+        assert config.min_liquidity == 10_000.0
 
     def test_min_days_default(self):
         config = FilterConfig()
@@ -165,25 +165,25 @@ class TestPriceBandFilter:
 
 class TestLiquidityFilter:
     def test_low_liquidity_rejected(self):
-        """$10K liquidity rejected with liquidity reason."""
-        market = _make_market(liquidity=10_000.0)
+        """$5K liquidity rejected with liquidity reason."""
+        market = _make_market(liquidity=5_000.0)
         result = run_structural_filters(market)
         assert result.passed is False
-        assert any("10,000" in r or "10000" in r for r in result.rejection_reasons)
+        assert any("5,000" in r or "5000" in r for r in result.rejection_reasons)
 
     def test_liquidity_at_minimum_passes(self):
-        """$50K liquidity is exactly at minimum — passes."""
-        market = _make_market(liquidity=50_000.0)
+        """$10K liquidity is exactly at minimum — passes."""
+        market = _make_market(liquidity=10_000.0)
         result = run_structural_filters(market)
-        liq_failures = [r for r in result.rejection_reasons if "50,000" in r or "50000" in r]
+        liq_failures = [r for r in result.rejection_reasons if "10,000" in r or "10000" in r]
         assert len(liq_failures) == 0
 
     def test_rejection_reason_includes_minimum(self):
-        """Rejection reason mentions the $50K minimum."""
-        market = _make_market(liquidity=10_000.0)
+        """Rejection reason mentions the $10K minimum."""
+        market = _make_market(liquidity=5_000.0)
         result = run_structural_filters(market)
         liq_reason = next(r for r in result.rejection_reasons if "Liquidity" in r)
-        assert "50,000" in liq_reason
+        assert "10,000" in liq_reason
         assert "minimum" in liq_reason.lower()
 
 
@@ -368,7 +368,7 @@ class TestMultipleFailures:
         """Market with multiple failures collects ALL rejection reasons."""
         market = _make_market(
             market_price=0.05,       # Fails price
-            liquidity=10_000.0,      # Fails liquidity
+            liquidity=5_000.0,       # Fails liquidity
             days_from_now=3,         # Fails time horizon
             category="Sports",       # Fails category
         )
@@ -380,7 +380,7 @@ class TestMultipleFailures:
         """Market failing two checks has two rejection reasons."""
         market = _make_market(
             market_price=0.05,
-            liquidity=10_000.0,
+            liquidity=5_000.0,
         )
         result = run_structural_filters(market)
         assert result.passed is False
