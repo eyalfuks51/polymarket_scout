@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Calibrated Fair Value Engine + Multi-Agent Adversarial Debate
 status: planning
-stopped_at: "Completed quick task 5: relax time_horizon filter to 7-365 days and fix category passthrough"
-last_updated: "2026-04-01T08:30:37.136Z"
-last_activity: "2026-03-31 - Completed quick task 1: Phase 15 additional requirements: multi-horizon price history"
+stopped_at: "Completed quick task 6: lower min_liquidity from 50K to 10K"
+last_updated: "2026-04-02T17:40:00.000Z"
+last_activity: "2026-04-02 - Completed quick task 6: lower min_liquidity from $50K to $10K"
 progress:
   total_phases: 8
   completed_phases: 8
@@ -100,6 +100,7 @@ Progress: [░░░░░░░░░░] 0%
 - [Phase quick-4]: Category value is the tag slug (not label) -- slugs are lowercase/hyphenated, match FilterConfig.allowed_categories directly
 - [Phase quick-5]: max_days_to_resolution changed from 90 to 365 -- politics markets resolve 6-18 months out; 90-day cap was systematically blocking the entire target universe
 - [Phase quick-5]: scan_markets passes category from gm (events endpoint) to market after fetch_market_data re-fetch -- /markets endpoint never returns tag data, losing category already extracted from /events
+- [Phase quick-6]: min_liquidity lowered from $50K to $10K -- $50K floor was too aggressive, systematically excluding viable politics markets with $10K-$50K liquidity
 
 ### Pending Todos
 
@@ -120,9 +121,10 @@ None yet.
 | 3 | Fix scan pagination (max_pages=50) and add per-category filter rejection breakdown log | 2026-04-01 | 628cf0f | [3-investigate-scan-pagination-and-add-filt](./quick/3-investigate-scan-pagination-and-add-filt/) |
 | 4 | Fix category extraction: use /events endpoint for scan, slug-based whitelist, 567/1814 politics markets now pass | 2026-04-01 | 1feb07b | [4-fix-category-extraction-from-gamma-api-c](./quick/4-fix-category-extraction-from-gamma-api-c/) |
 | 5 | Relax time_horizon max to 365 days; fix category passthrough in scan (preserve events category after fetch_market_data re-fetch) | 2026-04-02 | b68d7ce | [5-relax-time-horizon-filter-7-365-days-and](./quick/5-relax-time-horizon-filter-7-365-days-and/) |
+| 6 | Lower min_liquidity from $50K to $10K to expand viable politics market universe | 2026-04-02 | 0c397ec | [6-lower-min-liquidity-from-50k-to-10k-and-](./quick/6-lower-min-liquidity-from-50k-to-10k-and-/) |
 
 ## Session Continuity
 
-Last session: 2026-04-01T18:00:00.000Z
-Stopped at: Completed quick task 4: fix category extraction from Gamma API
+Last session: 2026-04-02T17:35:00.000Z
+Stopped at: Completed quick task 6: lower min_liquidity from 50K to 10K
 Resume file: None
