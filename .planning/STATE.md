@@ -3,7 +3,7 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Calibrated Fair Value Engine + Multi-Agent Adversarial Debate
 status: planning
-stopped_at: "Completed quick task 2: fix base rates calibration pre-settlement price"
+stopped_at: "Completed quick task 5: relax time_horizon filter to 7-365 days and fix category passthrough"
 last_updated: "2026-04-01T08:30:37.136Z"
 last_activity: "2026-03-31 - Completed quick task 1: Phase 15 additional requirements: multi-horizon price history"
 progress:
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-03-31)
 Phase: 14 of 20 (Market Data + Structural Filters)
 Plan: — (not yet planned)
 Status: Ready to plan
-Last activity: 2026-04-01 - Completed quick task 4: Fix category extraction from Gamma API
+Last activity: 2026-04-02 - Completed quick task 5: relax time_horizon filter to 7-365 days and fix category passthrough
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -98,6 +98,8 @@ Progress: [░░░░░░░░░░] 0%
 - [Phase quick-2]: CLOB API does not retain historical price data for older resolved markets -- backfill returns 0; fix targets future collections
 - [Phase quick-4]: scan_markets uses /events endpoint (not /markets) for category data -- /markets never returns tags in embedded events
 - [Phase quick-4]: Category value is the tag slug (not label) -- slugs are lowercase/hyphenated, match FilterConfig.allowed_categories directly
+- [Phase quick-5]: max_days_to_resolution changed from 90 to 365 -- politics markets resolve 6-18 months out; 90-day cap was systematically blocking the entire target universe
+- [Phase quick-5]: scan_markets passes category from gm (events endpoint) to market after fetch_market_data re-fetch -- /markets endpoint never returns tag data, losing category already extracted from /events
 
 ### Pending Todos
 
@@ -117,6 +119,7 @@ None yet.
 | 2 | Fix base rates calibration: add price_at_1d with COALESCE default to bypass settlement prices | 2026-04-01 | 82e96b6 | [2-fix-base-rates-calibration-investigate-c](./quick/2-fix-base-rates-calibration-investigate-c/) |
 | 3 | Fix scan pagination (max_pages=50) and add per-category filter rejection breakdown log | 2026-04-01 | 628cf0f | [3-investigate-scan-pagination-and-add-filt](./quick/3-investigate-scan-pagination-and-add-filt/) |
 | 4 | Fix category extraction: use /events endpoint for scan, slug-based whitelist, 567/1814 politics markets now pass | 2026-04-01 | 1feb07b | [4-fix-category-extraction-from-gamma-api-c](./quick/4-fix-category-extraction-from-gamma-api-c/) |
+| 5 | Relax time_horizon max to 365 days; fix category passthrough in scan (preserve events category after fetch_market_data re-fetch) | 2026-04-02 | b68d7ce | [5-relax-time-horizon-filter-7-365-days-and](./quick/5-relax-time-horizon-filter-7-365-days-and/) |
 
 ## Session Continuity
 
