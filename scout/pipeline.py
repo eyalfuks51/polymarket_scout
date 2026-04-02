@@ -225,6 +225,15 @@ async def _scan_markets_impl(
     gamma_markets = await gamma.fetch_active_markets_via_events(max_pages=50)
     logger.info("scan_markets: got %d raw markets from Gamma events endpoint (max_pages=50)", len(gamma_markets))
 
+    # Diagnostic: log markets that have category=None from the events endpoint itself
+    _none_cat_examples = [gm for gm in gamma_markets if gm.category is None][:5]
+    if _none_cat_examples:
+        logger.warning(
+            "scan_markets: %d markets have category=None from events endpoint. Examples: %s",
+            sum(1 for gm in gamma_markets if gm.category is None),
+            [(gm.condition_id, gm.question[:50]) for gm in _none_cat_examples],
+        )
+
     reports: list[AnalysisReport] = []
 
     # Filter rejection counters — incremented per reason, logged after loop
@@ -241,6 +250,18 @@ async def _scan_markets_impl(
         except Exception:
             logger.warning("scan_markets: failed to fetch market %s — skipping", condition_id)
             continue
+
+        # Preserve category from events endpoint — fetch_market_data re-fetches
+        # via /markets which has no tag data, losing the category extracted
+        # from /events by fetch_active_markets_via_events().
+        if market.category is None and gm.category is not None:
+            market.category = gm.category
+
+        if market.category is None:
+            logger.warning(
+                "scan_markets: market %s (%s) has category=None even after events passthrough",
+                condition_id, market.question[:60],
+            )
 
         filter_result = run_structural_filters(market)
 

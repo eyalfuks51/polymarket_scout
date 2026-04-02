@@ -77,7 +77,7 @@ class TestFilterConfigDefaults:
 
     def test_max_days_default(self):
         config = FilterConfig()
-        assert config.max_days_to_resolution == 90
+        assert config.max_days_to_resolution == 365
 
     def test_allowed_categories_default(self):
         config = FilterConfig()
@@ -201,12 +201,12 @@ class TestTimeHorizonFilter:
         # days_to_resolution uses integer truncation so value may be 2 or 3
         assert any("days" in r.lower() and "minimum" in r.lower() for r in result.rejection_reasons)
 
-    def test_resolving_in_120_days_rejected(self):
-        """Market resolving in 120 days rejected — exceeds 90-day maximum."""
-        market = _make_market(days_from_now=120)
+    def test_resolving_in_400_days_rejected(self):
+        """Market resolving in 400 days rejected — exceeds 365-day maximum."""
+        market = _make_market(days_from_now=400)
         result = run_structural_filters(market)
         assert result.passed is False
-        # days_to_resolution may be 119 or 120 due to integer truncation
+        # days_to_resolution may be 399 or 400 due to integer truncation
         assert any("days" in r.lower() and "maximum" in r.lower() for r in result.rejection_reasons)
 
     def test_resolving_at_min_days_passes(self):
@@ -239,11 +239,11 @@ class TestTimeHorizonFilter:
         assert "7" in time_reason
 
     def test_rejection_reason_includes_max_context(self):
-        """Rejection reason for too-long duration mentions 90-day maximum."""
-        market = _make_market(days_from_now=120)
+        """Rejection reason for too-long duration mentions 365-day maximum."""
+        market = _make_market(days_from_now=400)
         result = run_structural_filters(market)
         time_reason = next(r for r in result.rejection_reasons if "maximum" in r.lower() or "exceeds" in r.lower())
-        assert "90" in time_reason
+        assert "365" in time_reason
 
 
 # ---------------------------------------------------------------------------

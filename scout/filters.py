@@ -3,7 +3,7 @@
 Provides FilterResult and run_structural_filters() that enforce v2.0 thresholds:
   - Probability band: 10-90%
   - Minimum liquidity: $50,000
-  - Resolution window: 7-90 days
+  - Resolution window: 7-365 days
   - Allowed categories: politics, geopolitics, elections, world, foreign-policy, and related
 
 Collects ALL rejection reasons (no short-circuit) following the RulesEngine
@@ -41,7 +41,7 @@ class FilterConfig:
     max_price: float = 0.90
     min_liquidity: float = 50_000.0
     min_days_to_resolution: int = 7
-    max_days_to_resolution: int = 90
+    max_days_to_resolution: int = 365
     allowed_categories: list[str] = field(
         default_factory=lambda: [
             # Core politics tags (Gamma API tag slugs — case-insensitive match)
