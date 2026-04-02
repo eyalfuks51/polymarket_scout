@@ -121,6 +121,7 @@ class GammaClient:
         logger.info("Fetching active markets via %s/events", self._base_url)
         all_markets: list[Market] = []
         page_size = 100
+        _skipped_closed = 0
 
         for page in range(max_pages):
             offset = page * page_size
@@ -145,6 +146,37 @@ class GammaClient:
                 for m in nested_markets:
                     if not isinstance(m, dict):
                         continue
+
+                    # Skip closed/resolved markets before parsing — prevents 50%+
+                    # fetch failures from entering the pipeline at all.
+                    if m.get("closed") is True or m.get("active") is False:
+                        logger.debug(
+                            "Skipping closed/inactive market conditionId=%s",
+                            m.get("conditionId", "<unknown>"),
+                        )
+                        _skipped_closed += 1
+                        continue
+
+                    # Skip markets with a past endDate
+                    raw_end = m.get("endDate")
+                    if raw_end:
+                        try:
+                            end_dt = datetime.fromisoformat(
+                                raw_end.replace("Z", "+00:00")
+                            )
+                            if end_dt.tzinfo is None:
+                                end_dt = end_dt.replace(tzinfo=timezone.utc)
+                            if end_dt < datetime.now(timezone.utc):
+                                logger.debug(
+                                    "Skipping expired market conditionId=%s endDate=%s",
+                                    m.get("conditionId", "<unknown>"),
+                                    raw_end,
+                                )
+                                _skipped_closed += 1
+                                continue
+                        except (ValueError, TypeError):
+                            pass  # Malformed date — let Market parser handle it
+
                     # Inject category and normalize field names for Market parsing.
                     # Markets from /events use different field names than /markets.
                     m_enriched = dict(m)
@@ -174,7 +206,11 @@ class GammaClient:
             if len(raw_events) < page_size:
                 break
 
-        logger.info("Fetched %d active markets via events endpoint", len(all_markets))
+        logger.info(
+            "Fetched %d active markets via events endpoint (skipped_closed=%d)",
+            len(all_markets),
+            _skipped_closed,
+        )
         self._cache[cache_key] = (now, all_markets)
         return all_markets
 

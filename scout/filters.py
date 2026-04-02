@@ -26,6 +26,135 @@ logger = logging.getLogger("scout.filters")
 
 
 # ---------------------------------------------------------------------------
+# Category whitelist
+# ---------------------------------------------------------------------------
+
+POLITICS_CATEGORIES: frozenset[str] = frozenset({
+    # Direct politics
+    "politics",
+    "geopolitics",
+    "elections",
+    "primaries",
+    "nov-4-elections",
+    "us-presidential-election",
+    "global-elections",
+    "world-elections",
+    "senate-elections",
+    "primary-elections",
+    "midterms",
+
+    # US government/policy
+    "congress",
+    "supreme-court",
+    "scotus",
+    "us-government",
+    "trump-presidency",
+    "tariffs",
+    "executive-orders",
+    "government-shutdown",
+    "debt-ceiling",
+    "immigration",
+    "gun-control",
+    "abortion",
+    "healthcare-policy",
+
+    # Political figures
+    "trump",
+    "donald-trump",
+    "kamala",
+    "kamala-harris",
+    "biden",
+    "joe-biden",
+    "vance",
+    "jd-vance",
+    "obama",
+    "elon-musk",
+    "desantis",
+    "ron-desantis",
+    "nikki-haley",
+    "vivek-ramaswamy",
+    "rfk",
+    "robert-kennedy",
+    "newsom",
+    "gavin-newsom",
+    "pete-buttigieg",
+
+    # International politics / geopolitics
+    "ukraine",
+    "russia",
+    "gaza",
+    "israel",
+    "china",
+    "taiwan",
+    "iran",
+    "north-korea",
+    "india",
+    "brazil",
+    "mexico",
+    "nato",
+    "eu",
+    "european-union",
+    "united-nations",
+    "middle-east",
+    "africa",
+    "world",
+    "world-affairs",
+    "foreign-policy",
+    "macro-geopolitics",
+    "military-action",
+    "war",
+    "conflict",
+    "sanctions",
+
+    # Economic policy
+    "fed",
+    "federal-reserve",
+    "fed-rates",
+    "interest-rate",
+    "interest-rates",
+    "inflation",
+    "gdp",
+    "recession",
+    "economy",
+    "economic-policy",
+    "trade",
+    "trade-war",
+    "fiscal-policy",
+    "monetary-policy",
+    "stimulus",
+    "treasury",
+    "bonds",
+
+    # Nuclear / conflict
+    "nuclear",
+    "nuke",
+    "combats",
+
+    # Legal / fraud / investigations
+    "fraud",
+    "minnesota-fraud",
+    "epstein",
+    "indictment",
+    "impeachment",
+    "investigation",
+    "trial",
+    "court",
+    "legal",
+
+    # Policy areas
+    "climate",
+    "climate-change",
+    "energy-policy",
+    "crypto-regulation",
+    "ai-regulation",
+    "tech-policy",
+    "education-policy",
+    "social-security",
+    "medicare",
+})
+
+
+# ---------------------------------------------------------------------------
 # Config
 # ---------------------------------------------------------------------------
 
@@ -43,31 +172,7 @@ class FilterConfig:
     min_days_to_resolution: int = 7
     max_days_to_resolution: int = 365
     allowed_categories: list[str] = field(
-        default_factory=lambda: [
-            # Core politics tags (Gamma API tag slugs — case-insensitive match)
-            "politics",
-            "geopolitics",
-            # US elections
-            "elections",
-            "midterms",
-            "us-presidential-election",
-            "global-elections",
-            "world-elections",
-            "senate-elections",
-            "primary-elections",
-            # World / international affairs
-            "world",
-            "world-affairs",
-            "foreign-policy",
-            "macro-geopolitics",
-            "middle-east",
-            "military-action",
-            # US political institutions
-            "congress",
-            "supreme-court",
-            "us-government",
-            "trump-presidency",
-        ]
+        default_factory=lambda: list(POLITICS_CATEGORIES)
     )
     min_description_length: int = 50  # For ambiguity check (DATA-04)
 
@@ -165,16 +270,16 @@ def run_structural_filters(
             config.max_days_to_resolution,
         )
 
-    # 4. Category check (case-insensitive)
+    # 4. Category check (case-insensitive, O(1) set lookup)
     category = market.category
-    allowed_lower = [c.lower() for c in config.allowed_categories]
-    if category is None or category.lower() not in allowed_lower:
-        allowed_display = ", ".join(config.allowed_categories)
+    allowed_set = {c.lower() for c in config.allowed_categories}
+    if category is None or category.lower() not in allowed_set:
+        allowed_display = ", ".join(sorted(config.allowed_categories))
         cat_display = f"'{category}'" if category is not None else "None"
         rejection_reasons.append(
             f"Category {cat_display} not in allowed list: {allowed_display}"
         )
-        logger.debug("Category filter FAIL: %s not in %s", category, allowed_lower)
+        logger.debug("Category filter FAIL: %s not in allowed_set", category)
 
     # 5. Ambiguity check — WARNING ONLY, does not reject
     ambiguity_warning: str | None = None
