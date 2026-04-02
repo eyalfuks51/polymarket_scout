@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Calibrated Fair Value Engine + Multi-Agent Adversarial Debate
 status: planning
-stopped_at: "Completed quick task 6: lower min_liquidity from 50K to 10K"
-last_updated: "2026-04-02T17:40:00.000Z"
-last_activity: "2026-04-02 - Completed quick task 6: lower min_liquidity from $50K to $10K"
+stopped_at: "Completed quick task 7: fix scan pipeline — expand category whitelist, dedup, early exit, skip closed markets"
+last_updated: "2026-04-03T00:00:00.000Z"
+last_activity: "2026-04-03 - Completed quick task 7: expand POLITICS_CATEGORIES to 106 slugs, dedup + early category exit in scan loop, skip closed/expired markets in gamma.py"
 progress:
   total_phases: 8
   completed_phases: 8
@@ -122,9 +122,10 @@ None yet.
 | 4 | Fix category extraction: use /events endpoint for scan, slug-based whitelist, 567/1814 politics markets now pass | 2026-04-01 | 1feb07b | [4-fix-category-extraction-from-gamma-api-c](./quick/4-fix-category-extraction-from-gamma-api-c/) |
 | 5 | Relax time_horizon max to 365 days; fix category passthrough in scan (preserve events category after fetch_market_data re-fetch) | 2026-04-02 | b68d7ce | [5-relax-time-horizon-filter-7-365-days-and](./quick/5-relax-time-horizon-filter-7-365-days-and/) |
 | 6 | Lower min_liquidity from $50K to $10K to expand viable politics market universe | 2026-04-02 | 0c397ec | [6-lower-min-liquidity-from-50k-to-10k-and-](./quick/6-lower-min-liquidity-from-50k-to-10k-and-/) |
+| 7 | Fix scan pipeline: expand POLITICS_CATEGORIES to 106 slugs, early category exit, dedup, skip closed markets | 2026-04-03 | 03075e0 | [7-fix-scan-pipeline-expand-category-whitel](./quick/7-fix-scan-pipeline-expand-category-whitel/) |
 
 ## Session Continuity
 
-Last session: 2026-04-02T17:35:00.000Z
-Stopped at: Completed quick task 6: lower min_liquidity from 50K to 10K
+Last session: 2026-04-03T00:00:00.000Z
+Stopped at: Completed quick task 7: fix scan pipeline — expand category whitelist, dedup, early exit, skip closed markets
 Resume file: None
