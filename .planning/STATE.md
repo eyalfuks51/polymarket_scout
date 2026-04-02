@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-03-31)
 Phase: 14 of 20 (Market Data + Structural Filters)
 Plan: — (not yet planned)
 Status: Ready to plan
-Last activity: 2026-04-02 - Completed quick task 5: relax time_horizon filter to 7-365 days and fix category passthrough
+Last activity: 2026-04-02 - Completed quick task 6: Lower min_liquidity from 50K to 10K
 
 Progress: [░░░░░░░░░░] 0%
 
