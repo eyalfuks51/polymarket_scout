@@ -27,6 +27,7 @@ from scout.db.engine import get_session
 from scout.db.models import MarketRow, MarketSnapshotRow, RecommendationRow
 from scout.logging_setup import setup_logging
 from scout.base_rates import base_rates_cli
+from scout.cli.display import safe_text
 from scout.trading.calibration import CalibrationTracker
 from scout.trading.executor import PaperTradeExecutor
 from scout.trading.portfolio import PortfolioManager
@@ -248,12 +249,15 @@ async def _analyze_async(url_or_id: str, dry_run: bool = False) -> None:
     info_table = Table(show_header=False, box=None, padding=(0, 1))
     info_table.add_column("Field", style="bold cyan", no_wrap=True)
     info_table.add_column("Value")
-    info_table.add_row("Question", market.question)
+    info_table.add_row("Question", safe_text(market.question))
     info_table.add_row("Price (YES)", f"{market.market_price:.1%}")
     info_table.add_row("Liquidity", f"${market.liquidity:,.0f}")
     info_table.add_row("Days to Resolution", days_str)
     info_table.add_row("Category", market.category or "(none)")
-    console.print(Panel(info_table, title="[bold]Market Info[/bold]", border_style="cyan"))
+    try:
+        console.print(Panel(info_table, title="[bold]Market Info[/bold]", border_style="cyan"))
+    except UnicodeEncodeError:
+        logger.warning("Console encoding error printing market info — results in log file")
 
     # --- Filter Result ---
     if fr.passed:
@@ -401,7 +405,7 @@ async def _scan_v2_async(
     """
     from scout.pipeline import scan_markets
 
-    console = Console()
+    console = Console(force_terminal=True)
 
     if not output_json:
         mode_str = "phase1-only (Sonnet)" if phase1_only else f"full (debate top-{top_n})"
@@ -444,7 +448,7 @@ async def _scan_v2_async(
     )
 
     for r in sorted_reports:
-        market_q = r.market_data.question[:50]
+        market_q = safe_text(r.market_data.question)[:50]
         price_str = f"{r.market_data.market_price:.1%}"
 
         if r.fv_result is not None:
@@ -468,7 +472,10 @@ async def _scan_v2_async(
 
         table.add_row(market_q, price_str, fv_str, edge_str, rec_str)
 
-    console.print(table)
+    try:
+        console.print(table)
+    except UnicodeEncodeError:
+        logger.warning("Console encoding error printing scan table — results in log file")
     passed = sum(1 for r in reports if r.filter_result.passed)
     console.print(
         f"[dim]{len(reports)} markets scanned, {passed} passed filters[/dim]"
@@ -516,9 +523,12 @@ async def _scan_async(output_json: bool, limit: int) -> None:
         if output_json:
             click.echo(json.dumps(all_analyzed, default=str))
         else:
-            Console().print(build_scan_table(
-                all_analyzed, scanned_count, filtered_count, rec_condition_ids,
-            ))
+            try:
+                Console().print(build_scan_table(
+                    all_analyzed, scanned_count, filtered_count, rec_condition_ids,
+                ))
+            except UnicodeEncodeError:
+                logger.warning("Console encoding error printing scan table — results in log file")
 
     finally:
         await gamma_client.close()
@@ -876,7 +886,7 @@ def paper_results() -> None:
         edge_sign = "+" if edge_pct >= 0 else ""
 
         table.add_row(
-            trade["market_question"][:40],
+            safe_text(trade["market_question"])[:40],
             trade["side"],
             f"{trade['market_price_at_signal']:.1%}",
             f"{trade['fair_value_phase1']:.1%}",
@@ -885,7 +895,10 @@ def paper_results() -> None:
             f"[{pnl_color}]{pnl_sign}${pnl:.2f}[/{pnl_color}]",
         )
 
-    console.print(table)
+    try:
+        console.print(table)
+    except UnicodeEncodeError:
+        logger.warning("Console encoding error printing paper trade results — results in log file")
 
     total_pnl = summary["total_pnl"]
     total_color = "green" if total_pnl >= 0 else "red"
@@ -949,7 +962,7 @@ def paper_pending() -> None:
         )
 
         table.add_row(
-            row.market_question[:40],
+            safe_text(row.market_question)[:40],
             row.side,
             f"{row.market_price_at_signal:.1%}",
             f"{row.fair_value_phase1:.1%}",
@@ -958,7 +971,10 @@ def paper_pending() -> None:
             resolution_str,
         )
 
-    console.print(table)
+    try:
+        console.print(table)
+    except UnicodeEncodeError:
+        logger.warning("Console encoding error printing pending paper trades — results in log file")
     console.print(f"\n[dim]{len(pending)} open trade(s)[/dim]")
 
 
