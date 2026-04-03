@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-03-31)
 Phase: 14 of 20 (Market Data + Structural Filters)
 Plan: — (not yet planned)
 Status: Ready to plan
-Last activity: 2026-04-02 - Completed quick task 6: Lower min_liquidity from 50K to 10K
+Last activity: 2026-04-03 - Completed quick task 8: Fix Windows UTF-8 / Rich Console Unicode Crash
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -127,6 +127,6 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-04-03T00:00:00.000Z
-Stopped at: Completed quick task 7: fix scan pipeline — expand category whitelist, dedup, early exit, skip closed markets
+Last session: 2026-04-03T06:31:47.378Z
+Stopped at: Completed quick task 8: Fix Windows UTF-8 / Rich Console Unicode Crash
 Resume file: None
