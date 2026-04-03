@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Calibrated Fair Value Engine + Multi-Agent Adversarial Debate
 status: planning
-stopped_at: "Completed quick task 7: fix scan pipeline — expand category whitelist, dedup, early exit, skip closed markets"
-last_updated: "2026-04-03T00:00:00.000Z"
-last_activity: "2026-04-03 - Completed quick task 7: expand POLITICS_CATEGORIES to 106 slugs, dedup + early category exit in scan loop, skip closed/expired markets in gamma.py"
+stopped_at: "Completed quick task 8: fix Windows UTF-8 / Rich console Unicode crash"
+last_updated: "2026-04-03T06:37:48Z"
+last_activity: "2026-04-03 - Completed quick task 8: force UTF-8 stdout/stderr, safe_text sanitizer, UnicodeEncodeError try/except fallback in bridge.py"
 progress:
   total_phases: 8
   completed_phases: 8
@@ -123,6 +123,7 @@ None yet.
 | 5 | Relax time_horizon max to 365 days; fix category passthrough in scan (preserve events category after fetch_market_data re-fetch) | 2026-04-02 | b68d7ce | [5-relax-time-horizon-filter-7-365-days-and](./quick/5-relax-time-horizon-filter-7-365-days-and/) |
 | 6 | Lower min_liquidity from $50K to $10K to expand viable politics market universe | 2026-04-02 | 0c397ec | [6-lower-min-liquidity-from-50k-to-10k-and-](./quick/6-lower-min-liquidity-from-50k-to-10k-and-/) |
 | 7 | Fix scan pipeline: expand POLITICS_CATEGORIES to 106 slugs, early category exit, dedup, skip closed markets | 2026-04-03 | 03075e0 | [7-fix-scan-pipeline-expand-category-whitel](./quick/7-fix-scan-pipeline-expand-category-whitel/) |
+| 8 | Fix Windows UTF-8 / Rich console UnicodeEncodeError: force UTF-8 stdout, safe_text sanitizer, try/except fallback | 2026-04-03 | 700feb8 | [8-fix-windows-utf-8-rich-console-unicode-c](./quick/8-fix-windows-utf-8-rich-console-unicode-c/) |
 
 ## Session Continuity
 
