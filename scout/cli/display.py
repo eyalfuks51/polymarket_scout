@@ -11,6 +11,11 @@ from rich.table import Table
 from rich.text import Text
 
 
+def safe_text(text: str) -> str:
+    """Replace non-ASCII chars that may crash Windows cp1252 console."""
+    return text.encode("ascii", errors="replace").decode("ascii")
+
+
 def build_scan_table(
     results: list[dict],
     scanned_count: int,
@@ -47,7 +52,7 @@ def build_scan_table(
     for rec in results:
         condition_id = rec.get("condition_id", "")
         is_rec = condition_id in recommended_ids
-        question = rec.get("question", "")
+        question = safe_text(rec.get("question", ""))
         if len(question) > 45:
             question = question[:42] + "..."
 

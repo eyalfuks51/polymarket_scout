@@ -2,6 +2,18 @@
 
 from __future__ import annotations
 
+import io
+import sys
+
+# Force UTF-8 on Windows consoles to prevent Rich UnicodeEncodeError.
+# Windows terminals default to cp1252 which cannot encode non-ASCII market names.
+# errors="replace" ensures we never crash — worst case a character becomes "?".
+if sys.platform == "win32":
+    if hasattr(sys.stdout, "buffer"):
+        sys.stdout = io.TextIOWrapper(sys.stdout.buffer, encoding="utf-8", errors="replace")
+    if hasattr(sys.stderr, "buffer"):
+        sys.stderr = io.TextIOWrapper(sys.stderr.buffer, encoding="utf-8", errors="replace")
+
 import logging
 from logging.handlers import RotatingFileHandler
 from pathlib import Path
