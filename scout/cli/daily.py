@@ -202,7 +202,7 @@ async def run_daily_async() -> dict:
         # Stage 1: Scan
         # ----------------------------------------------------------------
         try:
-            all_markets = await gamma_client.fetch_active_markets()
+            all_markets = await gamma_client.fetch_active_markets_via_events()
             filtered_markets = GammaClient.filter_markets(all_markets, config)
 
             stats["scanned"] = len(all_markets)
