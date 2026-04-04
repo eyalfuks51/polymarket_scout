@@ -432,7 +432,7 @@ async def _scan_v2_async(
     console = Console(force_terminal=True)
 
     if not output_json:
-        mode_str = "phase1-only (Sonnet)" if phase1_only else f"full (debate top-{top_n})"
+        mode_str = "phase1-only (filters only)" if phase1_only else f"full (deep-analyze top-{top_n} by liquidity)"
         console.print(f"[dim]Running v2.0 scan — {mode_str}...[/dim]")
 
     try:
@@ -721,18 +721,17 @@ def analyze(market: str, dry_run: bool) -> None:
 @cli.command("scan")
 @click.option("--json", "output_json", is_flag=True, default=False, help="Output JSON instead of Rich table.")
 @click.option("--phase1-only", is_flag=True, default=False, help="Sonnet-only screening — no Opus debate calls.")
-@click.option("--top-n", default=5, show_default=True, help="Number of top candidates to debate (phase 2).")
+@click.option("--top-n", default=10, show_default=True, help="Number of top markets (by liquidity) to deep-analyze with context+fv+debate.")
 @click.option("--dry-run", is_flag=True, default=False, help="Suppress Telegram notifications.")
 def scan(output_json: bool, phase1_only: bool, top_n: int, dry_run: bool) -> None:
     """Fetch and screen all active Polymarket markets using the v2.0 pipeline.
 
-    Phase 1 (always): fetch market data, run structural filters, generate
-    context report (Sonnet), compute fair value for all passing markets.
+    Phase 1 (always): fetch market data, run structural filters (no LLM calls).
 
-    Phase 2 (unless --phase1-only): run adversarial debate (Opus × 3) on
-    the top --top-n candidates ranked by edge magnitude.
+    Phase 2 (unless --phase1-only): rank passing markets by liquidity, run
+    context+fair_value (Sonnet) and debate (Opus × 3) on top --top-n only.
 
-    Use --phase1-only for cheap screening without Opus API costs.
+    Use --phase1-only for cheap screening without any Claude CLI calls.
     Use --json for machine-readable output (JSON array of AnalysisReport dicts).
     """
     setup_logging()

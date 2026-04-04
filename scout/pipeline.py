@@ -153,33 +153,29 @@ async def analyze_market(url_or_id: str) -> AnalysisReport:
 
 async def scan_markets(
     phase1_only: bool = False,
-    top_n: int = 5,
+    top_n: int = 10,
     dry_run: bool = False,
 ) -> list[AnalysisReport]:
     """Scan all active Polymarket markets through the v2.0 pipeline.
 
     Stages:
         1. GammaClient.fetch_active_markets — get all active markets
-        2. For each market: fetch_market_data by condition_id
-        3. run_structural_filters on each MarketData — keep passing markets
-        4. generate_context_report + compute_fair_value for passing markets
-        5. Sort all reports by abs(edge) descending
-        6. If phase1_only: return all reports with debate_result=None
-        7. Otherwise: run_debate on top_n markets with edge_sufficient=True
-        8. For BUY_YES/BUY_NO results, send Telegram alert (unless dry_run)
-        9. Return all reports (debated ones updated with DebateResult)
+        2. For each market: fetch_market_data + structural filters (cheap, no LLM)
+        3. If phase1_only: return all reports sorted by liquidity
+        4. Rank filter-passing markets by liquidity, select top_n
+        5. Run context+fair_value on top_n only (Sonnet CLI — ~90s each)
+        6. Run debate on edge-sufficient markets from the top_n set (Opus × 3)
+        7. For BUY signals, send Telegram alert + log paper trade
 
     Args:
-        phase1_only: If True, skip debate entirely (cheap Sonnet-only mode).
-            All reports returned with debate_result=None.
-        top_n: Number of top edge-sufficient markets to run debate on
-            when phase1_only=False. Ignored if phase1_only=True.
+        phase1_only: If True, skip all LLM calls (structural filters only).
+        top_n: Number of top markets (by liquidity) to deep-analyze with
+            context+fv+debate. Default 5. Ignored if phase1_only=True.
         dry_run: If True, suppress Telegram notifications (log intent only).
 
     Returns:
-        List of AnalysisReport sorted by abs(edge) descending.
+        List of AnalysisReport. Only top_n markets have context/fv populated.
         Markets that fail filters have context/fv/debate = None.
-        Markets with edge_sufficient=False (and not in top_n) have debate_result=None.
     """
     gamma = GammaClient()
     try:
@@ -318,26 +314,13 @@ async def _scan_markets_impl(
                     _rej_time_horizon += 1
             continue
 
-        # Phase 1: context + fair value (Sonnet — cheap)
-        try:
-            context = await generate_context_report(market)
-            fv_result = compute_fair_value(
-                market.market_price,
-                llm_adjustment=context.llm_adjustment,
-                market_question=market.question,
-            )
-        except Exception:
-            logger.warning(
-                "scan_markets: context/fv failed for %s — skipping", condition_id
-            )
-            continue
-
+        # Structural filter passed — add to reports (context/fv/debate filled later)
         reports.append(AnalysisReport(
             market_data=market,
             filter_result=filter_result,
-            context=context,
-            fv_result=fv_result,
-            debate_result=None,  # filled in below if not phase1_only
+            context=None,
+            fv_result=None,
+            debate_result=None,
             total_cost_usd=0.0,
         ))
 
@@ -358,30 +341,63 @@ async def _scan_markets_impl(
         _rej_time_horizon,
     )
 
-    # Sort all reports (with fv) by abs(edge) descending — best opportunities first
-    # Reports without fv_result (filter failures) go to the end
+    if phase1_only:
+        # Sort by liquidity descending for phase1 display
+        reports.sort(
+            key=lambda r: r.market_data.liquidity if r.filter_result.passed else -1.0,
+            reverse=True,
+        )
+        logger.info(
+            "scan_markets: phase1_only=True — returning %d reports, no LLM calls",
+            len(reports),
+        )
+        return reports
+
+    # Phase 2: select top_n filter-passing markets for deep analysis
+    # Rank by liquidity (available without LLM) — highest liquidity = most tradeable
+    passed_reports = [r for r in reports if r.filter_result.passed]
+    passed_reports.sort(key=lambda r: r.market_data.liquidity, reverse=True)
+    deep_candidates = passed_reports[:top_n]
+
+    logger.info(
+        "scan_markets: running context+fv on %d/%d passed markets (top_n=%d, ranked by liquidity)",
+        len(deep_candidates),
+        len(passed_reports),
+        top_n,
+    )
+
+    # Run context + fair value on top_n candidates only (Sonnet — ~90s each)
+    for report in deep_candidates:
+        try:
+            context = await generate_context_report(report.market_data)
+            fv_result = compute_fair_value(
+                report.market_data.market_price,
+                llm_adjustment=context.llm_adjustment,
+                market_question=report.market_data.question,
+            )
+            report.context = context
+            report.fv_result = fv_result
+        except Exception:
+            logger.exception(
+                "scan_markets: context/fv failed for %s — skipping debate",
+                report.market_data.condition_id,
+            )
+
+    # Sort deep-analyzed reports by abs(edge) descending for debate selection
     reports.sort(
         key=lambda r: abs(r.fv_result.edge) if r.fv_result is not None else -1.0,
         reverse=True,
     )
 
-    if phase1_only:
-        logger.info(
-            "scan_markets: phase1_only=True — returning %d reports, no debate",
-            len(reports),
-        )
-        return reports
-
-    # Phase 2: debate top_n edge-sufficient markets (Opus — expensive)
+    # Phase 3: debate edge-sufficient markets from the deep-analyzed set
     debate_candidates = [
         r for r in reports
         if r.fv_result is not None and r.fv_result.edge_sufficient
-    ][:top_n]
+    ]
 
     logger.info(
-        "scan_markets: running debate on %d top candidates (top_n=%d)",
+        "scan_markets: running debate on %d edge-sufficient markets",
         len(debate_candidates),
-        top_n,
     )
 
     for report in debate_candidates:
