@@ -1,6 +1,6 @@
 """Context aggregation engine for Polymarket v2.0 pipeline.
 
-Calls Claude Sonnet with web search to produce a structured context report
+Calls Claude Sonnet via CLI subprocess to produce a structured context report
 (news summary, comparable events, resolution nuances, structural factors) and
 a bounded LLM adjustment [-0.10, +0.10] for any Polymarket market.
 
@@ -22,11 +22,12 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import platform
 import re
+import shutil
+import subprocess
 import sys
 from dataclasses import dataclass
-
-import anthropic
 
 logger = logging.getLogger("scout.context_engine")
 
@@ -35,10 +36,12 @@ logger = logging.getLogger("scout.context_engine")
 # Constants
 # ---------------------------------------------------------------------------
 
-_MODEL = "claude-sonnet-4-20250514"
+_MODEL = "sonnet"
 _MAX_TOKENS = 2048
-_MAX_SEARCH_USES = 5
 _ADJ_MAX = 0.10   # Maximum LLM adjustment magnitude (±10pp)
+_CLAUDE_BIN = shutil.which("claude") or "claude"
+_IS_WINDOWS = platform.system() == "Windows"
+_TIMEOUT = 300
 
 # ---------------------------------------------------------------------------
 # System prompt — enforces context aggregator role
@@ -159,14 +162,14 @@ def _extract_json(text: str) -> dict | None:
 # ---------------------------------------------------------------------------
 
 
-def _parse_response(response) -> ContextReport:
-    """Parse Anthropic API response into a ContextReport.
+def _parse_response(raw_text: str) -> ContextReport:
+    """Parse CLI result text into a ContextReport.
 
-    Extracts text content blocks (skips tool_use / web_search_tool_result blocks),
+    Accepts the string from the CLI JSON wrapper's 'result' field,
     parses JSON, validates fields, and clamps llm_adjustment to [-0.10, +0.10].
 
     Args:
-        response: anthropic.types.Message response object.
+        raw_text: The raw text string returned by the Claude CLI (result field).
 
     Returns:
         Populated ContextReport.
@@ -174,24 +177,11 @@ def _parse_response(response) -> ContextReport:
     Raises:
         ValueError: If JSON parsing fails or required fields are missing.
     """
-    # Collect text from all text-type content blocks
-    text_parts = []
-    for block in response.content:
-        if getattr(block, "type", None) == "text":
-            text_parts.append(block.text)
-
-    if not text_parts:
-        raise ValueError(
-            "No text content blocks found in API response. "
-            f"Content types: {[getattr(b, 'type', None) for b in response.content]}"
-        )
-
-    full_text = "\n".join(text_parts)
-    data = _extract_json(full_text)
+    data = _extract_json(raw_text)
 
     if data is None:
         raise ValueError(
-            f"Failed to parse JSON from API response. First 300 chars: {full_text[:300]}"
+            f"Failed to parse JSON from CLI response. First 300 chars: {raw_text[:300]}"
         )
 
     # Extract and validate fields
@@ -205,7 +195,7 @@ def _parse_response(response) -> ContextReport:
     ]
     missing = [f for f in required_fields if f not in data]
     if missing:
-        raise ValueError(f"API response missing required fields: {missing}")
+        raise ValueError(f"CLI response missing required fields: {missing}")
 
     # Clamp llm_adjustment to [-0.10, +0.10] (defense in depth)
     raw_adjustment = float(data["llm_adjustment"])
@@ -236,7 +226,7 @@ def _parse_response(response) -> ContextReport:
 async def generate_context_report(market) -> ContextReport:
     """Generate a structured context report for a Polymarket market.
 
-    Calls Claude Sonnet (claude-sonnet-4-20250514) with web search enabled to
+    Calls Claude Sonnet via CLI subprocess with web search instruction to
     gather current news, historical analogies, and resolution nuances. Returns
     a ContextReport with a bounded llm_adjustment in [-0.10, +0.10].
 
@@ -247,8 +237,7 @@ async def generate_context_report(market) -> ContextReport:
         ContextReport with all fields populated and llm_adjustment clamped.
 
     Raises:
-        ValueError: If the API response cannot be parsed.
-        anthropic.APIError: If the Anthropic API call fails.
+        ValueError: If the CLI response cannot be parsed or the call fails.
     """
     # Format end date for display
     if market.end_date is not None:
@@ -269,27 +258,50 @@ Resolution Criteria:
 
 Resolution Date: {end_date_str}
 
-Please search for recent news and information relevant to this market, then provide
-your structured context analysis in the required JSON format.
+Search the web for recent news and information relevant to this market before responding.
+Please provide your structured context analysis in the required JSON format.
 """
 
-    # Use asyncio.to_thread to wrap the sync Anthropic SDK in async interface
+    # Use asyncio.to_thread to wrap the sync CLI subprocess call in async interface
     def _call_api() -> ContextReport:
-        client = anthropic.Anthropic()
-        response = client.messages.create(
-            model=_MODEL,
-            max_tokens=_MAX_TOKENS,
-            system=SYSTEM_PROMPT,
-            tools=[
-                {
-                    "type": "web_search_20250305",
-                    "name": "web_search",
-                    "max_uses": _MAX_SEARCH_USES,
-                }
-            ],
-            messages=[{"role": "user", "content": user_prompt}],
+        # Prepend system prompt to user prompt (CLI has no --system flag)
+        full_prompt = SYSTEM_PROMPT + "\n\n" + user_prompt
+
+        cmd = [
+            _CLAUDE_BIN,
+            "-p",
+            "--model", _MODEL,
+            "--output-format", "json",
+            "--dangerously-skip-permissions",
+        ]
+
+        proc = subprocess.Popen(
+            cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            shell=_IS_WINDOWS,
         )
-        return _parse_response(response)
+
+        try:
+            stdout, stderr = proc.communicate(input=full_prompt, timeout=_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+            raise ValueError(f"Claude CLI timed out after {_TIMEOUT}s for context_engine")
+
+        if proc.returncode != 0:
+            raise ValueError(
+                f"Claude CLI returned non-zero exit code {proc.returncode}. "
+                f"stderr: {stderr[:500] if stderr else ''}"
+            )
+
+        # Parse the CLI JSON wrapper: {"result": "...", "input_tokens": N, ...}
+        data = json.loads(stdout)
+        result_text = data.get("result", "")
+        return _parse_response(result_text)
 
     return await asyncio.to_thread(_call_api)
 
