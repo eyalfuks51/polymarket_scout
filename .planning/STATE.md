@@ -3,9 +3,9 @@ gsd_state_version: 1.0
 milestone: v2.0
 milestone_name: Calibrated Fair Value Engine + Multi-Agent Adversarial Debate
 status: planning
-stopped_at: "Completed quick task 8: fix Windows UTF-8 / Rich console Unicode crash"
-last_updated: "2026-04-03T06:37:48Z"
-last_activity: "2026-04-03 - Completed quick task 8: force UTF-8 stdout/stderr, safe_text sanitizer, UnicodeEncodeError try/except fallback in bridge.py"
+stopped_at: "Completed quick task 9: refactor v2.0 pipeline from Anthropic SDK to Claude CLI subprocess"
+last_updated: "2026-04-04T00:00:00Z"
+last_activity: "2026-04-04 - Completed quick task 9: replaced Anthropic SDK with subprocess.Popen CLI pattern in context_engine.py and debate.py, removed anthropic dependency from pyproject.toml and config.py"
 progress:
   total_phases: 8
   completed_phases: 8
@@ -28,7 +28,7 @@ See: .planning/PROJECT.md (updated 2026-03-31)
 Phase: 14 of 20 (Market Data + Structural Filters)
 Plan: — (not yet planned)
 Status: Ready to plan
-Last activity: 2026-04-03 - Completed quick task 8: Fix Windows UTF-8 / Rich Console Unicode Crash
+Last activity: 2026-04-04 - Completed quick task 9: Refactor v2.0 Pipeline from Anthropic SDK to Claude CLI Subprocess
 
 Progress: [░░░░░░░░░░] 0%
 
@@ -124,6 +124,7 @@ None yet.
 | 6 | Lower min_liquidity from $50K to $10K to expand viable politics market universe | 2026-04-02 | 0c397ec | [6-lower-min-liquidity-from-50k-to-10k-and-](./quick/6-lower-min-liquidity-from-50k-to-10k-and-/) |
 | 7 | Fix scan pipeline: expand POLITICS_CATEGORIES to 106 slugs, early category exit, dedup, skip closed markets | 2026-04-03 | 03075e0 | [7-fix-scan-pipeline-expand-category-whitel](./quick/7-fix-scan-pipeline-expand-category-whitel/) |
 | 8 | Fix Windows UTF-8 / Rich console UnicodeEncodeError: force UTF-8 stdout, safe_text sanitizer, try/except fallback | 2026-04-03 | 700feb8 | [8-fix-windows-utf-8-rich-console-unicode-c](./quick/8-fix-windows-utf-8-rich-console-unicode-c/) |
+| 9 | Refactor v2.0 pipeline (context_engine, debate) from Anthropic SDK to Claude CLI subprocess; remove anthropic dependency | 2026-04-04 | e93df6b | [9-refactor-v2-0-pipeline-from-anthropic-sd](./quick/9-refactor-v2-0-pipeline-from-anthropic-sd/) |
 
 ## Session Continuity
 
