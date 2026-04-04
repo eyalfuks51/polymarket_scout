@@ -542,3 +542,58 @@ class TestParallelTier1:
             config = _make_rules_config()
             pipeline = AnalysisPipeline(config=config, balance=1000.0)
             assert pipeline._max_parallel == 5
+
+
+# ---------------------------------------------------------------------------
+# Tests: Kelly feasibility pre-check
+# ---------------------------------------------------------------------------
+
+
+class TestKellyFeasibility:
+    def test_feasible_when_edge_large(self):
+        from scout.analysis.rules import RulesConfig, RulesEngine
+
+        config = RulesConfig()
+        engine = RulesEngine(config=config, balance=155.0)
+        assert engine.kelly_feasible(ai_probability_pct=65, market_price=0.40) is True
+
+    def test_infeasible_when_edge_tiny(self):
+        from scout.analysis.rules import RulesConfig, RulesEngine
+
+        config = RulesConfig()
+        engine = RulesEngine(config=config, balance=155.0)
+        # prob=22%, price=0.135 -> Kelly = 0.25 * (0.22-0.135)/(1-0.135) * 155 = ~$3.80 < $5 min
+        assert engine.kelly_feasible(ai_probability_pct=22, market_price=0.135) is False
+
+    def test_infeasible_when_no_edge(self):
+        from scout.analysis.rules import RulesConfig, RulesEngine
+
+        config = RulesConfig()
+        engine = RulesEngine(config=config, balance=155.0)
+        assert engine.kelly_feasible(ai_probability_pct=30, market_price=0.40) is False
+
+
+class TestKellyPreCheckSkipsTier2:
+    async def test_tier2_not_called_when_kelly_infeasible(self, session) -> None:
+        """run_tier2 is NOT called when Tier 1 prob + price yields zero Kelly size."""
+        # Use a tiny balance so Kelly sizing is always below min_trade_size
+        config = _make_rules_config(min_trade_size=5.0)
+        pipeline = AnalysisPipeline(config=config, balance=10.0, session=session)
+
+        # prob=22% at price=0.135 with $10 balance:
+        # Kelly = 0.25 * (0.22-0.135)/(1-0.135) * 10 = ~$0.25 < $5 min_trade_size
+        tier1_analysis = _make_analysis(probability=22, confidence="MEDIUM")
+        tier2_mock = AsyncMock()
+
+        pipeline._claude_runner = MagicMock()
+        pipeline._claude_runner.run_tier1 = AsyncMock(return_value=tier1_analysis)
+        pipeline._claude_runner.run_tier2 = tier2_mock
+        pipeline._whale_tracker = MagicMock()
+        pipeline._whale_tracker.get_signal = AsyncMock(return_value=_make_whale_signal())
+        pipeline._whale_tracker.close = AsyncMock()
+
+        candidates = [_make_candidate(yes_price=0.135)]
+        recs, _ = await pipeline.run(candidates)
+
+        assert len(recs) == 0
+        tier2_mock.assert_not_called()

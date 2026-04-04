@@ -189,6 +189,19 @@ class AnalysisPipeline:
                 )
                 break
 
+            # Pre-check: would Tier 1 probability alone produce a viable Kelly size?
+            if not self._rules_engine.kelly_feasible(
+                ai_probability_pct=item["tier1_analysis"].probability,
+                market_price=item["yes_price"],
+            ):
+                logger.info(
+                    "Skipped %s: Tier 1 prob %d%% at price %.3f infeasible for Kelly sizing",
+                    condition_id,
+                    item["tier1_analysis"].probability,
+                    item["yes_price"],
+                )
+                continue
+
             tier2_analysis = await self._claude_runner.run_tier2(item)
             tier2_count += 1
 

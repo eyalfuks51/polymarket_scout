@@ -108,6 +108,15 @@ class RulesEngine:
         size = self._kelly_size(p=p, q=q)
         return RulesResult(passed=True, failures=[], position_size_usd=size)
 
+    def kelly_feasible(self, ai_probability_pct: int, market_price: float) -> bool:
+        """Check if a probability/price combination could produce a viable trade.
+
+        Returns True if the Kelly formula would produce a size >= min_trade_size.
+        Used as a cheap pre-check before expensive Tier 2 analysis.
+        """
+        p = ai_probability_pct / 100.0
+        return self._kelly_size(p=p, q=market_price) >= self.config.min_trade_size
+
     def _kelly_size(self, p: float, q: float) -> float:
         """Compute fractional Kelly position size in USD.
 
