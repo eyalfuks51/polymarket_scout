@@ -60,6 +60,8 @@ def get_candidates_from_db(
         volume_24h, liquidity.
     """
     now = datetime.datetime.now(datetime.UTC)
+    # SQLite stores datetimes as naive strings; strip tzinfo for a valid comparison.
+    now_naive = now.replace(tzinfo=None)
 
     # Subquery: latest scanned_at per condition_id
     from sqlalchemy import func, select
@@ -85,6 +87,7 @@ def get_candidates_from_db(
             & (MarketSnapshotRow.scanned_at == latest_subq.c.latest_scanned_at),
         )
         .filter(MarketRow.active.is_(True))
+        .filter(MarketRow.end_date > now_naive)
         .limit(limit)
         .all()
     )

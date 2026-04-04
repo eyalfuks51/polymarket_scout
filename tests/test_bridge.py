@@ -155,6 +155,36 @@ class TestGetCandidatesFromDb:
         result = get_candidates_from_db(session)
         assert all(c["condition_id"] != "inactive-001" for c in result)
 
+    def test_expired_market_excluded(self, session):
+        """An active market whose end_date is in the past must be excluded."""
+        expired_market = MarketRow(
+            condition_id="expired-001",
+            question="Already resolved?",
+            description="This market ended in the past.",
+            category="politics",
+            slug="already-resolved",
+            volume_24h=20_000.0,
+            liquidity=10_000.0,
+            end_date=_utcnow().replace(tzinfo=None) - datetime.timedelta(days=4),
+            active=True,
+        )
+        session.add(expired_market)
+        session.flush()
+
+        snapshot = MarketSnapshotRow(
+            condition_id="expired-001",
+            yes_price=0.50,
+            no_price=0.50,
+            volume_24h=20_000.0,
+            liquidity=10_000.0,
+            scanned_at=_utcnow().replace(tzinfo=None),
+        )
+        session.add(snapshot)
+        session.commit()
+
+        result = get_candidates_from_db(session)
+        assert all(c["condition_id"] != "expired-001" for c in result)
+
 
 class TestUpsertRecommendations:
     def _make_market(self, session, cid="cond-001"):
