@@ -54,9 +54,6 @@ class Settings:
             "DATABASE_URL", "sqlite:///data/scout.db"
         )
     )
-    anthropic_api_key: str = field(
-        default_factory=lambda: os.environ.get("ANTHROPIC_API_KEY", "")
-    )
     telegram_bot_token: str = field(
         default_factory=lambda: os.environ.get("TELEGRAM_BOT_TOKEN", "")
     )
