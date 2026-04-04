@@ -12,7 +12,7 @@ from click.testing import CliRunner
 from sqlalchemy import create_engine
 from sqlalchemy.orm import Session
 
-from scout.cli.bridge import cli, get_candidates_from_db, upsert_recommendations
+from scout.cli.bridge import cli, deactivate_expired_markets, get_candidates_from_db, upsert_recommendations
 from scout.db.engine import init_db
 from scout.db.models import Base, MarketRow, MarketSnapshotRow, RecommendationRow
 
@@ -608,3 +608,54 @@ class TestAnalyzePaperTradeLogging:
 
         # Should complete without raising
         asyncio.run(_analyze_async("https://polymarket.com/event/test", dry_run=False))
+
+
+# ---------------------------------------------------------------------------
+# Task 2 — deactivate_expired_markets
+# ---------------------------------------------------------------------------
+
+
+class TestDeactivateExpiredMarkets:
+    def test_deactivates_past_end_date(self, session):
+        """An active market whose end_date is in the past should be deactivated."""
+        market = MarketRow(
+            condition_id="expired-deact-001",
+            question="Already over?",
+            description="Market ended yesterday.",
+            category="politics",
+            slug="already-over",
+            volume_24h=10_000.0,
+            liquidity=5_000.0,
+            end_date=_utcnow().replace(tzinfo=None) - datetime.timedelta(days=1),
+            active=True,
+        )
+        session.add(market)
+        session.commit()
+
+        count = deactivate_expired_markets(session)
+
+        assert count == 1
+        session.refresh(market)
+        assert market.active is False
+
+    def test_leaves_future_markets_active(self, session):
+        """An active market whose end_date is in the future must remain active."""
+        market = MarketRow(
+            condition_id="future-001",
+            question="Future event?",
+            description="Market ends in a week.",
+            category="sports",
+            slug="future-event",
+            volume_24h=8_000.0,
+            liquidity=4_000.0,
+            end_date=_utcnow().replace(tzinfo=None) + datetime.timedelta(days=7),
+            active=True,
+        )
+        session.add(market)
+        session.commit()
+
+        count = deactivate_expired_markets(session)
+
+        assert count == 0
+        session.refresh(market)
+        assert market.active is True

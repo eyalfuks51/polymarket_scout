@@ -119,6 +119,27 @@ def get_candidates_from_db(
     return candidates
 
 
+def deactivate_expired_markets(session: Session) -> int:
+    """Set active=False for markets whose end_date has passed.
+
+    Returns:
+        Count of markets deactivated.
+    """
+    # SQLite stores datetimes as naive strings; strip tzinfo for a valid comparison.
+    now_naive = datetime.datetime.now(datetime.UTC).replace(tzinfo=None)
+    expired = (
+        session.query(MarketRow)
+        .filter(MarketRow.active.is_(True), MarketRow.end_date <= now_naive)
+        .all()
+    )
+    for market in expired:
+        market.active = False
+    if expired:
+        session.commit()
+        logger.info("Deactivated %d expired markets", len(expired))
+    return len(expired)
+
+
 def upsert_recommendations(session: Session, recommendations: list[dict]) -> int:
     """Upsert AI-generated recommendations into the DB.
 

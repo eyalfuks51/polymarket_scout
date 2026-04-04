@@ -24,6 +24,7 @@ from scout.models import Market
 from scout.notifications.telegram import TelegramNotifier
 from scout.trading.calibration import CalibrationTracker
 from scout.trading.executor import PaperTradeExecutor
+from scout.cli.bridge import deactivate_expired_markets
 from scout.trading.portfolio import PortfolioManager
 
 logger = logging.getLogger(__name__)
@@ -284,6 +285,9 @@ async def run_daily_async() -> dict:
         # Stage 3: Portfolio Update
         # ----------------------------------------------------------------
         try:
+            deactivated = deactivate_expired_markets(session)
+            stats["deactivated"] = deactivated
+
             calibration_tracker = CalibrationTracker(session)
             portfolio_manager = PortfolioManager(
                 session=session,
