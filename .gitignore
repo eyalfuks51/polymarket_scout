@@ -19,3 +19,4 @@ data/
 .ruff_cache/
 .mypy_cache/
 .pytest_cache/
+.worktrees/
