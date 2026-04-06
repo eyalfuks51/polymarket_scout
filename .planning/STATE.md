@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v2.1
 milestone_name: Domain Specialization Engine
 status: planning
-stopped_at: Completed 25-01-PLAN.md
-last_updated: "2026-04-06T16:12:22.409Z"
+stopped_at: Completed 25-02-PLAN.md
+last_updated: "2026-04-06T16:27:39.171Z"
 last_activity: 2026-04-06 — v2.1 roadmap created
 progress:
   total_phases: 12
-  completed_phases: 11
+  completed_phases: 12
   total_plans: 17
-  completed_plans: 16
+  completed_plans: 17
   percent: 0
 ---
 
@@ -64,6 +64,7 @@ Progress: [░░░░░░░░░░] 0% (0/4 phases)
 | Phase 24-pipeline-wiring P01 | 30 | 2 tasks | 4 files |
 | Phase 24-pipeline-wiring P02 | 8 | 2 tasks | 2 files |
 | Phase 25-category-calibration P01 | 25 | 2 tasks | 4 files |
+| Phase 25-category-calibration P02 | 15 | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -123,6 +124,8 @@ Progress: [░░░░░░░░░░] 0% (0/4 phases)
 - [Phase 24-pipeline-wiring]: analyze_market auto-resolves DomainProfile from market.category — callers never touch registry directly
 - [Phase 24-pipeline-wiring]: scan_markets batch path not updated in phase 24 — scoped to analyze_market only per WIRE-03 spec
 - [Phase 25-category-calibration]: _MIN_CATEGORY_BUCKET_SAMPLE=20 constant: higher bar for category-filtered buckets; global fallback uses source='global_fallback' tag for traceable confidence note
+- [Phase 25-category-calibration]: global_buckets optional param on _show_horizon_table renders Fallback column only when category mode is active — no-category path is zero-change
+- [Phase 25-category-calibration]: Unknown category slug: print yellow warning + display global fallback table + return early — no crash, no empty output per CALS-04 spec
 
 ### Pending Todos
 
@@ -150,7 +153,7 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-04-06T16:12:22.405Z
-Stopped at: Completed 25-01-PLAN.md
+Last session: 2026-04-06T16:27:39.169Z
+Stopped at: Completed 25-02-PLAN.md
 Resume file: None
 Next action: `/gsd:plan-phase 22`
