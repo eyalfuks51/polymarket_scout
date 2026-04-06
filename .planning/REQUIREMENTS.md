@@ -32,7 +32,7 @@ All v2.0 requirements shipped. See git history for details. Key categories: Mark
 - [x] **CALS-01**: compute_base_rate_table accepts optional category filter, returning resolution rates computed only from markets in that category
 - [x] **CALS-02**: Category-specific base rate computation falls back to global table when a bucket has fewer than 20 samples
 - [x] **CALS-03**: compute_fair_value accepts optional category parameter, uses category-specific base rate first with automatic fallback to global
-- [ ] **CALS-04**: User can run `scout base-rates show --category <slug>` and see category-filtered calibration table with per-bucket sample counts
+- [x] **CALS-04**: User can run `scout base-rates show --category <slug>` and see category-filtered calibration table with per-bucket sample counts
 
 ## Future Requirements
 
@@ -80,7 +80,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | CALS-01 | Phase 25 | Complete |
 | CALS-02 | Phase 25 | Complete |
 | CALS-03 | Phase 25 | Complete |
-| CALS-04 | Phase 25 | Pending |
+| CALS-04 | Phase 25 | Complete |
 
 **Coverage:**
 - v2.1 requirements: 13 total
