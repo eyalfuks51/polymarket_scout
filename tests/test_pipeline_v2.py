@@ -441,3 +441,36 @@ class TestDomainProfileWiring:
         assert report.debate_result is None
         mock_ctx.assert_not_called()
         mock_debate.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# TestCategoryCalibrationWiring — CALS-03: category threaded to compute_fair_value
+# ---------------------------------------------------------------------------
+
+
+class TestCategoryCalibrationWiring:
+    """Verify analyze_market passes market.category to compute_fair_value (CALS-03)."""
+
+    @pytest.mark.asyncio
+    async def test_analyze_market_passes_category_to_fair_value(self):
+        """analyze_market forwards market.category as category= kwarg to compute_fair_value."""
+        market = _make_market(category="electoral-politics")
+        ctx = _make_context_report()
+        fv = _make_fv_result()
+        debate = _make_debate_result()
+
+        mock_fv = MagicMock(return_value=fv)
+
+        with (
+            patch("scout.pipeline.fetch_market_data", new=AsyncMock(return_value=market)),
+            patch("scout.pipeline.run_structural_filters", return_value=_make_filter_result(passed=True)),
+            patch("scout.pipeline.generate_context_report", new=AsyncMock(return_value=ctx)),
+            patch("scout.pipeline.compute_fair_value", mock_fv),
+            patch("scout.pipeline.run_debate", new=AsyncMock(return_value=debate)),
+        ):
+            await analyze_market("0xabc")
+
+        mock_fv.assert_called_once()
+        _, kwargs = mock_fv.call_args
+        assert "category" in kwargs, "compute_fair_value must receive category kwarg"
+        assert kwargs["category"] == "electoral-politics"

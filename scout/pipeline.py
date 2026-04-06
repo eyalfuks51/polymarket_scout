@@ -127,6 +127,7 @@ async def analyze_market(url_or_id: str) -> AnalysisReport:
         market.market_price,
         llm_adjustment=context.llm_adjustment,
         market_question=market.question,
+        category=market.category,   # CALS-03: use category-specific base rate
     )
     logger.info(
         "analyze_market: fair_value=%.3f edge=%.3f edge_sufficient=%s",
@@ -419,6 +420,7 @@ async def _scan_markets_impl(
                 report.market_data.market_price,
                 llm_adjustment=context.llm_adjustment,
                 market_question=report.market_data.question,
+                category=report.market_data.category,   # CALS-03
             )
             report.context = context
             report.fv_result = fv_result
