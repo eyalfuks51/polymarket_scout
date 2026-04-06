@@ -297,8 +297,11 @@ def run_structural_filters(
         )
         logger.debug("Category filter FAIL: %s not in allowed_set", category)
 
-    # 5. Spread check (skip if spread is None — data unavailable)
-    if market.spread is not None and market.spread > config.max_spread:
+    # 5. Spread check (fail-closed: spread=None means CLOB data unavailable → reject)
+    if market.spread is None:
+        rejection_reasons.append("Spread data unavailable: CLOB call failed")
+        logger.debug("Spread filter FAIL: spread is None (no CLOB data)")
+    elif market.spread > config.max_spread:
         rejection_reasons.append(
             f"Spread too wide: {market.spread:.1%} > {config.max_spread:.1%}"
         )

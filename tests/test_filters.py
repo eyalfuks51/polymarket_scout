@@ -26,7 +26,7 @@ def _make_market(
     liquidity: float = 120_000.0,
     days_from_now: int | None = 45,
     tokens: list | None = None,
-    spread: float | None = None,
+    spread: float | None = 0.03,
 ) -> MarketData:
     """Create a MarketData that passes all structural filters by default."""
     if days_from_now is not None:
@@ -452,6 +452,7 @@ class TestAmbiguityWarning:
             end_date=datetime.now(timezone.utc) + timedelta(days=45),
             resolution_criteria="",
             tokens=[],
+            spread=0.03,  # provide valid spread so only ambiguity warning fires
         )
         result = run_structural_filters(market)
         assert result.passed is True  # All structural filters pass
@@ -499,11 +500,11 @@ class TestSpreadFilter:
         assert any("Spread too wide" in r for r in result.rejection_reasons)
 
     def test_spread_filter_none(self):
-        """Market with spread=None (CLOB call failed) passes spread filter (non-blocking)."""
+        """Market with spread=None (CLOB call failed) is REJECTED — fail-closed behavior."""
         market = _make_market(spread=None)
         result = run_structural_filters(market)
-        spread_failures = [r for r in result.rejection_reasons if "Spread" in r]
-        assert len(spread_failures) == 0
+        assert result.passed is False
+        assert any("unavailable" in r.lower() for r in result.rejection_reasons)
 
     def test_spread_reason_in_rejection(self):
         """FilterResult.rejection_reasons contains formatted spread message when rejected."""
