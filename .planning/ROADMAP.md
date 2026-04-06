@@ -56,7 +56,7 @@ Phases 10-13 delivered: trade guard clauses, prompt de-anchoring, parallel Tier 
 **Milestone Goal:** Replace generic one-size-fits-all prompts with category-specific analysis models, each with domain knowledge, independent Brier tracking, and category-specific base rates.
 
 - [x] **Phase 22: Domain Registry** - Define DomainProfile type and slug-to-profile lookup registry with 106 politics slugs wired (completed 2026-04-06)
-- [ ] **Phase 23: Domain Profiles** - Implement politics-specialized and default fallback domain profiles
+- [x] **Phase 23: Domain Profiles** - Implement politics-specialized and default fallback domain profiles (completed 2026-04-06)
 - [ ] **Phase 24: Pipeline Wiring** - Inject domain profiles into context_engine and debate agents automatically
 - [ ] **Phase 25: Category Calibration** - Per-category base rate filtering with fallback and CLI flag
 
@@ -302,7 +302,7 @@ Plans:
 | 20. Paper Trading Logger | v2.0 | 2/2 | Complete | 2026-03-31 |
 | 21. Bridge Wiring Fixes | v2.0 | 1/1 | Complete | 2026-04-01 |
 | 22. Domain Registry | v2.1 | 1/1 | Complete | 2026-04-06 |
-| 23. Domain Profiles | v2.1 | 0/1 | Not started | - |
+| 23. Domain Profiles | 1/1 | Complete   | 2026-04-06 | - |
 | 24. Pipeline Wiring | v2.1 | 0/? | Not started | - |
 | 25. Category Calibration | v2.1 | 0/? | Not started | - |
 
