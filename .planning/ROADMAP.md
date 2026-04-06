@@ -320,7 +320,7 @@ Plans:
 **Goal:** Paper trades only enter positions where realistic execution is confirmable — spread filter switches to fail-closed (no CLOB data = reject), and position cap remains at 20 concurrent open trades
 **Requirements**: TQG-01, TQG-02
 **Depends on:** Phase 25
-**Plans:** 1 plan
+**Plans:** 1/1 plans complete
 
 Plans:
 - [ ] 26-01-PLAN.md — Flip spread filter to fail-closed (spread=None rejects) + verify position cap
