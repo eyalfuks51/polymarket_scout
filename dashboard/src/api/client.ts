@@ -6,6 +6,7 @@ import type {
   PerformanceOut,
   CalibrationOut,
   WhaleTradeOut,
+  TokenUsageOut,
 } from '../types/api'
 
 const BASE = '/api'
@@ -60,4 +61,7 @@ export const api = {
 
   scanStatus: (runId: string): Promise<{ run_id: string; status: string }> =>
     fetch(`${BASE}/scan/${runId}/status`).then(checkOk).then((r) => r.json()),
+
+  tokenUsage: (days: number = 7): Promise<TokenUsageOut> =>
+    fetch(`${BASE}/token-usage?days=${days}`).then(checkOk).then((r) => r.json()),
 }

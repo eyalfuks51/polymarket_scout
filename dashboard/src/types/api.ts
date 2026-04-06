@@ -103,3 +103,32 @@ export interface WhaleTradeOut {
   price: number
   detected_at: string
 }
+
+export interface AgentUsageOut {
+  agent: string
+  input_tokens: number
+  output_tokens: number
+}
+
+export interface RunUsageOut {
+  run_id: string
+  pipeline: string
+  markets_analyzed: number
+  logged_at: string
+  agents: AgentUsageOut[]
+  total_input: number
+  total_output: number
+}
+
+export interface DailyTotalOut {
+  date: string
+  input_tokens: number
+  output_tokens: number
+  runs: number
+}
+
+export interface TokenUsageOut {
+  runs: RunUsageOut[]
+  daily_totals: DailyTotalOut[]
+  agent_breakdown: AgentUsageOut[]
+}
