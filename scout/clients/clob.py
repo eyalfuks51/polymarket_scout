@@ -67,6 +67,29 @@ class ClobClient:
         logger.info("Prices for %s: price=%.4f", token_id, token_price.price)
         return token_price
 
+    @with_retry()
+    async def get_spread(self, token_id: str) -> float:
+        """Fetch the bid/ask spread for a token.
+
+        Returns spread as a float (e.g. 0.05 = 5 cents).
+
+        Args:
+            token_id: The token identifier.
+
+        Returns:
+            Spread as a float.
+        """
+        logger.info("Fetching spread for token %s", token_id)
+        response = await self._http.get(
+            "/spread",
+            params={"token_id": token_id},
+        )
+        response.raise_for_status()
+        data = response.json()
+        spread = float(data["spread"])
+        logger.info("Spread for %s: %.4f", token_id, spread)
+        return spread
+
     async def close(self) -> None:
         """Close the underlying HTTP client."""
         await self._http.aclose()

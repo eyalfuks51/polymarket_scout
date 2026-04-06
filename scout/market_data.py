@@ -55,6 +55,7 @@ class MarketData:
     end_date: datetime | None
     resolution_criteria: str  # First 500 chars of description
     tokens: list[dict]  # [{token_id, outcome, price}]
+    spread: float | None = None  # bid/ask spread from CLOB, None if unavailable
 
     @property
     def days_to_resolution(self) -> int | None:
@@ -166,8 +167,16 @@ async def fetch_market_data(url_or_id: str) -> MarketData:
                 yes_token_id = getattr(token, "token_id", None)
                 break
 
+        spread: float | None = None
         if yes_token_id:
             market_price = await clob.get_midpoint(yes_token_id)
+            try:
+                spread = await clob.get_spread(yes_token_id)
+            except Exception:
+                logger.warning(
+                    "Could not fetch spread for %s — skipping spread filter",
+                    condition_id,
+                )
         else:
             # Fall back to first token or 0.0
             market_price = market.tokens[0].price if market.tokens else 0.0
@@ -202,6 +211,7 @@ async def fetch_market_data(url_or_id: str) -> MarketData:
             end_date=market.end_date,
             resolution_criteria=resolution_criteria,
             tokens=tokens,
+            spread=spread,
         )
     finally:
         await gamma.close()

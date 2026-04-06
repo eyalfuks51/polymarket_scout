@@ -6,7 +6,7 @@ from datetime import datetime, timezone, timedelta
 
 import pytest
 
-from scout.filters import FilterConfig, FilterResult, run_structural_filters
+from scout.filters import FilterConfig, FilterResult, MAX_SPREAD, run_structural_filters
 from scout.market_data import MarketData
 
 
@@ -26,6 +26,7 @@ def _make_market(
     liquidity: float = 120_000.0,
     days_from_now: int | None = 45,
     tokens: list | None = None,
+    spread: float | None = None,
 ) -> MarketData:
     """Create a MarketData that passes all structural filters by default."""
     if days_from_now is not None:
@@ -50,6 +51,7 @@ def _make_market(
         end_date=end_date,
         resolution_criteria=description[:500],
         tokens=tokens,
+        spread=spread,
     )
 
 
@@ -474,3 +476,48 @@ class TestFilterResultStructure:
         market = _make_market(market_price=0.05)
         result = run_structural_filters(market)
         assert result.ambiguity_warning is None
+
+
+# ---------------------------------------------------------------------------
+# Spread filter (QUICK-10)
+# ---------------------------------------------------------------------------
+
+
+class TestSpreadFilter:
+    def test_spread_filter_pass(self):
+        """Market with spread=0.03 (below MAX_SPREAD=0.08) passes spread filter."""
+        market = _make_market(spread=0.03)
+        result = run_structural_filters(market)
+        spread_failures = [r for r in result.rejection_reasons if "Spread" in r]
+        assert len(spread_failures) == 0
+
+    def test_spread_filter_fail(self):
+        """Market with spread=0.12 (above MAX_SPREAD=0.08) is rejected."""
+        market = _make_market(spread=0.12)
+        result = run_structural_filters(market)
+        assert result.passed is False
+        assert any("Spread too wide" in r for r in result.rejection_reasons)
+
+    def test_spread_filter_none(self):
+        """Market with spread=None (CLOB call failed) passes spread filter (non-blocking)."""
+        market = _make_market(spread=None)
+        result = run_structural_filters(market)
+        spread_failures = [r for r in result.rejection_reasons if "Spread" in r]
+        assert len(spread_failures) == 0
+
+    def test_spread_reason_in_rejection(self):
+        """FilterResult.rejection_reasons contains formatted spread message when rejected."""
+        market = _make_market(spread=0.12)
+        result = run_structural_filters(market)
+        spread_reason = next(r for r in result.rejection_reasons if "Spread too wide" in r)
+        assert "12.0%" in spread_reason
+        assert "8.0%" in spread_reason
+
+    def test_filter_config_max_spread_default(self):
+        """FilterConfig().max_spread == 0.08."""
+        config = FilterConfig()
+        assert config.max_spread == 0.08
+
+    def test_max_spread_constant(self):
+        """MAX_SPREAD module constant == 0.08."""
+        assert MAX_SPREAD == 0.08

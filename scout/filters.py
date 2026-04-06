@@ -105,6 +105,7 @@ POLITICS_CATEGORIES: frozenset[str] = frozenset({
     "war",
     "conflict",
     "sanctions",
+    "diplomacy-ceasefire",
 
     # Economic policy
     "fed",
@@ -151,7 +152,21 @@ POLITICS_CATEGORIES: frozenset[str] = frozenset({
     "education-policy",
     "social-security",
     "medicare",
+
+    # Legacy display-name values from older Gamma events API category field
+    "us politics",
+    "political",
+    "global politics",
+    "us-current-affairs",
+    "ukraine & russia",
 })
+
+
+# ---------------------------------------------------------------------------
+# Constants
+# ---------------------------------------------------------------------------
+
+MAX_SPREAD: float = 0.08  # Maximum acceptable bid/ask spread (8 cents)
 
 
 # ---------------------------------------------------------------------------
@@ -175,6 +190,7 @@ class FilterConfig:
         default_factory=lambda: list(POLITICS_CATEGORIES)
     )
     min_description_length: int = 50  # For ambiguity check (DATA-04)
+    max_spread: float = 0.08  # Maximum acceptable bid/ask spread
 
 
 # ---------------------------------------------------------------------------
@@ -281,7 +297,18 @@ def run_structural_filters(
         )
         logger.debug("Category filter FAIL: %s not in allowed_set", category)
 
-    # 5. Ambiguity check — WARNING ONLY, does not reject
+    # 5. Spread check (skip if spread is None — data unavailable)
+    if market.spread is not None and market.spread > config.max_spread:
+        rejection_reasons.append(
+            f"Spread too wide: {market.spread:.1%} > {config.max_spread:.1%}"
+        )
+        logger.debug(
+            "Spread filter FAIL: %.4f > %.4f",
+            market.spread,
+            config.max_spread,
+        )
+
+    # 6. Ambiguity check — WARNING ONLY, does not reject
     ambiguity_warning: str | None = None
     criteria = market.resolution_criteria or ""
     if not criteria:
