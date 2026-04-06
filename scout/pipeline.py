@@ -16,6 +16,7 @@ Usage:
 
 from __future__ import annotations
 
+import asyncio
 import logging
 import uuid
 from dataclasses import dataclass
@@ -247,21 +248,21 @@ async def _scan_markets_impl(
     # Pre-compute lowercase allowed set once for O(1) early category check
     _allowed_lower = {c.lower() for c in POLITICS_CATEGORIES}
 
-    # Deduplication set — tracks condition_ids already processed this scan
+    # ---------------------------------------------------------------------------
+    # Pass 1: collect fetch candidates (cheap — dedup + early category only)
+    # ---------------------------------------------------------------------------
     seen_ids: set[str] = set()
+    fetch_candidates = []  # list of GammaMarket objects that need fetch_market_data
 
     for gm in gamma_markets:
         condition_id = gm.condition_id
 
-        # Dedup check — skip if we've already processed this condition_id
         if condition_id in seen_ids:
             logger.debug("scan_markets: duplicate condition_id %s — skipping", condition_id)
             _rej_duplicate += 1
             continue
         seen_ids.add(condition_id)
 
-        # Early category check — gm.category already populated from /events tags.
-        # Skip expensive fetch_market_data + CLOB midpoint call for non-politics markets.
         if gm.category is None or gm.category.lower() not in _allowed_lower:
             logger.debug(
                 "scan_markets: skipping %s — category '%s' not in politics set",
@@ -271,11 +272,43 @@ async def _scan_markets_impl(
             _rej_early_category += 1
             continue
 
-        try:
-            market = await fetch_market_data(condition_id)
-        except Exception:
-            logger.warning("scan_markets: failed to fetch market %s — skipping", condition_id)
+        fetch_candidates.append(gm)
+
+    logger.info(
+        "scan_markets: %d politics candidates to fetch (skipped duplicate=%d, early_category=%d)",
+        len(fetch_candidates),
+        _rej_duplicate,
+        _rej_early_category,
+    )
+
+    # ---------------------------------------------------------------------------
+    # Pass 2: concurrent fetch_market_data with semaphore (Gamma + CLOB per market)
+    # ---------------------------------------------------------------------------
+    _FETCH_CONCURRENCY = 15
+    _fetch_sem = asyncio.Semaphore(_FETCH_CONCURRENCY)
+
+    async def _fetch_one(gm):  # type: ignore[no-untyped-def]
+        """Fetch market data for one candidate under the shared semaphore."""
+        async with _fetch_sem:
+            try:
+                return gm, await fetch_market_data(gm.condition_id)
+            except Exception:
+                logger.warning(
+                    "scan_markets: failed to fetch market %s — skipping",
+                    gm.condition_id,
+                )
+                return gm, None
+
+    fetch_results = await asyncio.gather(*[_fetch_one(gm) for gm in fetch_candidates])
+
+    # ---------------------------------------------------------------------------
+    # Pass 3: structural filters (serial — pure CPU, no I/O)
+    # ---------------------------------------------------------------------------
+    for gm, market in fetch_results:
+        if market is None:
             continue
+
+        condition_id = gm.condition_id
 
         # Preserve category from events endpoint — fetch_market_data re-fetches
         # via /markets which has no tag data, losing the category extracted

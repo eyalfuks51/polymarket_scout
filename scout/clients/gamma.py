@@ -229,6 +229,9 @@ class GammaClient:
         """Fetch a single market by its condition_id.
 
         Does NOT use the in-memory cache — resolution checks need fresh data.
+        If the /markets endpoint returns no category (common), a follow-up
+        call to /events is made to extract the tag slug — matching the
+        enrichment that scan_markets already performs.
 
         Args:
             condition_id: The market's condition_id.
@@ -244,7 +247,50 @@ class GammaClient:
         raw_markets: list[dict] = response.json()
         if not raw_markets:
             return None
-        return Market(**raw_markets[0])
+        raw = raw_markets[0]
+        market = Market(**raw)
+
+        # /markets never includes event tags — fetch category from /events
+        if market.category is None:
+            category = await self._fetch_category_from_events(condition_id, raw_market=raw)
+            if category:
+                market.category = category
+
+        return market
+
+    async def _fetch_category_from_events(self, condition_id: str, raw_market: dict | None = None) -> str | None:
+        """Look up the event-level tag slug for a market's condition_id.
+
+        The /markets endpoint embeds events without tags. This method extracts
+        the event ID from the embedded events array, then fetches /events/<id>
+        which does include the full tags list.
+        """
+        try:
+            # Extract event ID from the raw market response's embedded events
+            event_id: str | None = None
+            if raw_market:
+                embedded_events = raw_market.get("events") or []
+                if embedded_events and isinstance(embedded_events[0], dict):
+                    event_id = str(embedded_events[0].get("id", ""))
+
+            if not event_id:
+                return None
+
+            response = await self._http.get(f"/events/{event_id}")
+            response.raise_for_status()
+            event = response.json()
+
+            tags = event.get("tags") or []
+            if tags and isinstance(tags, list):
+                first_tag = tags[0]
+                if isinstance(first_tag, dict):
+                    return first_tag.get("slug") or first_tag.get("label") or None
+                if isinstance(first_tag, str):
+                    return first_tag
+        except Exception:  # noqa: BLE001
+            logger.debug("_fetch_category_from_events: failed for %s", condition_id)
+
+        return None
 
     @staticmethod
     def filter_markets(markets: list[Market], config: RulesConfig) -> list[Market]:

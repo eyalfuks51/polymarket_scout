@@ -22,3 +22,6 @@ You have NO information about the current market price. Estimate based solely on
 
 Respond with ONLY this JSON object, no explanation before or after:
 {{"probability": <integer 1-99>, "confidence": "<LOW|MEDIUM|HIGH>", "reasoning": "<your explanation>", "risks": ["<risk1>", "<risk2>"], "recommended_side": "<YES|NO|SKIP>"}}
+
+CRITICAL OUTPUT FORMAT: Your response must be ONLY a valid JSON object. No preamble, no markdown fences, no explanation before or after the JSON. Start your response with {{ and end with }}. Example:
+{{"probability": 65, "confidence": "MEDIUM", "reasoning": "Based on...", "risks": ["Risk A", "Risk B"], "recommended_side": "YES"}}

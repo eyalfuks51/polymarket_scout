@@ -44,6 +44,7 @@ import httpx
 from rich.console import Console
 from rich.table import Table
 
+from scout.filters import POLITICS_CATEGORIES
 from scout.models import Market
 
 logger = logging.getLogger("scout.base_rates")
@@ -59,14 +60,6 @@ _DEFAULT_DB_PATH = os.path.join(os.path.dirname(__file__), "..", "data", "calibr
 # Tag labels (case-insensitive) that identify politics/geopolitics events
 POLITICS_TAGS = frozenset(
     ["politics", "global politics", "geopolitics", "us politics", "political"]
-)
-
-# Legacy: category values used by older events that have a category field
-POLITICS_CATEGORIES = frozenset(
-    [
-        "politics", "geopolitics", "us politics", "political", "global politics",
-        "us-current-affairs", "ukraine & russia",
-    ]
 )
 
 # Price threshold to detect settlement (YES settled at 1.0 or 0.0)

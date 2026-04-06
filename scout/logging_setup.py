@@ -26,6 +26,24 @@ _MAX_BYTES = 5 * 1024 * 1024  # 5 MB
 _BACKUP_COUNT = 3
 
 
+class _WindowsSafeRotatingFileHandler(RotatingFileHandler):
+    """RotatingFileHandler that skips rotation when the log file is locked.
+
+    On Windows another process (e.g. a running scan) can hold an open handle
+    on the log file, causing PermissionError when the handler tries to rename
+    it during rollover.  Rather than crashing, we swallow the error and
+    continue writing to the current file — the rotation will succeed on the
+    next trigger once the lock is released.
+    """
+
+    def doRollover(self) -> None:  # type: ignore[override]
+        try:
+            super().doRollover()
+        except PermissionError:
+            # Lock held by another process — skip this rotation cycle silently.
+            pass
+
+
 def setup_logging(level: str = "INFO") -> logging.Logger:
     """Configure and return the root 'scout' logger.
 
@@ -58,8 +76,8 @@ def setup_logging(level: str = "INFO") -> logging.Logger:
     console_handler.setFormatter(formatter)
     logger.addHandler(console_handler)
 
-    # Rotating file handler
-    file_handler = RotatingFileHandler(
+    # Rotating file handler (Windows-safe: skips rotation when file is locked)
+    file_handler = _WindowsSafeRotatingFileHandler(
         _LOG_FILE,
         maxBytes=_MAX_BYTES,
         backupCount=_BACKUP_COUNT,

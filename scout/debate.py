@@ -245,28 +245,44 @@ def _call_cli(system_prompt: str, user_prompt: str, model: str = _MODEL) -> tupl
         "--dangerously-skip-permissions",
     ]
 
-    proc = subprocess.Popen(
-        cmd,
-        stdin=subprocess.PIPE,
-        stdout=subprocess.PIPE,
-        stderr=subprocess.PIPE,
-        text=True,
-        encoding="utf-8",
-        shell=_IS_WINDOWS,
-    )
+    _MAX_ATTEMPTS = 3
+    _RETRY_SLEEP = 5  # seconds between CLI retry attempts
 
-    try:
-        stdout, stderr = proc.communicate(input=full_prompt, timeout=_TIMEOUT)
-    except subprocess.TimeoutExpired:
-        proc.kill()
-        proc.wait()
-        raise ValueError(f"Claude CLI timed out after {_TIMEOUT}s (model={model})")
+    last_exc: Exception | None = None
+    for attempt in range(1, _MAX_ATTEMPTS + 1):
+        proc = subprocess.Popen(
+            cmd,
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+            stderr=subprocess.PIPE,
+            text=True,
+            encoding="utf-8",
+            shell=_IS_WINDOWS,
+        )
 
-    if proc.returncode != 0:
-        raise ValueError(
+        try:
+            stdout, stderr = proc.communicate(input=full_prompt, timeout=_TIMEOUT)
+        except subprocess.TimeoutExpired:
+            proc.kill()
+            proc.wait()
+            raise ValueError(f"Claude CLI timed out after {_TIMEOUT}s (model={model})")
+
+        if proc.returncode == 0:
+            break
+
+        last_exc = ValueError(
             f"Claude CLI returned non-zero exit code {proc.returncode}. "
             f"stderr: {stderr[:500] if stderr else ''}"
         )
+        if attempt < _MAX_ATTEMPTS:
+            logger.warning(
+                "_call_cli: attempt %d/%d failed (exit=%d) — retrying in %ds",
+                attempt, _MAX_ATTEMPTS, proc.returncode, _RETRY_SLEEP,
+            )
+            import time  # noqa: PLC0415
+            time.sleep(_RETRY_SLEEP)
+    else:
+        raise last_exc  # type: ignore[misc]
 
     cli_data = json.loads(stdout)
     result_text = cli_data.get("result", "")
@@ -837,6 +853,17 @@ def _degraded_bull(reason: str) -> BullCase:
     )
 
 
+def _degraded_calibrator_result(reason: str) -> dict:
+    """Create a neutral calibrator dict for graceful degradation on agent failure."""
+    return {
+        "calibrator_adjustment": 0.0,
+        "adjustment_reasoning": f"[DEGRADED — calibrator failed: {reason}]",
+        "extraordinary_flag": False,
+        "extraordinary_reasoning": "",
+        "raw_adjustment": 0.0,
+    }
+
+
 def _zero_usage() -> AgentUsage:
     """Create a zero-cost AgentUsage for failed agents."""
     return AgentUsage(input_tokens=0, output_tokens=0, cost_usd=0.0)
@@ -909,14 +936,21 @@ async def run_debate(market, context=None, fv_result=None) -> DebateResult:
     disagreement_score = abs(bear.estimated_failure_prob - bull.estimated_success_prob)
     confidence = compute_confidence(disagreement_score)
 
-    # Force LOW confidence if either agent was degraded
-    if bear_degraded or bull_degraded:
-        logger.warning("One or both agents degraded — forcing LOW confidence")
-        confidence = "LOW"
-
     # Step 5: Run calibrator (sequential, after both agents complete)
     logger.info("Running calibrator agent")
-    cal_result, calibrator_usage = await _run_calibrator(market, context, bear, bull, fv_result)
+    calibrator_degraded = False
+    try:
+        cal_result, calibrator_usage = await _run_calibrator(market, context, bear, bull, fv_result)
+    except Exception as exc:  # noqa: BLE001
+        logger.error("Calibrator agent failed after retries: %s — using degraded result", exc)
+        calibrator_degraded = True
+        cal_result = _degraded_calibrator_result(str(exc))
+        calibrator_usage = _zero_usage()
+
+    # Force LOW confidence if any agent was degraded
+    if bear_degraded or bull_degraded or calibrator_degraded:
+        logger.warning("One or more agents degraded — forcing LOW confidence")
+        confidence = "LOW"
 
     # Step 6: Compute calibrated probability
     raw_calibrated = fv_result.fair_value + cal_result["calibrator_adjustment"]

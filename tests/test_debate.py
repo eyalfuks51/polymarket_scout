@@ -15,14 +15,13 @@ Tests cover:
 - calibrator_adj clamped to [-0.10, +0.10], calibrated_prob clamped to [0.05, 0.95]
 - extraordinary_flag preserved but never auto-overrides clamp
 
-All tests use mocked Anthropic SDK response objects — no real API calls.
+All tests use plain JSON strings — matching the CLI subprocess pattern in debate.py.
 """
 
 from __future__ import annotations
 
 import json
 from dataclasses import fields
-from unittest.mock import MagicMock
 
 import pytest
 
@@ -94,44 +93,19 @@ SAMPLE_BULL_JSON = {
 # ---------------------------------------------------------------------------
 
 
-def _make_text_response(data: dict) -> MagicMock:
-    """Create a mock Anthropic response with a single text content block."""
-    mock_response = MagicMock()
-    text_block = MagicMock()
-    text_block.type = "text"
-    text_block.text = json.dumps(data)
-    mock_response.content = [text_block]
-    # Mock usage for AgentUsage extraction
-    mock_response.usage = MagicMock()
-    mock_response.usage.input_tokens = 1000
-    mock_response.usage.output_tokens = 500
-    return mock_response
+def _make_text_response(data: dict) -> str:
+    """Return plain JSON string for parse functions (CLI subprocess pattern)."""
+    return json.dumps(data)
 
 
-def _make_markdown_response(data: dict) -> MagicMock:
-    """Create a mock response with JSON wrapped in markdown code fences."""
-    mock_response = MagicMock()
-    text_block = MagicMock()
-    text_block.type = "text"
-    text_block.text = f"```json\n{json.dumps(data)}\n```"
-    mock_response.content = [text_block]
-    mock_response.usage = MagicMock()
-    mock_response.usage.input_tokens = 1100
-    mock_response.usage.output_tokens = 600
-    return mock_response
+def _make_markdown_response(data: dict) -> str:
+    """Return JSON wrapped in markdown code fences."""
+    return f"```json\n{json.dumps(data)}\n```"
 
 
-def _make_preamble_response(data: dict) -> MagicMock:
-    """Create a mock response with preamble before the JSON."""
-    mock_response = MagicMock()
-    text_block = MagicMock()
-    text_block.type = "text"
-    text_block.text = f"Here is my analysis:\n\n{json.dumps(data)}\n\nEnd of analysis."
-    mock_response.content = [text_block]
-    mock_response.usage = MagicMock()
-    mock_response.usage.input_tokens = 1200
-    mock_response.usage.output_tokens = 700
-    return mock_response
+def _make_preamble_response(data: dict) -> str:
+    """Return JSON preceded by preamble text."""
+    return f"Here is my analysis:\n\n{json.dumps(data)}\n\nEnd of analysis."
 
 
 # ---------------------------------------------------------------------------
@@ -393,22 +367,14 @@ class TestMissingFieldsRaiseValueError:
             _parse_bull_response(response)
 
     def test_bear_empty_content_raises_value_error(self):
-        """Response with no text content blocks raises ValueError."""
-        mock_response = MagicMock()
-        tool_block = MagicMock()
-        tool_block.type = "tool_use"
-        mock_response.content = [tool_block]
-        with pytest.raises(ValueError, match="No text content"):
-            _parse_bear_response(mock_response)
+        """Empty raw_text raises ValueError (no JSON to parse)."""
+        with pytest.raises(ValueError, match="Failed to parse JSON"):
+            _parse_bear_response("")
 
     def test_bull_empty_content_raises_value_error(self):
-        """Response with no text content blocks raises ValueError."""
-        mock_response = MagicMock()
-        tool_block = MagicMock()
-        tool_block.type = "tool_use"
-        mock_response.content = [tool_block]
-        with pytest.raises(ValueError, match="No text content"):
-            _parse_bull_response(mock_response)
+        """Empty raw_text raises ValueError (no JSON to parse)."""
+        with pytest.raises(ValueError, match="Failed to parse JSON"):
+            _parse_bull_response("")
 
 
 # ---------------------------------------------------------------------------
@@ -585,13 +551,7 @@ SAMPLE_CALIBRATOR_JSON = {
 class TestParseCalibratorResponse:
     def test_parse_clean_json_extracts_all_fields(self):
         """_parse_calibrator_response extracts all fields from valid JSON."""
-        mock_response = MagicMock()
-        text_block = MagicMock()
-        text_block.type = "text"
-        text_block.text = json.dumps(SAMPLE_CALIBRATOR_JSON)
-        mock_response.content = [text_block]
-
-        result = _parse_calibrator_response(mock_response)
+        result = _parse_calibrator_response(json.dumps(SAMPLE_CALIBRATOR_JSON))
 
         assert result["calibrator_adjustment"] == pytest.approx(0.05)
         assert result["adjustment_reasoning"] == SAMPLE_CALIBRATOR_JSON["adjustment_reasoning"]
@@ -602,25 +562,13 @@ class TestParseCalibratorResponse:
     def test_calibrator_adj_clamped_positive(self):
         """calibrator_adjustment > 0.10 is clamped to 0.10."""
         data = {**SAMPLE_CALIBRATOR_JSON, "calibrator_adjustment": 0.25, "raw_adjustment": 0.25}
-        mock_response = MagicMock()
-        text_block = MagicMock()
-        text_block.type = "text"
-        text_block.text = json.dumps(data)
-        mock_response.content = [text_block]
-
-        result = _parse_calibrator_response(mock_response)
+        result = _parse_calibrator_response(json.dumps(data))
         assert result["calibrator_adjustment"] == pytest.approx(0.10)
 
     def test_calibrator_adj_clamped_negative(self):
         """calibrator_adjustment < -0.10 is clamped to -0.10."""
         data = {**SAMPLE_CALIBRATOR_JSON, "calibrator_adjustment": -0.20, "raw_adjustment": -0.20}
-        mock_response = MagicMock()
-        text_block = MagicMock()
-        text_block.type = "text"
-        text_block.text = json.dumps(data)
-        mock_response.content = [text_block]
-
-        result = _parse_calibrator_response(mock_response)
+        result = _parse_calibrator_response(json.dumps(data))
         assert result["calibrator_adjustment"] == pytest.approx(-0.10)
 
     def test_extraordinary_flag_true_preserved(self):
@@ -630,13 +578,7 @@ class TestParseCalibratorResponse:
             "extraordinary_flag": True,
             "extraordinary_reasoning": "Unprecedented regulatory action with extreme clarity.",
         }
-        mock_response = MagicMock()
-        text_block = MagicMock()
-        text_block.type = "text"
-        text_block.text = json.dumps(data)
-        mock_response.content = [text_block]
-
-        result = _parse_calibrator_response(mock_response)
+        result = _parse_calibrator_response(json.dumps(data))
         assert result["extraordinary_flag"] is True
         assert "unprecedented" in result["extraordinary_reasoning"].lower()
 
@@ -649,13 +591,7 @@ class TestParseCalibratorResponse:
             "extraordinary_reasoning": "Extraordinary evidence justifies exceeding bounds.",
             "raw_adjustment": 0.18,
         }
-        mock_response = MagicMock()
-        text_block = MagicMock()
-        text_block.type = "text"
-        text_block.text = json.dumps(data)
-        mock_response.content = [text_block]
-
-        result = _parse_calibrator_response(mock_response)
+        result = _parse_calibrator_response(json.dumps(data))
         # Even with extraordinary_flag, clamp is still enforced
         assert result["calibrator_adjustment"] == pytest.approx(0.10)
         assert result["extraordinary_flag"] is True
@@ -663,13 +599,7 @@ class TestParseCalibratorResponse:
     def test_raw_adjustment_preserved_pre_clamp(self):
         """raw_adjustment is preserved even when calibrator_adjustment is clamped."""
         data = {**SAMPLE_CALIBRATOR_JSON, "calibrator_adjustment": 0.15, "raw_adjustment": 0.15}
-        mock_response = MagicMock()
-        text_block = MagicMock()
-        text_block.type = "text"
-        text_block.text = json.dumps(data)
-        mock_response.content = [text_block]
-
-        result = _parse_calibrator_response(mock_response)
+        result = _parse_calibrator_response(json.dumps(data))
         assert result["calibrator_adjustment"] == pytest.approx(0.10)
         assert result["raw_adjustment"] == pytest.approx(0.15)
 

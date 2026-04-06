@@ -200,11 +200,13 @@ async def test_scan_markets_phase1_only_no_debate():
 
     gamma_market1 = MagicMock()
     gamma_market1.condition_id = "0x001"
+    gamma_market1.category = "politics"
     gamma_market2 = MagicMock()
     gamma_market2.condition_id = "0x002"
+    gamma_market2.category = "politics"
 
     mock_gamma = AsyncMock()
-    mock_gamma.fetch_active_markets = AsyncMock(return_value=[gamma_market1, gamma_market2])
+    mock_gamma.fetch_active_markets_via_events = AsyncMock(return_value=[gamma_market1, gamma_market2])
     mock_gamma.close = AsyncMock()
 
     ctx = _make_context_report()
@@ -249,9 +251,10 @@ async def test_scan_markets_debates_top_n_by_edge():
     gamma_markets = [MagicMock() for m in markets]
     for gm, m in zip(gamma_markets, markets):
         gm.condition_id = m.condition_id
+        gm.category = "politics"
 
     mock_gamma = AsyncMock()
-    mock_gamma.fetch_active_markets = AsyncMock(return_value=gamma_markets)
+    mock_gamma.fetch_active_markets_via_events = AsyncMock(return_value=gamma_markets)
     mock_gamma.close = AsyncMock()
 
     ctx = _make_context_report()
@@ -294,9 +297,10 @@ async def test_scan_markets_filters_out_failing_markets():
     gamma_markets = [MagicMock() for _ in markets]
     for gm, m in zip(gamma_markets, markets):
         gm.condition_id = m.condition_id
+        gm.category = "politics"
 
     mock_gamma = AsyncMock()
-    mock_gamma.fetch_active_markets = AsyncMock(return_value=gamma_markets)
+    mock_gamma.fetch_active_markets_via_events = AsyncMock(return_value=gamma_markets)
     mock_gamma.close = AsyncMock()
 
     filter_results = [
@@ -314,7 +318,7 @@ async def test_scan_markets_filters_out_failing_markets():
         patch("scout.pipeline.compute_fair_value", return_value=fv),
         patch("scout.pipeline.run_debate", new=AsyncMock()) as mock_debate,
     ):
-        reports = await scan_markets(phase1_only=True)
+        reports = await scan_markets(phase1_only=False)
 
     # Both markets appear in results (we still return them, just with None fields)
     assert len(reports) == 2
@@ -322,5 +326,5 @@ async def test_scan_markets_filters_out_failing_markets():
     # Context generated only for the passing market
     assert mock_ctx.call_count == 1
 
-    # No debate in phase1_only mode
+    # No debate because edge_sufficient=False
     mock_debate.assert_not_called()

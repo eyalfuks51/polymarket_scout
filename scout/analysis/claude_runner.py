@@ -14,6 +14,7 @@ import platform
 import re
 import shutil
 import subprocess
+import time
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -149,7 +150,7 @@ class ClaudeRunner:
         self,
         tier1_model: str | None = None,
         tier2_model: str | None = None,
-        timeout: int = 180,
+        timeout: int = 300,
         max_description_chars: int = 2000,
     ) -> None:
         """Initialise the runner.
@@ -267,13 +268,15 @@ class ClaudeRunner:
             model,
             "--output-format",
             "json",
+            "--max-turns",
+            "6",
             "--dangerously-skip-permissions",
         ]
 
         loop = asyncio.get_event_loop()
         proc = None
 
-        def _run_subprocess():
+        def _run_subprocess(prompt_text: str):
             nonlocal proc
             proc = subprocess.Popen(
                 cmd,
@@ -284,16 +287,24 @@ class ClaudeRunner:
                 encoding="utf-8",
                 shell=_IS_WINDOWS,
             )
+            _start = time.monotonic()
             try:
-                stdout, stderr = proc.communicate(input=prompt, timeout=self.timeout)
+                stdout, stderr = proc.communicate(input=prompt_text, timeout=self.timeout)
             except subprocess.TimeoutExpired:
                 proc.kill()
                 proc.wait()
                 raise
+            _elapsed = time.monotonic() - _start
+            if _elapsed > 120:
+                logger.warning(
+                    "Slow claude invocation: %.0fs for model %s (threshold 120s)",
+                    _elapsed,
+                    model,
+                )
             return subprocess.CompletedProcess(cmd, proc.returncode, stdout, stderr)
 
         try:
-            result = await loop.run_in_executor(None, _run_subprocess)
+            result = await loop.run_in_executor(None, _run_subprocess, prompt)
         except subprocess.TimeoutExpired:
             logger.error("claude CLI timed out after %ds for model %s", self.timeout, model)
             return None
@@ -341,6 +352,44 @@ class ClaudeRunner:
             # result is a text string — parse the inner JSON
             if isinstance(result_text, str):
                 structured = _extract_json(result_text)
+                if structured is None:
+                    logger.warning(
+                        "Non-JSON result from model %s; retrying once with strict prompt",
+                        model,
+                    )
+                    retry_prompt = (
+                        "CRITICAL: Your previous response was not valid JSON. "
+                        "You MUST respond with ONLY a valid JSON object. "
+                        "Start with { and end with }. No preamble, no markdown.\n\n"
+                        + prompt
+                    )
+                    try:
+                        retry_cp = await loop.run_in_executor(
+                            None, _run_subprocess, retry_prompt
+                        )
+                    except subprocess.TimeoutExpired:
+                        logger.error(
+                            "Retry timed out after %ds for model %s", self.timeout, model
+                        )
+                        return None
+                    if retry_cp.returncode != 0:
+                        logger.error(
+                            "Retry returned non-zero exit code %d", retry_cp.returncode
+                        )
+                        return None
+                    retry_raw = _extract_json(retry_cp.stdout or "")
+                    if isinstance(retry_raw, dict) and "result" in retry_raw:
+                        _rt = retry_raw["result"]
+                        structured = _extract_json(_rt) if isinstance(_rt, str) else (
+                            _rt if isinstance(_rt, dict) else None
+                        )
+                    elif isinstance(retry_raw, dict) and "probability" in retry_raw:
+                        structured = retry_raw
+                    if structured is None:
+                        logger.error(
+                            "Retry also returned non-JSON for model %s; giving up", model
+                        )
+                        return None
             elif isinstance(result_text, dict):
                 structured = result_text
             else:
