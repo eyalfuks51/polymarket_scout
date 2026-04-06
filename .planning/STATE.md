@@ -106,6 +106,9 @@ Progress: [░░░░░░░░░░] 0% (0/4 phases)
 - [v2.1-design]: DomainProfile is a @dataclass (not Pydantic) per project convention; registry is a dict keyed by slug
 - [v2.1-design]: All new params in context_engine/debate are Optional with None default — full backwards compatibility
 - [v2.1-design]: Politics slug list in registry.py reuses the same 106-slug whitelist from filters.py to stay in sync
+- [quick-10]: spread=None markets pass spread filter — CLOB call failure is non-blocking (data unavailable != wide spread)
+- [quick-10]: MAX_OPEN_POSITIONS cap counts resolved_at IS NULL rows only — resolved trades don't consume capacity
+- [quick-10]: log_buy_signal returns None (not raises) when cap reached — consistent with non-fatal caller pattern
 
 ### Pending Todos
 
@@ -129,10 +132,11 @@ None yet.
 | 7 | Fix scan pipeline: expand POLITICS_CATEGORIES to 106 slugs, early category exit, dedup, skip closed markets | 2026-04-03 | 03075e0 | [7-fix-scan-pipeline-expand-category-whitel](./quick/7-fix-scan-pipeline-expand-category-whitel/) |
 | 8 | Fix Windows UTF-8 / Rich console UnicodeEncodeError: force UTF-8 stdout, safe_text sanitizer, try/except fallback | 2026-04-03 | 700feb8 | [8-fix-windows-utf-8-rich-console-unicode-c](./quick/8-fix-windows-utf-8-rich-console-unicode-c/) |
 | 9 | Refactor v2.0 pipeline (context_engine, debate) from Anthropic SDK to Claude CLI subprocess; remove anthropic dependency | 2026-04-04 | e93df6b | [9-refactor-v2-0-pipeline-from-anthropic-sd](./quick/9-refactor-v2-0-pipeline-from-anthropic-sd/) |
+| 10 | Add spread filter (CLOB /spread endpoint, rejects >8%) and MAX_OPEN_POSITIONS=20 cap to paper trader | 2026-04-06 | 03c071a | [10-spread-filter-and-max-open-positions-cap](./quick/10-spread-filter-and-max-open-positions-cap/) |
 
 ## Session Continuity
 
 Last session: 2026-04-06
-Stopped at: v2.1 roadmap created (phases 22-25)
+Stopped at: Quick task 10 complete (spread filter + MAX_OPEN_POSITIONS cap)
 Resume file: None
 Next action: `/gsd:plan-phase 22`
