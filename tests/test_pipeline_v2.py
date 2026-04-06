@@ -328,3 +328,116 @@ async def test_scan_markets_filters_out_failing_markets():
 
     # No debate because edge_sufficient=False
     mock_debate.assert_not_called()
+
+
+# ---------------------------------------------------------------------------
+# TestDomainProfileWiring — WIRE-03: domain_profile lookup and passthrough
+# ---------------------------------------------------------------------------
+
+
+class TestDomainProfileWiring:
+    """Verify analyze_market resolves DomainProfile by market.category and
+    passes it through to both generate_context_report and run_debate.
+    """
+
+    @pytest.mark.asyncio
+    async def test_politics_market_resolves_politics_profile(self):
+        """Politics category triggers politics DomainProfile injected into context."""
+        market = _make_market(category="electoral-politics")
+        ctx = _make_context_report()
+        fv = _make_fv_result()
+        debate = _make_debate_result()
+
+        with (
+            patch("scout.pipeline.fetch_market_data", new=AsyncMock(return_value=market)),
+            patch("scout.pipeline.run_structural_filters", return_value=_make_filter_result(passed=True)),
+            patch("scout.pipeline.generate_context_report", new=AsyncMock(return_value=ctx)) as mock_ctx,
+            patch("scout.pipeline.compute_fair_value", return_value=fv),
+            patch("scout.pipeline.run_debate", new=AsyncMock(return_value=debate)),
+        ):
+            await analyze_market("0xabc")
+
+        _, kwargs = mock_ctx.call_args
+        assert "domain_profile" in kwargs, "domain_profile kwarg must be passed to generate_context_report"
+        assert kwargs["domain_profile"].name == "politics"
+
+    @pytest.mark.asyncio
+    async def test_unknown_category_resolves_default_profile(self):
+        """Unknown category slug resolves to default DomainProfile (empty guidance)."""
+        market = _make_market(category="sports")
+        ctx = _make_context_report()
+        fv = _make_fv_result()
+        debate = _make_debate_result()
+
+        with (
+            patch("scout.pipeline.fetch_market_data", new=AsyncMock(return_value=market)),
+            patch("scout.pipeline.run_structural_filters", return_value=_make_filter_result(passed=True)),
+            patch("scout.pipeline.generate_context_report", new=AsyncMock(return_value=ctx)) as mock_ctx,
+            patch("scout.pipeline.compute_fair_value", return_value=fv),
+            patch("scout.pipeline.run_debate", new=AsyncMock(return_value=debate)),
+        ):
+            await analyze_market("0xabc")
+
+        _, kwargs = mock_ctx.call_args
+        assert "domain_profile" in kwargs, "domain_profile kwarg must be passed even for unknown category"
+        assert kwargs["domain_profile"].name == "default"
+
+    @pytest.mark.asyncio
+    async def test_none_category_resolves_default_profile(self):
+        """None category resolves to default DomainProfile (empty guidance)."""
+        market = _make_market(category=None)
+        ctx = _make_context_report()
+        fv = _make_fv_result()
+        debate = _make_debate_result()
+
+        with (
+            patch("scout.pipeline.fetch_market_data", new=AsyncMock(return_value=market)),
+            patch("scout.pipeline.run_structural_filters", return_value=_make_filter_result(passed=True)),
+            patch("scout.pipeline.generate_context_report", new=AsyncMock(return_value=ctx)) as mock_ctx,
+            patch("scout.pipeline.compute_fair_value", return_value=fv),
+            patch("scout.pipeline.run_debate", new=AsyncMock(return_value=debate)),
+        ):
+            await analyze_market("0xabc")
+
+        _, kwargs = mock_ctx.call_args
+        assert "domain_profile" in kwargs
+        assert kwargs["domain_profile"].name == "default"
+
+    @pytest.mark.asyncio
+    async def test_domain_profile_passed_to_debate(self):
+        """The same DomainProfile is forwarded to run_debate."""
+        market = _make_market(category="electoral-politics")
+        ctx = _make_context_report()
+        fv = _make_fv_result()
+        debate = _make_debate_result()
+
+        with (
+            patch("scout.pipeline.fetch_market_data", new=AsyncMock(return_value=market)),
+            patch("scout.pipeline.run_structural_filters", return_value=_make_filter_result(passed=True)),
+            patch("scout.pipeline.generate_context_report", new=AsyncMock(return_value=ctx)),
+            patch("scout.pipeline.compute_fair_value", return_value=fv),
+            patch("scout.pipeline.run_debate", new=AsyncMock(return_value=debate)) as mock_debate,
+        ):
+            await analyze_market("0xabc")
+
+        _, kwargs = mock_debate.call_args
+        assert "domain_profile" in kwargs, "domain_profile kwarg must be passed to run_debate"
+        assert kwargs["domain_profile"].name == "politics"
+
+    @pytest.mark.asyncio
+    async def test_filter_fail_skips_context_and_debate(self):
+        """Filter failure short-circuits pipeline — context and debate not called."""
+        market = _make_market(category="electoral-politics")
+
+        with (
+            patch("scout.pipeline.fetch_market_data", new=AsyncMock(return_value=market)),
+            patch("scout.pipeline.run_structural_filters", return_value=_make_filter_result(passed=False)),
+            patch("scout.pipeline.generate_context_report", new=AsyncMock()) as mock_ctx,
+            patch("scout.pipeline.run_debate", new=AsyncMock()) as mock_debate,
+        ):
+            report = await analyze_market("0xabc")
+
+        assert report.context is None
+        assert report.debate_result is None
+        mock_ctx.assert_not_called()
+        mock_debate.assert_not_called()
