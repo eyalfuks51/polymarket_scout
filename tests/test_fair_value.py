@@ -300,3 +300,33 @@ class TestComputeFairValueHorizon:
         assert "14 days before resolution" in result.confidence_note
         assert "47" in result.confidence_note
         assert "60-70%" in result.confidence_note
+
+
+# ---------------------------------------------------------------------------
+# Test: compute_fair_value category param (CALS-03)
+# ---------------------------------------------------------------------------
+
+class TestComputeFairValueCategory:
+    def test_category_param_uses_category_rate(self):
+        """compute_fair_value(category='electoral-politics') passes category to get_base_rate."""
+        with patch("scout.fair_value.get_base_rate", return_value=(0.70, 25, "bucket")) as mock_get:
+            result = compute_fair_value(0.65, category="electoral-politics")
+        mock_get.assert_called_once()
+        call_kwargs = mock_get.call_args
+        assert call_kwargs.kwargs.get("category") == "electoral-politics"
+        assert result.base_rate == pytest.approx(0.70)
+
+    def test_global_fallback_source_produces_correct_note(self):
+        """source='global_fallback' produces confidence_note containing 'global fallback' and sample count."""
+        with patch("scout.fair_value.get_base_rate", return_value=(0.55, 12, "global_fallback")):
+            result = compute_fair_value(0.65, category="electoral-politics")
+        note_lower = result.confidence_note.lower()
+        assert "global fallback" in note_lower
+        assert "12" in result.confidence_note
+
+    def test_category_none_unchanged(self):
+        """compute_fair_value(category=None) calls get_base_rate with category=None (backwards compat)."""
+        with patch("scout.fair_value.get_base_rate", return_value=(0.62, 47, "bucket")) as mock_get:
+            compute_fair_value(0.65, category=None)
+        call_kwargs = mock_get.call_args
+        assert call_kwargs.kwargs.get("category") is None
