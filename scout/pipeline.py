@@ -17,6 +17,7 @@ Usage:
 from __future__ import annotations
 
 import logging
+import uuid
 from dataclasses import dataclass
 
 from scout.clients.gamma import GammaClient
@@ -199,6 +200,8 @@ async def _scan_markets_impl(
 
     from scout.base_rates import reconstruct_horizon_prices, snapshot_active_markets
     from scout.notifications.telegram import TelegramNotifier
+
+    scan_run_id = str(uuid.uuid4())
 
     # Snapshot active market prices for future calibration (non-fatal)
     try:
@@ -415,6 +418,31 @@ async def _scan_markets_impl(
                 debate_result.recommendation,
                 debate_result.total_cost_usd,
             )
+
+            # Log token usage to DB (non-fatal)
+            try:
+                from scout.db.engine import get_session as _get_tu_session  # noqa: PLC0415
+                from scout.db.queries import log_token_usage  # noqa: PLC0415
+
+                tu_session = _get_tu_session()
+                try:
+                    log_token_usage(
+                        session=tu_session,
+                        run_id=scan_run_id,
+                        pipeline="v2",
+                        agents=[
+                            ("bear", debate_result.bear_usage.input_tokens, debate_result.bear_usage.output_tokens),
+                            ("bull", debate_result.bull_usage.input_tokens, debate_result.bull_usage.output_tokens),
+                            ("calibrator", debate_result.calibrator_usage.input_tokens, debate_result.calibrator_usage.output_tokens),
+                        ],
+                        markets_analyzed=len(debate_candidates),
+                    )
+                    tu_session.commit()
+                    logger.debug("Token usage logged for run %s", scan_run_id)
+                finally:
+                    tu_session.close()
+            except Exception as tu_exc:  # noqa: BLE001
+                logger.warning("Token usage logging failed: %s", tu_exc)
 
             # Send Telegram alert for BUY signals (non-fatal)
             if debate_result.recommendation in ("BUY_YES", "BUY_NO"):
