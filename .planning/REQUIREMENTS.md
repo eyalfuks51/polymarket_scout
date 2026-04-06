@@ -11,9 +11,9 @@ All v2.0 requirements shipped. See git history for details. Key categories: Mark
 
 ### Domain Registry
 
-- [ ] **DOM-01**: System provides a DomainProfile dataclass with all fields (name, display_name, context_system_prompt, context_focus_areas, bear_domain_guidance, bull_domain_guidance, calibrator_domain_guidance, category_slugs, base_rate_adjustment)
-- [ ] **DOM-02**: User can look up a DomainProfile by category slug — returns matching profile or default when slug not found
-- [ ] **DOM-03**: All 106+ politics category slugs resolve to the politics profile (no silent fallthrough to default)
+- [x] **DOM-01**: System provides a DomainProfile dataclass with all fields (name, display_name, context_system_prompt, context_focus_areas, bear_domain_guidance, bull_domain_guidance, calibrator_domain_guidance, category_slugs, base_rate_adjustment)
+- [x] **DOM-02**: User can look up a DomainProfile by category slug — returns matching profile or default when slug not found
+- [x] **DOM-03**: All 106+ politics category slugs resolve to the politics profile (no silent fallthrough to default)
 
 ### Specialization Profiles
 
@@ -68,9 +68,9 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| DOM-01 | Phase 22 | Pending |
-| DOM-02 | Phase 22 | Pending |
-| DOM-03 | Phase 22 | Pending |
+| DOM-01 | Phase 22 | Complete |
+| DOM-02 | Phase 22 | Complete |
+| DOM-03 | Phase 22 | Complete |
 | SPEC-01 | Phase 23 | Pending |
 | SPEC-02 | Phase 23 | Pending |
 | SPEC-03 | Phase 23 | Pending |

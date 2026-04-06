@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v2.1
 milestone_name: Domain Specialization Engine
 status: planning
-stopped_at: ""
-last_updated: "2026-04-06T00:00:00Z"
-last_activity: "2026-04-06 - Roadmap created for v2.1 (phases 22-25)"
+stopped_at: Completed 22-01-PLAN.md
+last_updated: "2026-04-06T10:40:53.384Z"
+last_activity: 2026-04-06 — v2.1 roadmap created
 progress:
-  total_phases: 4
-  completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
+  total_phases: 12
+  completed_phases: 9
+  total_plans: 12
+  completed_plans: 12
   percent: 0
 ---
 
@@ -59,6 +59,7 @@ Progress: [░░░░░░░░░░] 0% (0/4 phases)
 | Phase 20-paper-trading-logger P01 | 5 | 2 tasks | 5 files |
 | Phase 20 P02 | 8 | 1 tasks | 3 files |
 | Phase 21-bridge-wiring-fixes P01 | 4 | 2 tasks | 2 files |
+| Phase 22-domain-registry P01 | 12 | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -109,6 +110,9 @@ Progress: [░░░░░░░░░░] 0% (0/4 phases)
 - [quick-10]: spread=None markets pass spread filter — CLOB call failure is non-blocking (data unavailable != wide spread)
 - [quick-10]: MAX_OPEN_POSITIONS cap counts resolved_at IS NULL rows only — resolved trades don't consume capacity
 - [quick-10]: log_buy_signal returns None (not raises) when cap reached — consistent with non-fatal caller pattern
+- [Phase 22-domain-registry]: DomainProfile is @dataclass (not Pydantic) per project convention; 9 fields locked in DOM-01
+- [Phase 22-domain-registry]: _REGISTRY built from _POLITICS_PROFILE.category_slugs which IS POLITICS_CATEGORIES -- single source of truth, stays in sync automatically
+- [Phase 22-domain-registry]: Phase 23 fills concrete guidance strings; Phase 22 delivers only typed contract and registry plumbing
 
 ### Pending Todos
 
@@ -136,7 +140,7 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-04-06
-Stopped at: Quick task 10 complete (spread filter + MAX_OPEN_POSITIONS cap)
+Last session: 2026-04-06T10:40:53.381Z
+Stopped at: Completed 22-01-PLAN.md
 Resume file: None
 Next action: `/gsd:plan-phase 22`
