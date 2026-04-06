@@ -20,7 +20,7 @@ from __future__ import annotations
 import sys
 from dataclasses import dataclass
 
-from scout.base_rates import get_base_rate
+from scout.base_rates import _MIN_CATEGORY_BUCKET_SAMPLE, get_base_rate
 
 # ---------------------------------------------------------------------------
 # Constants
@@ -68,6 +68,7 @@ def compute_fair_value(
     conn=None,  # sqlite3.Connection | None
     horizon: int | None = None,
     market_question: str | None = None,
+    category: str | None = None,
 ) -> FairValueResult:
     """Compute fair value for a market.
 
@@ -83,6 +84,9 @@ def compute_fair_value(
         market_question: Market question text for subcategory classification.
             When bucket-level calibration data is insufficient, enables fallback
             to subcategory-specific base rate (e.g., elections ~20% vs overall ~27%).
+        category: Optional category slug (e.g. 'electoral-politics'). When provided,
+            get_base_rate uses category-specific calibration with automatic fallback
+            to global rates when the category bucket has < 20 samples.
 
     Returns:
         FairValueResult with fair_value, base_rate, llm_adjustment, edge,
@@ -91,7 +95,7 @@ def compute_fair_value(
     # --- Step 1: Look up base rate from calibration DB ---
     yes_rate, sample_count, source = get_base_rate(
         market_price, db_path=db_path, conn=conn, horizon=horizon,
-        market_question=market_question,
+        market_question=market_question, category=category,
     )
 
     bucket_lower = int(market_price * 100) // 10 * 10
@@ -111,6 +115,14 @@ def compute_fair_value(
         confidence_note = (
             f"Base rate from {sample_count} historical markets in {bucket_label} bucket"
             f"{horizon_note} (yes_rate={yes_rate:.1%})."
+        )
+    elif source == "global_fallback":
+        base_rate = yes_rate
+        confidence_note = (
+            f"Global fallback: category '{category}' has fewer than {_MIN_CATEGORY_BUCKET_SAMPLE} "
+            f"samples in {bucket_label} bucket{horizon_note}. "
+            f"Using global bucket rate from {sample_count} markets "
+            f"(yes_rate={yes_rate:.1%})."
         )
     elif source == "subcategory":
         from scout.base_rates import classify_subcategory
