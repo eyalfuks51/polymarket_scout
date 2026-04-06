@@ -307,7 +307,7 @@ Plans:
 | 21. Bridge Wiring Fixes | v2.0 | 1/1 | Complete | 2026-04-01 |
 | 22. Domain Registry | v2.1 | 1/1 | Complete | 2026-04-06 |
 | 23. Domain Profiles | v2.1 | 1/1 | Complete | 2026-04-06 |
-| 24. Pipeline Wiring | 2/2 | Complete   | 2026-04-06 | - |
+| 24. Pipeline Wiring | 2/2 | Complete    | 2026-04-06 | - |
 | 25. Category Calibration | v2.1 | 0/? | Not started | - |
 
 ---
