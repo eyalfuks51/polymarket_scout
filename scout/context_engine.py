@@ -28,6 +28,10 @@ import shutil
 import subprocess
 import sys
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
+
+if TYPE_CHECKING:
+    from scout.domain_registry import DomainProfile
 
 logger = logging.getLogger("scout.context_engine")
 
@@ -223,7 +227,7 @@ def _parse_response(raw_text: str) -> ContextReport:
 # ---------------------------------------------------------------------------
 
 
-async def generate_context_report(market) -> ContextReport:
+async def generate_context_report(market, domain_profile: "DomainProfile | None" = None) -> ContextReport:
     """Generate a structured context report for a Polymarket market.
 
     Calls Claude Sonnet via CLI subprocess with web search instruction to
@@ -232,6 +236,10 @@ async def generate_context_report(market) -> ContextReport:
 
     Args:
         market: MarketData instance from scout.market_data.
+        domain_profile: Optional DomainProfile for domain-specific prompt injection.
+            When None (default), behavior is identical to pre-v2.1. When provided,
+            context_system_prompt and context_focus_areas are appended to the system
+            section of full_prompt.
 
     Returns:
         ContextReport with all fields populated and llm_adjustment clamped.
@@ -264,8 +272,15 @@ Please provide your structured context analysis in the required JSON format.
 
     # Use asyncio.to_thread to wrap the sync CLI subprocess call in async interface
     def _call_api() -> ContextReport:
-        # Prepend system prompt to user prompt (CLI has no --system flag)
-        full_prompt = SYSTEM_PROMPT + "\n\n" + user_prompt
+        # Build system section — append domain guidance when profile is provided
+        system = SYSTEM_PROMPT
+        if domain_profile and domain_profile.context_system_prompt:
+            system = system + "\n\n" + domain_profile.context_system_prompt
+        if domain_profile and domain_profile.context_focus_areas:
+            focus_lines = "\n".join(f"- {a}" for a in domain_profile.context_focus_areas)
+            system = system + "\n\nDomain Focus Areas:\n" + focus_lines
+        # Prepend system section to user prompt (CLI has no --system flag)
+        full_prompt = system + "\n\n" + user_prompt
 
         cmd = [
             _CLAUDE_BIN,
