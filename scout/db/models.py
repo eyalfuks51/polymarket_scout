@@ -229,3 +229,20 @@ class PositionReevalRow(Base):
     created_at: Mapped[datetime.datetime] = mapped_column(
         DateTime, nullable=False, default=_utcnow
     )
+
+
+class TokenUsageLogRow(Base):
+    """Per-agent token usage log for each SCOUT pipeline run."""
+
+    __tablename__ = "token_usage_logs"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
+    run_id: Mapped[str] = mapped_column(String, nullable=False)
+    pipeline: Mapped[str] = mapped_column(String, nullable=False)  # "v1" or "v2"
+    agent: Mapped[str] = mapped_column(String, nullable=False)  # "bear", "bull", "calibrator", "tier1", "tier2"
+    input_tokens: Mapped[int] = mapped_column(Integer, nullable=False)
+    output_tokens: Mapped[int] = mapped_column(Integer, nullable=False)
+    markets_analyzed: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    logged_at: Mapped[datetime.datetime] = mapped_column(
+        DateTime, nullable=False, default=_utcnow
+    )
