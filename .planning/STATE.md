@@ -112,7 +112,7 @@ Progress: [░░░░░░░░░░] 0% (0/4 phases)
 - [v2.1-design]: DomainProfile is a @dataclass (not Pydantic) per project convention; registry is a dict keyed by slug
 - [v2.1-design]: All new params in context_engine/debate are Optional with None default — full backwards compatibility
 - [v2.1-design]: Politics slug list in registry.py reuses the same 106-slug whitelist from filters.py to stay in sync
-- [quick-10]: spread=None markets pass spread filter — CLOB call failure is non-blocking (data unavailable != wide spread)
+- [Phase 26-trade-quality-guards]: spread=None markets FAIL spread filter — fail-closed: no CLOB data means execution cannot be confirmed (reverses quick-10 fail-open behavior)
 - [quick-10]: MAX_OPEN_POSITIONS cap counts resolved_at IS NULL rows only — resolved trades don't consume capacity
 - [quick-10]: log_buy_signal returns None (not raises) when cap reached — consistent with non-fatal caller pattern
 - [Phase 22-domain-registry]: DomainProfile is @dataclass (not Pydantic) per project convention; 9 fields locked in DOM-01
@@ -126,6 +126,10 @@ Progress: [░░░░░░░░░░] 0% (0/4 phases)
 - [Phase 25-category-calibration]: _MIN_CATEGORY_BUCKET_SAMPLE=20 constant: higher bar for category-filtered buckets; global fallback uses source='global_fallback' tag for traceable confidence note
 - [Phase 25-category-calibration]: global_buckets optional param on _show_horizon_table renders Fallback column only when category mode is active — no-category path is zero-change
 - [Phase 25-category-calibration]: Unknown category slug: print yellow warning + display global fallback table + return early — no crash, no empty output per CALS-04 spec
+
+### Roadmap Evolution
+
+- Phase 26 added: Trade Quality Guards
 
 ### Pending Todos
 
