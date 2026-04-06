@@ -29,8 +29,12 @@ import platform
 import shutil
 import subprocess
 from dataclasses import dataclass
+from typing import TYPE_CHECKING
 
 from scout.context_engine import _extract_json
+
+if TYPE_CHECKING:
+    from scout.domain_registry import DomainProfile
 
 logger = logging.getLogger("scout.debate")
 
@@ -438,7 +442,7 @@ Respond only with the required JSON object.
 """
 
 
-async def _run_bear(market, context) -> tuple[BearCase, AgentUsage]:
+async def _run_bear(market, context, domain_profile: "DomainProfile | None" = None) -> tuple[BearCase, AgentUsage]:
     """Run the Bear adversarial agent for a given market and context.
 
     Calls Claude Opus via CLI subprocess with web search instruction to produce
@@ -450,6 +454,9 @@ async def _run_bear(market, context) -> tuple[BearCase, AgentUsage]:
     Args:
         market: MarketData instance from scout.market_data.
         context: ContextReport instance from scout.context_engine.
+        domain_profile: Optional DomainProfile. When provided with non-empty
+            bear_domain_guidance, appends "\\n\\nDomain Guidance:\\n{guidance}" to
+            BEAR_SYSTEM_PROMPT. None default preserves pre-v2.1 behavior exactly.
 
     Returns:
         Tuple of (BearCase, AgentUsage) — parsed bear case and token/cost tracking.
@@ -460,7 +467,10 @@ async def _run_bear(market, context) -> tuple[BearCase, AgentUsage]:
     user_prompt = _build_user_prompt(market, context)
 
     def _call_api() -> tuple[BearCase, AgentUsage]:
-        result_text, cli_data = _call_cli(BEAR_SYSTEM_PROMPT, user_prompt)
+        bear_system = BEAR_SYSTEM_PROMPT
+        if domain_profile and domain_profile.bear_domain_guidance:
+            bear_system = bear_system + "\n\nDomain Guidance:\n" + domain_profile.bear_domain_guidance
+        result_text, cli_data = _call_cli(bear_system, user_prompt)
         bear_case = _parse_bear_response(result_text)
         usage = _compute_agent_usage(cli_data)
         return bear_case, usage
@@ -468,7 +478,7 @@ async def _run_bear(market, context) -> tuple[BearCase, AgentUsage]:
     return await asyncio.to_thread(_call_api)
 
 
-async def _run_bull(market, context) -> tuple[BullCase, AgentUsage]:
+async def _run_bull(market, context, domain_profile: "DomainProfile | None" = None) -> tuple[BullCase, AgentUsage]:
     """Run the Bull adversarial agent for a given market and context.
 
     Calls Claude Opus via CLI subprocess with web search instruction to produce
@@ -480,6 +490,9 @@ async def _run_bull(market, context) -> tuple[BullCase, AgentUsage]:
     Args:
         market: MarketData instance from scout.market_data.
         context: ContextReport instance from scout.context_engine.
+        domain_profile: Optional DomainProfile. When provided with non-empty
+            bull_domain_guidance, appends "\\n\\nDomain Guidance:\\n{guidance}" to
+            BULL_SYSTEM_PROMPT. None default preserves pre-v2.1 behavior exactly.
 
     Returns:
         Tuple of (BullCase, AgentUsage) — parsed bull case and token/cost tracking.
@@ -490,7 +503,10 @@ async def _run_bull(market, context) -> tuple[BullCase, AgentUsage]:
     user_prompt = _build_user_prompt(market, context)
 
     def _call_api() -> tuple[BullCase, AgentUsage]:
-        result_text, cli_data = _call_cli(BULL_SYSTEM_PROMPT, user_prompt)
+        bull_system = BULL_SYSTEM_PROMPT
+        if domain_profile and domain_profile.bull_domain_guidance:
+            bull_system = bull_system + "\n\nDomain Guidance:\n" + domain_profile.bull_domain_guidance
+        result_text, cli_data = _call_cli(bull_system, user_prompt)
         bull_case = _parse_bull_response(result_text)
         usage = _compute_agent_usage(cli_data)
         return bull_case, usage
@@ -725,7 +741,7 @@ def _parse_calibrator_response(raw_text: str) -> dict:
 # ---------------------------------------------------------------------------
 
 
-async def _run_calibrator(market, context, bear: BearCase, bull: BullCase, fv_result) -> tuple[dict, AgentUsage]:
+async def _run_calibrator(market, context, bear: BearCase, bull: BullCase, fv_result, domain_profile: "DomainProfile | None" = None) -> tuple[dict, AgentUsage]:
     """Run the Calibrator agent to synthesize bear and bull cases.
 
     NO web search — pure synthesis from provided information.
@@ -737,6 +753,9 @@ async def _run_calibrator(market, context, bear: BearCase, bull: BullCase, fv_re
         bear: BearCase from _run_bear.
         bull: BullCase from _run_bull.
         fv_result: FairValueResult from scout.fair_value.
+        domain_profile: Optional DomainProfile. When provided with non-empty
+            calibrator_domain_guidance, appends "\\n\\nDomain Guidance:\\n{guidance}"
+            to CALIBRATOR_SYSTEM_PROMPT. None default preserves pre-v2.1 behavior.
 
     Returns:
         Tuple of (calibrator_dict, AgentUsage).
@@ -792,7 +811,10 @@ Based on synthesizing both cases and the context, output your calibrator adjustm
 """
 
     def _call_api() -> tuple[dict, AgentUsage]:
-        result_text, cli_data = _call_cli(CALIBRATOR_SYSTEM_PROMPT, user_prompt)
+        cal_system = CALIBRATOR_SYSTEM_PROMPT
+        if domain_profile and domain_profile.calibrator_domain_guidance:
+            cal_system = cal_system + "\n\nDomain Guidance:\n" + domain_profile.calibrator_domain_guidance
+        result_text, cli_data = _call_cli(cal_system, user_prompt)
         cal_dict = _parse_calibrator_response(result_text)
         usage = _compute_agent_usage(cli_data)
         return cal_dict, usage
@@ -807,30 +829,30 @@ Based on synthesizing both cases and the context, output your calibrator adjustm
 _RETRY_BACKOFF_SECONDS = 2
 
 
-async def _run_bear_with_retry(market, context) -> tuple[BearCase, AgentUsage]:
+async def _run_bear_with_retry(market, context, domain_profile: "DomainProfile | None" = None) -> tuple[BearCase, AgentUsage]:
     """Run bear agent with a single retry on failure (2s backoff).
 
     On second failure, raises the exception to caller.
     """
     try:
-        return await _run_bear(market, context)
+        return await _run_bear(market, context, domain_profile=domain_profile)
     except (ValueError, subprocess.TimeoutExpired, OSError) as exc:
         logger.warning("Bear agent failed (attempt 1): %s — retrying in %ds", exc, _RETRY_BACKOFF_SECONDS)
         await asyncio.sleep(_RETRY_BACKOFF_SECONDS)
-        return await _run_bear(market, context)
+        return await _run_bear(market, context, domain_profile=domain_profile)
 
 
-async def _run_bull_with_retry(market, context) -> tuple[BullCase, AgentUsage]:
+async def _run_bull_with_retry(market, context, domain_profile: "DomainProfile | None" = None) -> tuple[BullCase, AgentUsage]:
     """Run bull agent with a single retry on failure (2s backoff).
 
     On second failure, raises the exception to caller.
     """
     try:
-        return await _run_bull(market, context)
+        return await _run_bull(market, context, domain_profile=domain_profile)
     except (ValueError, subprocess.TimeoutExpired, OSError) as exc:
         logger.warning("Bull agent failed (attempt 1): %s — retrying in %ds", exc, _RETRY_BACKOFF_SECONDS)
         await asyncio.sleep(_RETRY_BACKOFF_SECONDS)
-        return await _run_bull(market, context)
+        return await _run_bull(market, context, domain_profile=domain_profile)
 
 
 def _degraded_bear(reason: str) -> BearCase:
@@ -874,7 +896,7 @@ def _zero_usage() -> AgentUsage:
 # ---------------------------------------------------------------------------
 
 
-async def run_debate(market, context=None, fv_result=None) -> DebateResult:
+async def run_debate(market, context=None, fv_result=None, domain_profile: "DomainProfile | None" = None) -> DebateResult:
     """Orchestrate the full adversarial debate pipeline.
 
     Fetches context and fair value if not provided. Runs bear and bull agents
@@ -885,6 +907,8 @@ async def run_debate(market, context=None, fv_result=None) -> DebateResult:
         market: MarketData instance from scout.market_data.
         context: ContextReport from scout.context_engine, or None to auto-generate.
         fv_result: FairValueResult from scout.fair_value, or None to auto-compute.
+        domain_profile: Optional DomainProfile for domain-specific prompt injection.
+            Forwarded to all agent functions. None default preserves pre-v2.1 behavior.
 
     Returns:
         DebateResult with all fields including per-agent usage and total_cost_usd.
@@ -912,7 +936,7 @@ async def run_debate(market, context=None, fv_result=None) -> DebateResult:
     async def _safe_bear():
         nonlocal bear_degraded
         try:
-            return await _run_bear_with_retry(market, context)
+            return await _run_bear_with_retry(market, context, domain_profile=domain_profile)
         except Exception as exc:  # noqa: BLE001
             logger.error("Bear agent failed after retry: %s — using degraded case", exc)
             bear_degraded = True
@@ -921,7 +945,7 @@ async def run_debate(market, context=None, fv_result=None) -> DebateResult:
     async def _safe_bull():
         nonlocal bull_degraded
         try:
-            return await _run_bull_with_retry(market, context)
+            return await _run_bull_with_retry(market, context, domain_profile=domain_profile)
         except Exception as exc:  # noqa: BLE001
             logger.error("Bull agent failed after retry: %s — using degraded case", exc)
             bull_degraded = True
@@ -940,7 +964,7 @@ async def run_debate(market, context=None, fv_result=None) -> DebateResult:
     logger.info("Running calibrator agent")
     calibrator_degraded = False
     try:
-        cal_result, calibrator_usage = await _run_calibrator(market, context, bear, bull, fv_result)
+        cal_result, calibrator_usage = await _run_calibrator(market, context, bear, bull, fv_result, domain_profile=domain_profile)
     except Exception as exc:  # noqa: BLE001
         logger.error("Calibrator agent failed after retries: %s — using degraded result", exc)
         calibrator_degraded = True
