@@ -651,6 +651,83 @@ def cli() -> None:
 cli.add_command(base_rates_cli, "base-rates")
 
 
+@click.group()
+def domain_cli() -> None:
+    """Domain profile inspection commands."""
+
+
+@domain_cli.command("show")
+@click.argument("name")
+def show_domain(name: str) -> None:
+    """Preview the domain profile that would be injected for a given name or slug.
+
+    NAME can be a domain name ("politics") or a Polymarket category slug
+    ("electoral-politics"). Unknown slugs print the default profile with a
+    warning.
+
+    Useful for verifying prompt injection content before running a scan.
+    """
+    from rich.console import Console
+    from scout.domain_registry import get_domain_profile, _DEFAULT_PROFILE, _REGISTRY
+
+    console = Console()
+    profile = get_domain_profile(name)
+
+    # Secondary lookup: if slug lookup returned default, try matching by profile name.
+    # Handles two cases:
+    #   exact name match: "politics" -> _POLITICS_PROFILE.name == "politics"
+    #   name-prefix slug: "electoral-politics" contains profile name "politics"
+    if profile.name == "default":
+        seen: set[str] = set()
+        for registered_profile in _REGISTRY.values():
+            if registered_profile.name in seen:
+                continue
+            seen.add(registered_profile.name)
+            if registered_profile.name == name or registered_profile.name in name:
+                profile = registered_profile
+                break
+
+    if profile.name == "default" and name not in ("default", "general"):
+        console.print(
+            f"[yellow]Warning:[/yellow] No registered profile for '{name}' "
+            f"— showing default (generic) profile."
+        )
+
+    console.print(f"\n[bold cyan]Domain Profile: {profile.display_name}[/bold cyan]")
+    console.print(f"  name:                 {profile.name}")
+    console.print(f"  base_rate_adjustment: {profile.base_rate_adjustment:+.2f}")
+    console.print(f"  category_slugs:       {len(profile.category_slugs)} slug(s) registered")
+
+    console.print("\n[bold]context_system_prompt[/bold]")
+    if profile.context_system_prompt:
+        console.print(
+            f"  {profile.context_system_prompt[:300]}"
+            f"{'...' if len(profile.context_system_prompt) > 300 else ''}"
+        )
+    else:
+        console.print("  [dim](empty — default profile)[/dim]")
+
+    console.print(f"\n[bold]context_focus_areas[/bold] ({len(profile.context_focus_areas)} items)")
+    for i, area in enumerate(profile.context_focus_areas, 1):
+        console.print(f"  {i}. {area[:120]}{'...' if len(area) > 120 else ''}")
+
+    for label, guidance in [
+        ("bear_domain_guidance", profile.bear_domain_guidance),
+        ("bull_domain_guidance", profile.bull_domain_guidance),
+        ("calibrator_domain_guidance", profile.calibrator_domain_guidance),
+    ]:
+        console.print(f"\n[bold]{label}[/bold]")
+        if guidance:
+            console.print(
+                f"  {guidance[:300]}{'...' if len(guidance) > 300 else ''}"
+            )
+        else:
+            console.print("  [dim](empty — default profile)[/dim]")
+
+
+cli.add_command(domain_cli, "domain")
+
+
 @cli.command("export-candidates")
 @click.option("--limit", default=50, show_default=True, help="Max markets to export.")
 @click.option(
