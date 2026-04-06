@@ -1,4 +1,4 @@
-# Polymarket Scout v2.0
+# Polymarket Scout v2.1
 
 ## What This Is
 
@@ -76,16 +76,17 @@ Shipped ~9,600 LOC across 13 phases. Key infrastructure that v2.0 builds on:
 - Telegram notifications
 - CLI entry point (`scout` commands)
 
-## Current Milestone: v2.0 Calibrated Fair Value Engine + Multi-Agent Adversarial Debate
+## Current Milestone: v2.1 Domain Specialization Engine
 
-**Goal:** Replace naive single-prompt probability estimates with calibrated fair values derived from empirical base rates and multi-agent adversarial debate, gated by structural filters.
+**Goal:** Replace generic one-size-fits-all prompts with category-specific analysis models, each with domain knowledge, independent Brier tracking, and category-specific base rates.
 
 **Target features:**
-- Calibrated fair value engine (base rates + bounded LLM adjustment)
-- Multi-agent adversarial debate (Bull/Bear/Calibrator agents)
-- Structural pre-analysis filters
-- Paper trading logger with P&L tracking
-- End-to-end pipeline integration with Telegram alerts
+- Domain profile registry (DomainProfile dataclass + slug-to-profile lookup)
+- Politics domain profile (specialized context/debate prompts for elections/legislation)
+- Default fallback profile (wraps current generic behavior)
+- Pipeline injection into context_engine + debate agents
+- Per-category base rates with fallback to global table
+- Category-filtered Brier tracking + `--category` flag on base-rates CLI
 
 ## Constraints
 
@@ -98,4 +99,4 @@ Shipped ~9,600 LOC across 13 phases. Key infrastructure that v2.0 builds on:
 - **Windows-compatible** paths and commands
 
 ---
-*Last updated: 2026-03-31 after v2.0 milestone restart*
+*Last updated: 2026-04-06 after v2.1 milestone start*

@@ -1,16 +1,16 @@
 ---
 gsd_state_version: 1.0
-milestone: v2.0
-milestone_name: Calibrated Fair Value Engine + Multi-Agent Adversarial Debate
+milestone: v2.1
+milestone_name: Domain Specialization Engine
 status: planning
-stopped_at: "Completed quick task 9: refactor v2.0 pipeline from Anthropic SDK to Claude CLI subprocess"
-last_updated: "2026-04-04T00:00:00Z"
-last_activity: "2026-04-04 - Completed quick task 9: replaced Anthropic SDK with subprocess.Popen CLI pattern in context_engine.py and debate.py, removed anthropic dependency from pyproject.toml and config.py"
+stopped_at: ""
+last_updated: "2026-04-06T00:00:00Z"
+last_activity: "2026-04-06 - Milestone v2.1 started"
 progress:
-  total_phases: 8
-  completed_phases: 8
-  total_plans: 11
-  completed_plans: 11
+  total_phases: 0
+  completed_phases: 0
+  total_plans: 0
+  completed_plans: 0
   percent: 0
 ---
 
@@ -21,14 +21,14 @@ progress:
 See: .planning/PROJECT.md (updated 2026-03-31)
 
 **Core value:** Generate alpha on Polymarket via calibrated fair value estimates from adversarial debate, with strict structural filters and disciplined sizing.
-**Current focus:** Phase 14 — Market Data + Structural Filters
+**Current focus:** v2.1 — Domain Specialization Engine
 
 ## Current Position
 
-Phase: 14 of 20 (Market Data + Structural Filters)
-Plan: — (not yet planned)
-Status: Ready to plan
-Last activity: 2026-04-04 - Completed quick task 9: Refactor v2.0 Pipeline from Anthropic SDK to Claude CLI Subprocess
+Phase: Not started (defining requirements)
+Plan: —
+Status: Defining requirements
+Last activity: 2026-04-06 — Milestone v2.1 started
 
 Progress: [░░░░░░░░░░] 0%
 
