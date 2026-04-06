@@ -302,7 +302,7 @@ Plans:
 | 20. Paper Trading Logger | v2.0 | 2/2 | Complete | 2026-03-31 |
 | 21. Bridge Wiring Fixes | v2.0 | 1/1 | Complete | 2026-04-01 |
 | 22. Domain Registry | v2.1 | 1/1 | Complete | 2026-04-06 |
-| 23. Domain Profiles | 1/1 | Complete   | 2026-04-06 | - |
+| 23. Domain Profiles | 1/1 | Complete    | 2026-04-06 | - |
 | 24. Pipeline Wiring | v2.1 | 0/? | Not started | - |
 | 25. Category Calibration | v2.1 | 0/? | Not started | - |
 
