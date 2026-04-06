@@ -58,7 +58,8 @@ Phases 10-13 delivered: trade guard clauses, prompt de-anchoring, parallel Tier 
 - [x] **Phase 22: Domain Registry** - Define DomainProfile type and slug-to-profile lookup registry with 106 politics slugs wired (completed 2026-04-06)
 - [x] **Phase 23: Domain Profiles** - Implement politics-specialized and default fallback domain profiles (completed 2026-04-06)
 - [x] **Phase 24: Pipeline Wiring** - Inject domain profiles into context_engine and debate agents automatically (completed 2026-04-06)
-- [x] **Phase 25: Category Calibration** - Per-category base rate filtering with fallback and CLI flag (completed 2026-04-06)
+- [x] **Phase 25: Category Calibration** - Per-category base rate filtering with fallback and CLI flag
+ (completed 2026-04-06)
 
 ## Phase Details
 
@@ -313,6 +314,16 @@ Plans:
 | 23. Domain Profiles | v2.1 | 1/1 | Complete | 2026-04-06 |
 | 24. Pipeline Wiring | 2/2 | Complete    | 2026-04-06 | - |
 | 25. Category Calibration | 2/2 | Complete    | 2026-04-06 | - |
+
+### Phase 26: Trade Quality Guards
+
+**Goal:** Paper trades only enter positions where realistic execution is confirmable — spread filter switches to fail-closed (no CLOB data = reject), and position cap remains at 20 concurrent open trades
+**Requirements**: TQG-01, TQG-02
+**Depends on:** Phase 25
+**Plans:** 1 plan
+
+Plans:
+- [ ] 26-01-PLAN.md — Flip spread filter to fail-closed (spread=None rejects) + verify position cap
 
 ---
 
