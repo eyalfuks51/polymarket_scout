@@ -243,7 +243,10 @@ Plans:
   1. Developer can import DomainProfile and instantiate it with all required fields (name, display_name, context_system_prompt, context_focus_areas, bear_domain_guidance, bull_domain_guidance, calibrator_domain_guidance, category_slugs, base_rate_adjustment) — no runtime errors
   2. Calling `get_domain_profile("electoral-politics")` returns the politics DomainProfile; calling it with an unknown slug returns the default profile, never raises
   3. All 106 politics category slugs (the same whitelist used in filters.py) resolve to the politics profile without hitting the default fallback
-**Plans**: TBD
+**Plans**: 1 plan
+
+Plans:
+- [ ] 22-01-PLAN.md -- DomainProfile dataclass + get_domain_profile registry with 106 politics slugs
 
 ### Phase 23: Domain Profiles
 **Goal**: Two concrete domain profiles exist — a politics-specialized profile with domain-specific prompting guidance, and a default profile that reproduces current generic behavior identically
@@ -295,7 +298,7 @@ Plans:
 | 19. Pipeline Integration | v2.0 | 2/2 | Complete | 2026-03-31 |
 | 20. Paper Trading Logger | v2.0 | 2/2 | Complete | 2026-03-31 |
 | 21. Bridge Wiring Fixes | v2.0 | 1/1 | Complete | 2026-04-01 |
-| 22. Domain Registry | v2.1 | 0/? | Not started | - |
+| 22. Domain Registry | v2.1 | 0/1 | Not started | - |
 | 23. Domain Profiles | v2.1 | 0/? | Not started | - |
 | 24. Pipeline Wiring | v2.1 | 0/? | Not started | - |
 | 25. Category Calibration | v2.1 | 0/? | Not started | - |
