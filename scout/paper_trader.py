@@ -37,6 +37,7 @@ logger = logging.getLogger("scout.paper_trader")
 
 BANKROLL: float = 1000.0  # Hypothetical paper trading bankroll (USD)
 MAX_POSITION_PCT: float = 0.05  # Maximum 5% of bankroll per trade
+MAX_OPEN_POSITIONS: int = 20  # Maximum concurrent open paper trades
 
 
 # ---------------------------------------------------------------------------
@@ -44,18 +45,21 @@ MAX_POSITION_PCT: float = 0.05  # Maximum 5% of bankroll per trade
 # ---------------------------------------------------------------------------
 
 
-def log_buy_signal(session: Session, report: "AnalysisReport") -> PaperTradeLogRow:
+def log_buy_signal(session: Session, report: "AnalysisReport") -> PaperTradeLogRow | None:
     """Log a BUY_YES or BUY_NO signal as a paper trade.
 
     Extracts all relevant fields from the AnalysisReport, computes a
     quarter-Kelly stake, and inserts a new PaperTradeLogRow.
+
+    Returns None (without inserting) if the MAX_OPEN_POSITIONS cap is reached.
 
     Args:
         session: SQLAlchemy session (caller is responsible for commit).
         report: Full AnalysisReport with market_data, fv_result, debate_result populated.
 
     Returns:
-        The newly created (flushed but not committed) PaperTradeLogRow.
+        The newly created (flushed but not committed) PaperTradeLogRow,
+        or None if the open position cap is reached.
 
     Raises:
         ValueError: If fv_result or debate_result is missing from report.
@@ -72,6 +76,20 @@ def log_buy_signal(session: Session, report: "AnalysisReport") -> PaperTradeLogR
         raise ValueError(
             f"log_buy_signal: debate_result is None for {market.condition_id}"
         )
+
+    # Cap open positions
+    open_count = (
+        session.query(PaperTradeLogRow)
+        .filter(PaperTradeLogRow.resolved_at.is_(None))
+        .count()
+    )
+    if open_count >= MAX_OPEN_POSITIONS:
+        logger.warning(
+            "Max open positions (%d) reached, skipping trade for %s",
+            MAX_OPEN_POSITIONS,
+            market.condition_id,
+        )
+        return None
 
     # Side mapping
     recommendation = debate.recommendation

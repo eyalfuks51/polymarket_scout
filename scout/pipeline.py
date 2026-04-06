@@ -463,9 +463,10 @@ async def _scan_markets_impl(
 
                     pt_session = _get_pt_session()
                     try:
-                        log_buy_signal(pt_session, report)
-                        pt_session.commit()
-                        logger.info("Paper trade logged for %s", q_short)
+                        row = log_buy_signal(pt_session, report)
+                        if row is not None:
+                            pt_session.commit()
+                            logger.info("Paper trade logged for %s", q_short)
                     finally:
                         pt_session.close()
                 except Exception as pt_exc:  # noqa: BLE001

@@ -395,11 +395,12 @@ async def _analyze_async(url_or_id: str, dry_run: bool = False) -> None:
 
                 pt_session = _get_pt_session()
                 try:
-                    _log_buy(pt_session, report)
-                    pt_session.commit()
-                    console.print(
-                        f"[green]Paper trade logged for {market.question[:50]}[/green]"
-                    )
+                    row = _log_buy(pt_session, report)
+                    if row is not None:
+                        pt_session.commit()
+                        console.print(
+                            f"[green]Paper trade logged for {market.question[:50]}[/green]"
+                        )
                 finally:
                     pt_session.close()
             except Exception as pt_exc:  # noqa: BLE001

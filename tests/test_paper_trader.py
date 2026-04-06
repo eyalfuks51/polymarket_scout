@@ -22,6 +22,7 @@ from scout.models import Market
 from scout.pipeline import AnalysisReport
 from scout.paper_trader import (
     BANKROLL,
+    MAX_OPEN_POSITIONS,
     MAX_POSITION_PCT,
     get_pending_trades,
     get_results_summary,
@@ -511,3 +512,82 @@ async def test_resolve_trades_pnl_formula(session):
     expected_win_pnl = 30.0 * (1.0 / 0.70 - 1.0)
     assert row_win.pnl == pytest.approx(expected_win_pnl)
     assert row_loss.pnl == pytest.approx(-20.0)
+
+
+# ---------------------------------------------------------------------------
+# Tests for MAX_OPEN_POSITIONS cap (QUICK-10)
+# ---------------------------------------------------------------------------
+
+
+def _insert_open_trades(session: Session, count: int) -> None:
+    """Insert N open (unresolved) paper trade rows directly into the session."""
+    for i in range(count):
+        row = PaperTradeLogRow(
+            condition_id=f"0xopen{i:04d}",
+            market_question=f"Open trade {i}",
+            side="YES",
+            market_price_at_signal=0.60,
+            fair_value_phase1=0.75,
+            calibrated_prob_phase2=0.74,
+            confidence="HIGH",
+            recommendation="BUY_YES",
+            edge=0.15,
+            quarter_kelly_stake=37.5,
+            resolution_date=None,
+            actual_outcome=None,
+            pnl=None,
+            resolved_at=None,  # open trade: resolved_at IS NULL
+        )
+        session.add(row)
+    session.flush()
+
+
+def test_max_open_positions_constant():
+    """MAX_OPEN_POSITIONS constant equals 20."""
+    assert MAX_OPEN_POSITIONS == 20
+
+
+def test_open_positions_under_cap(session):
+    """With 19 open trades, log_buy_signal succeeds and returns a PaperTradeLogRow."""
+    _insert_open_trades(session, 19)
+    report = _make_report(condition_id="0xnew")
+    row = log_buy_signal(session, report)
+    assert row is not None
+    assert row.condition_id == "0xnew"
+
+
+def test_open_positions_at_cap(session):
+    """With 20 open trades (resolved_at IS NULL), log_buy_signal returns None."""
+    _insert_open_trades(session, 20)
+    report = _make_report(condition_id="0xblocked")
+    result = log_buy_signal(session, report)
+    assert result is None
+
+
+def test_resolved_trades_dont_count(session):
+    """25 total trades but all resolved (resolved_at IS NOT NULL) — new trade is logged."""
+    # Insert 25 resolved trades
+    for i in range(25):
+        row = PaperTradeLogRow(
+            condition_id=f"0xresolved{i:04d}",
+            market_question=f"Resolved trade {i}",
+            side="YES",
+            market_price_at_signal=0.60,
+            fair_value_phase1=0.75,
+            calibrated_prob_phase2=0.74,
+            confidence="HIGH",
+            recommendation="BUY_YES",
+            edge=0.15,
+            quarter_kelly_stake=37.5,
+            resolution_date=None,
+            actual_outcome="YES",
+            pnl=25.0,
+            resolved_at=datetime.datetime(2026, 1, 1, tzinfo=datetime.timezone.utc),
+        )
+        session.add(row)
+    session.flush()
+
+    report = _make_report(condition_id="0xallowed")
+    result = log_buy_signal(session, report)
+    assert result is not None
+    assert result.condition_id == "0xallowed"
