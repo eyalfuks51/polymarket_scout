@@ -25,7 +25,7 @@ All v2.0 requirements shipped. See git history for details. Key categories: Mark
 
 - [x] **WIRE-01**: generate_context_report uses domain profile's focus areas appended to system prompt when profile is provided; behavior unchanged when None
 - [x] **WIRE-02**: run_debate injects bear_domain_guidance, bull_domain_guidance, calibrator_domain_guidance from domain profile into respective agent prompts; behavior unchanged when None
-- [ ] **WIRE-03**: Pipeline auto-looks up domain profile by market.category after fetch_market_data and passes it through to both context_engine and debate stages
+- [x] **WIRE-03**: Pipeline auto-looks up domain profile by market.category after fetch_market_data and passes it through to both context_engine and debate stages
 
 ### Category Calibration
 
@@ -76,7 +76,7 @@ Which phases cover which requirements. Updated during roadmap creation.
 | SPEC-03 | Phase 23 | Complete |
 | WIRE-01 | Phase 24 | Complete |
 | WIRE-02 | Phase 24 | Complete |
-| WIRE-03 | Phase 24 | Pending |
+| WIRE-03 | Phase 24 | Complete |
 | CALS-01 | Phase 25 | Pending |
 | CALS-02 | Phase 25 | Pending |
 | CALS-03 | Phase 25 | Pending |

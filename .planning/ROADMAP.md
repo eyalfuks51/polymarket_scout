@@ -57,7 +57,7 @@ Phases 10-13 delivered: trade guard clauses, prompt de-anchoring, parallel Tier 
 
 - [x] **Phase 22: Domain Registry** - Define DomainProfile type and slug-to-profile lookup registry with 106 politics slugs wired (completed 2026-04-06)
 - [x] **Phase 23: Domain Profiles** - Implement politics-specialized and default fallback domain profiles (completed 2026-04-06)
-- [ ] **Phase 24: Pipeline Wiring** - Inject domain profiles into context_engine and debate agents automatically
+- [x] **Phase 24: Pipeline Wiring** - Inject domain profiles into context_engine and debate agents automatically (completed 2026-04-06)
 - [ ] **Phase 25: Category Calibration** - Per-category base rate filtering with fallback and CLI flag
 
 ## Phase Details
@@ -307,7 +307,7 @@ Plans:
 | 21. Bridge Wiring Fixes | v2.0 | 1/1 | Complete | 2026-04-01 |
 | 22. Domain Registry | v2.1 | 1/1 | Complete | 2026-04-06 |
 | 23. Domain Profiles | v2.1 | 1/1 | Complete | 2026-04-06 |
-| 24. Pipeline Wiring | 1/2 | In Progress|  | - |
+| 24. Pipeline Wiring | 2/2 | Complete   | 2026-04-06 | - |
 | 25. Category Calibration | v2.1 | 0/? | Not started | - |
 
 ---
