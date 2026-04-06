@@ -5,9 +5,9 @@ milestone_name: Domain Specialization Engine
 status: planning
 stopped_at: ""
 last_updated: "2026-04-06T00:00:00Z"
-last_activity: "2026-04-06 - Milestone v2.1 started"
+last_activity: "2026-04-06 - Roadmap created for v2.1 (phases 22-25)"
 progress:
-  total_phases: 0
+  total_phases: 4
   completed_phases: 0
   total_plans: 0
   completed_plans: 0
@@ -18,24 +18,24 @@ progress:
 
 ## Project Reference
 
-See: .planning/PROJECT.md (updated 2026-03-31)
+See: .planning/PROJECT.md (updated 2026-04-06)
 
 **Core value:** Generate alpha on Polymarket via calibrated fair value estimates from adversarial debate, with strict structural filters and disciplined sizing.
-**Current focus:** v2.1 — Domain Specialization Engine
+**Current focus:** v2.1 — Domain Specialization Engine (Phases 22-25)
 
 ## Current Position
 
-Phase: Not started (defining requirements)
+Phase: 22 — Domain Registry (not started)
 Plan: —
-Status: Defining requirements
-Last activity: 2026-04-06 — Milestone v2.1 started
+Status: Roadmap complete, ready for Phase 22 planning
+Last activity: 2026-04-06 — v2.1 roadmap created
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [░░░░░░░░░░] 0% (0/4 phases)
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 0 (v2.0)
+- Total plans completed: 0 (v2.1)
 - Average duration: — min
 - Total execution time: 0 hours
 
@@ -46,6 +46,8 @@ Progress: [░░░░░░░░░░] 0%
 | - | - | - | - |
 
 *Updated after each plan completion*
+
+**v2.0 historical (for reference):**
 | Phase 14 P01 | 6 | 2 tasks | 4 files |
 | Phase 15-historical-base-rates P01 | 22 | 2 tasks | 2 files |
 | Phase 16-fair-value-engine P01 | 15 | 2 tasks | 2 files |
@@ -101,6 +103,9 @@ Progress: [░░░░░░░░░░] 0%
 - [Phase quick-5]: max_days_to_resolution changed from 90 to 365 -- politics markets resolve 6-18 months out; 90-day cap was systematically blocking the entire target universe
 - [Phase quick-5]: scan_markets passes category from gm (events endpoint) to market after fetch_market_data re-fetch -- /markets endpoint never returns tag data, losing category already extracted from /events
 - [Phase quick-6]: min_liquidity lowered from $50K to $10K -- $50K floor was too aggressive, systematically excluding viable politics markets with $10K-$50K liquidity
+- [v2.1-design]: DomainProfile is a @dataclass (not Pydantic) per project convention; registry is a dict keyed by slug
+- [v2.1-design]: All new params in context_engine/debate are Optional with None default — full backwards compatibility
+- [v2.1-design]: Politics slug list in registry.py reuses the same 106-slug whitelist from filters.py to stay in sync
 
 ### Pending Todos
 
@@ -109,8 +114,7 @@ None yet.
 ### Blockers/Concerns
 
 - Slippage model parameters still unvalidated against real order book depth (v1.0 tech debt, deferred)
-- Pre-existing test failure: tests/test_rules.py::TestEdgeRule::test_edge_below_min_fails (pre-existing, not blocking v2.0)
-- Polymarket API endpoint structure for resolved markets needs web search verification before Phase 15 build
+- Pre-existing test failure: tests/test_rules.py::TestEdgeRule::test_edge_below_min_fails (pre-existing, not blocking)
 
 ### Quick Tasks Completed
 
@@ -128,6 +132,7 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-04-03T06:31:47.378Z
-Stopped at: Completed quick task 8: Fix Windows UTF-8 / Rich Console Unicode Crash
+Last session: 2026-04-06
+Stopped at: v2.1 roadmap created (phases 22-25)
 Resume file: None
+Next action: `/gsd:plan-phase 22`

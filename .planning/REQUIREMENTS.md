@@ -68,25 +68,25 @@ Which phases cover which requirements. Updated during roadmap creation.
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| DOM-01 | — | Pending |
-| DOM-02 | — | Pending |
-| DOM-03 | — | Pending |
-| SPEC-01 | — | Pending |
-| SPEC-02 | — | Pending |
-| SPEC-03 | — | Pending |
-| WIRE-01 | — | Pending |
-| WIRE-02 | — | Pending |
-| WIRE-03 | — | Pending |
-| CALS-01 | — | Pending |
-| CALS-02 | — | Pending |
-| CALS-03 | — | Pending |
-| CALS-04 | — | Pending |
+| DOM-01 | Phase 22 | Pending |
+| DOM-02 | Phase 22 | Pending |
+| DOM-03 | Phase 22 | Pending |
+| SPEC-01 | Phase 23 | Pending |
+| SPEC-02 | Phase 23 | Pending |
+| SPEC-03 | Phase 23 | Pending |
+| WIRE-01 | Phase 24 | Pending |
+| WIRE-02 | Phase 24 | Pending |
+| WIRE-03 | Phase 24 | Pending |
+| CALS-01 | Phase 25 | Pending |
+| CALS-02 | Phase 25 | Pending |
+| CALS-03 | Phase 25 | Pending |
+| CALS-04 | Phase 25 | Pending |
 
 **Coverage:**
 - v2.1 requirements: 13 total
-- Mapped to phases: 0 (pending roadmap)
-- Unmapped: 13 ⚠️
+- Mapped to phases: 13
+- Unmapped: 0
 
 ---
 *Requirements defined: 2026-04-06*
-*Last updated: 2026-04-06 — initial definition*
+*Last updated: 2026-04-06 — traceability populated after roadmap creation*

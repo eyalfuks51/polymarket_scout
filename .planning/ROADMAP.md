@@ -4,7 +4,8 @@
 
 - ✅ **v1.0 MVP** — Phases 1-9 (shipped 2026-03-30)
 - ✅ **v1.1 Self-Improving Intelligence & Production Hardening** — Phases 10-13 (shipped 2026-03-30)
-- 🚧 **v2.0 Calibrated Fair Value Engine + Multi-Agent Adversarial Debate** — Phases 14-20 (in progress)
+- ✅ **v2.0 Calibrated Fair Value Engine + Multi-Agent Adversarial Debate** — Phases 14-21 (shipped 2026-04-01)
+- 🚧 **v2.1 Domain Specialization Engine** — Phases 22-25 (in progress)
 
 ## Architecture Decisions
 
@@ -13,7 +14,7 @@
 - Multi-agent adversarial prompting: Bear → Bull → Calibrator
 - Fair value = empirical base rate ± bounded LLM adjustment (max ±10pp)
 - Position sizing: Quarter-Kelly (0.25x), max 5% bankroll per trade
-- Structural filters: 10-90% prob, >$50K liquidity, 7-90d resolution, 3pp min edge
+- Structural filters: 10-90% prob, >$10K liquidity, 7-365d resolution, 3pp min edge
 - Claude Sonnet for scanning/context, Claude Opus for deep analysis/debate agents
 
 ---
@@ -34,7 +35,8 @@ Phases 10-13 delivered: trade guard clauses, prompt de-anchoring, parallel Tier 
 
 </details>
 
-### 🚧 v2.0 Calibrated Fair Value Engine + Multi-Agent Adversarial Debate (In Progress)
+<details>
+<summary>✅ v2.0 Calibrated Fair Value Engine + Multi-Agent Adversarial Debate (Phases 14-21) - SHIPPED 2026-04-01</summary>
 
 **Milestone Goal:** Replace naive single-prompt probability estimates with calibrated fair values derived from empirical base rates and multi-agent adversarial debate, gated by structural filters.
 
@@ -46,6 +48,17 @@ Phases 10-13 delivered: trade guard clauses, prompt de-anchoring, parallel Tier 
 - [x] **Phase 19: Pipeline Integration** - End-to-end CLI commands with Telegram alerts (completed 2026-03-31)
 - [x] **Phase 20: Paper Trading Logger** - Auto-log BUY signals and track P&L through resolution (completed 2026-03-31)
 - [x] **Phase 21: Bridge Wiring Fixes** - Register base-rates CLI + wire analyze-path paper trade logging (gap closure) (completed 2026-04-01)
+
+</details>
+
+### 🚧 v2.1 Domain Specialization Engine (In Progress)
+
+**Milestone Goal:** Replace generic one-size-fits-all prompts with category-specific analysis models, each with domain knowledge, independent Brier tracking, and category-specific base rates.
+
+- [ ] **Phase 22: Domain Registry** - Define DomainProfile type and slug-to-profile lookup registry with 106 politics slugs wired
+- [ ] **Phase 23: Domain Profiles** - Implement politics-specialized and default fallback domain profiles
+- [ ] **Phase 24: Pipeline Wiring** - Inject domain profiles into context_engine and debate agents automatically
+- [ ] **Phase 25: Category Calibration** - Per-category base rate filtering with fallback and CLI flag
 
 ## Phase Details
 
@@ -145,8 +158,8 @@ Plans:
 **Plans**: 2 plans
 
 Plans:
-- [ ] 18-01-PLAN.md — BearCase/BullCase dataclasses + Bear and Bull agent functions with TDD
-- [ ] 18-02-PLAN.md — DebateResult + Calibrator agent + compute_recommendation + run_debate orchestrator + CLI
+- [x] 18-01-PLAN.md — BearCase/BullCase dataclasses + Bear and Bull agent functions with TDD
+- [x] 18-02-PLAN.md — DebateResult + Calibrator agent + compute_recommendation + run_debate orchestrator + CLI
 
 **Implementation notes:**
 - Single module `scout/debate.py` — BearCase/BullCase/DebateResult dataclasses, internal agent functions, public `run_debate()` orchestrator, `compute_recommendation()`, CLI entry point
@@ -168,8 +181,8 @@ Plans:
 **Plans**: 2 plans
 
 Plans:
-- [ ] 19-01-PLAN.md — Pipeline orchestration (analyze_market + scan_markets) and CLI commands
-- [ ] 19-02-PLAN.md — Telegram alerts for BUY signals with --dry-run support
+- [x] 19-01-PLAN.md — Pipeline orchestration (analyze_market + scan_markets) and CLI commands
+- [x] 19-02-PLAN.md — Telegram alerts for BUY signals with --dry-run support
 
 **Implementation notes:**
 - Update `src/scout.py` to wire all phases together
@@ -191,8 +204,8 @@ Plans:
 **Plans**: 2 plans
 
 Plans:
-- [ ] 20-01-PLAN.md — PaperTradeLogRow model + auto-logging from pipeline + results/pending CLI commands
-- [ ] 20-02-PLAN.md — resolve_trades function for automatic resolution checking + paper-resolve CLI
+- [x] 20-01-PLAN.md — PaperTradeLogRow model + auto-logging from pipeline + results/pending CLI commands
+- [x] 20-02-PLAN.md — resolve_trades function for automatic resolution checking + paper-resolve CLI
 
 **Implementation notes:**
 - Build `scout/paper_trader.py` with SQLite table: market_id, market_question, timestamp, market_price_at_signal, fair_value_phase1, calibrated_probability_phase2, confidence, recommendation, edge, resolution_date, actual_resolution, pnl_if_traded
@@ -212,7 +225,7 @@ Plans:
 **Plans**: 1 plan
 
 Plans:
-- [ ] 21-01-PLAN.md — Register base_rates_cli in bridge.py + wire log_buy_signal in _analyze_async + tests
+- [x] 21-01-PLAN.md — Register base_rates_cli in bridge.py + wire log_buy_signal in _analyze_async + tests
 
 **Implementation notes:**
 - Register `base_rates_cli` Click group in `bridge.py` unified CLI (one `cli.add_command()` call)
@@ -222,24 +235,72 @@ Plans:
 
 ---
 
+### Phase 22: Domain Registry
+**Goal**: The system has a typed DomainProfile contract and a registry that resolves any Polymarket category slug to the correct profile, with all 106 politics slugs returning the politics profile
+**Depends on**: Phase 21
+**Requirements**: DOM-01, DOM-02, DOM-03
+**Success Criteria** (what must be TRUE):
+  1. Developer can import DomainProfile and instantiate it with all required fields (name, display_name, context_system_prompt, context_focus_areas, bear_domain_guidance, bull_domain_guidance, calibrator_domain_guidance, category_slugs, base_rate_adjustment) — no runtime errors
+  2. Calling `get_domain_profile("electoral-politics")` returns the politics DomainProfile; calling it with an unknown slug returns the default profile, never raises
+  3. All 106 politics category slugs (the same whitelist used in filters.py) resolve to the politics profile without hitting the default fallback
+**Plans**: TBD
+
+### Phase 23: Domain Profiles
+**Goal**: Two concrete domain profiles exist — a politics-specialized profile with domain-specific prompting guidance, and a default profile that reproduces current generic behavior identically
+**Depends on**: Phase 22
+**Requirements**: SPEC-01, SPEC-02, SPEC-03
+**Success Criteria** (what must be TRUE):
+  1. The politics profile's context_focus_areas includes guidance on polls, fundraising, procedural stage, institutional factors, and comparable elections/votes — visible in the returned dataclass
+  2. The politics profile's bear and bull guidance cover the specified risk/success signals (procedural friction, coalition strength, etc.) and the calibrator guidance addresses procedural weighting and election-vs-legislation distinction
+  3. Running `scout analyze <market>` on a market with an unknown category produces identical output to the pre-v2.1 run — default profile causes no behavioral change
+**Plans**: TBD
+
+### Phase 24: Pipeline Wiring
+**Goal**: Domain profiles flow automatically through the full analysis pipeline — context_engine and debate agents receive domain-specific guidance for politics markets, and no guidance (None) for unknown categories
+**Depends on**: Phase 23
+**Requirements**: WIRE-01, WIRE-02, WIRE-03
+**Success Criteria** (what must be TRUE):
+  1. Running `scout analyze <politics-market-url>` produces a context report whose system prompt contains the politics profile's focus areas — verifiable via debug log or test mock inspection
+  2. Running `scout analyze <politics-market-url>` produces a debate where the bear agent received politics-specific bear guidance and the bull agent received bull guidance — verifiable via debug log or test mock inspection
+  3. Running `scout analyze <unknown-category-url>` completes without error and produces identical behavior to pre-v2.1 runs — None is passed through cleanly to both context_engine and debate
+**Plans**: TBD
+
+### Phase 25: Category Calibration
+**Goal**: Users can compute and inspect base rates filtered to a specific Polymarket category, with automatic fallback to global rates when a bucket lacks sufficient samples
+**Depends on**: Phase 22 (category slugs defined in registry)
+**Requirements**: CALS-01, CALS-02, CALS-03, CALS-04
+**Success Criteria** (what must be TRUE):
+  1. Running `scout base-rates show --category electoral-politics` returns a calibration table computed only from markets in that category slug, with per-bucket sample counts shown
+  2. For a bucket where the category has fewer than 20 samples, the returned rate is the global bucket rate (not the category rate), and the output indicates "global fallback" for that bucket
+  3. Running `scout analyze <politics-market-url>` produces a fair value that used the category-specific base rate for the politics bucket (or global fallback if insufficient samples) — not always the global rate
+  4. Passing an unrecognized category slug to `scout base-rates show --category <slug>` returns a graceful message (no crash, no empty output) indicating no category-specific data found and falling back to global
+**Plans**: TBD
+
+---
+
 ## Progress
 
-**Execution Order:** 14 → 15 → 16 → 17 → 18 → 19 → 20
-(Phase 17 can be built in parallel with 15-16, but integrates at 16)
+**Execution Order:** 14 → 15 → 16 → 17 → 18 → 19 → 20 → 21 → 22 → 23 → 24 → 25
+(Phase 25 can run in parallel with 22-24 as it touches base_rates/fair_value independently, but registry slug list is a shared input)
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
 | 1-9. MVP | v1.0 | 19/19 | Complete | 2026-03-30 |
 | 10-13. Hardening | v1.1 | 5/5 | Complete | 2026-03-30 |
-| 14. Market Data + Filters | 1/1 | Complete    | 2026-03-31 | - |
-| 15. Historical Base Rates | 1/1 | Complete    | 2026-03-31 | - |
-| 16. Fair Value Engine | 1/1 | Complete    | 2026-03-31 | - |
-| 17. Context Aggregation | 1/1 | Complete    | 2026-03-31 | - |
-| 18. Adversarial Debate | 2/2 | Complete    | 2026-03-31 | - |
-| 19. Pipeline Integration | 2/2 | Complete    | 2026-03-31 | - |
-| 20. Paper Trading Logger | 2/2 | Complete    | 2026-03-31 | - |
-| 21. Bridge Wiring Fixes | 1/1 | Complete    | 2026-04-01 | - |
+| 14. Market Data + Filters | v2.0 | 1/1 | Complete | 2026-03-31 |
+| 15. Historical Base Rates | v2.0 | 1/1 | Complete | 2026-03-31 |
+| 16. Fair Value Engine | v2.0 | 1/1 | Complete | 2026-03-31 |
+| 17. Context Aggregation | v2.0 | 1/1 | Complete | 2026-03-31 |
+| 18. Adversarial Debate | v2.0 | 2/2 | Complete | 2026-03-31 |
+| 19. Pipeline Integration | v2.0 | 2/2 | Complete | 2026-03-31 |
+| 20. Paper Trading Logger | v2.0 | 2/2 | Complete | 2026-03-31 |
+| 21. Bridge Wiring Fixes | v2.0 | 1/1 | Complete | 2026-04-01 |
+| 22. Domain Registry | v2.1 | 0/? | Not started | - |
+| 23. Domain Profiles | v2.1 | 0/? | Not started | - |
+| 24. Pipeline Wiring | v2.1 | 0/? | Not started | - |
+| 25. Category Calibration | v2.1 | 0/? | Not started | - |
 
 ---
 
 *Created: 2026-03-31*
+*v2.1 section added: 2026-04-06*
