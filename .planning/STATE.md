@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v2.1
 milestone_name: Domain Specialization Engine
 status: planning
-stopped_at: Completed 27-01-PLAN.md
-last_updated: "2026-04-06T21:14:02.323Z"
+stopped_at: Completed 27-02-PLAN.md
+last_updated: "2026-04-06T21:22:18.648Z"
 last_activity: 2026-04-06 — v2.1 roadmap created
 progress:
   total_phases: 14
-  completed_phases: 13
+  completed_phases: 14
   total_plans: 20
-  completed_plans: 19
+  completed_plans: 20
   percent: 0
 ---
 
@@ -67,6 +67,7 @@ Progress: [░░░░░░░░░░] 0% (0/4 phases)
 | Phase 25-category-calibration P02 | 15 | 2 tasks | 4 files |
 | Phase 26-trade-quality-guards P01 | 3 | 2 tasks | 3 files |
 | Phase 27-phase-27-domain-aware-prompts P01 | 15 | 2 tasks | 2 files |
+| Phase 27-phase-27-domain-aware-prompts P02 | 8 | 1 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -132,6 +133,8 @@ Progress: [░░░░░░░░░░] 0% (0/4 phases)
 - [Phase 27-01]: [Phase 27-01]: _POLITICS_PROFILE guidance strings enriched with stage-specific base rates: most bills die in committee; cloture passage >80%; polling RMSE ~3pp within 2 weeks
 - [Phase 27-01]: [Phase 27-01]: show_domain secondary lookup checks registered_profile.name in name (e.g. 'politics' in 'electoral-politics') to handle Polymarket category slug variants not in POLITICS_CATEGORIES
 - [Phase 27-01]: [Phase 27-01]: No module-level imports added to bridge.py — all domain_registry imports are lazy inside show_domain command body
+- [Phase 27-02]: analyzed_count > 0 guard: breakdown only prints when at least one market was fully analyzed; phase1_only scans produce no breakdown
+- [Phase 27-02]: domain_label fallback: unknown(slug or no category) when DomainProfile.name == default — informative label, no crash
 
 ### Roadmap Evolution
 
@@ -164,7 +167,7 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-04-06T21:14:02.319Z
-Stopped at: Completed 27-01-PLAN.md
+Last session: 2026-04-06T21:22:18.644Z
+Stopped at: Completed 27-02-PLAN.md
 Resume file: None
 Next action: `/gsd:plan-phase 22`
