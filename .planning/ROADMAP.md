@@ -325,6 +325,17 @@ Plans:
 Plans:
 - [ ] 26-01-PLAN.md — Flip spread filter to fail-closed (spread=None rejects) + verify position cap
 
+### Phase 27: Domain-Aware Prompts
+
+**Goal:** Politics domain profile has substantive expert guidance strings (not placeholders) that meaningfully steer context/bear/bull/calibrator agents; scan output shows per-domain performance breakdown; `scout domain show` CLI command enables prompt inspection
+**Requirements**: DAP-01, DAP-02
+**Depends on:** Phase 26
+**Plans:** 2 plans
+
+Plans:
+- [ ] 27-01-PLAN.md — Enrich _POLITICS_PROFILE with expert-level guidance strings + `scout domain show` CLI command
+- [ ] 27-02-PLAN.md — Per-domain breakdown table in `scout scan` Rich console output
+
 ---
 
 *Created: 2026-03-31*
