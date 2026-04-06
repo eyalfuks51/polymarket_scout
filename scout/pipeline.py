@@ -24,6 +24,7 @@ from dataclasses import dataclass
 from scout.clients.gamma import GammaClient
 from scout.context_engine import ContextReport, generate_context_report
 from scout.debate import DebateResult, run_debate
+from scout.domain_registry import get_domain_profile
 from scout.fair_value import FairValueResult, compute_fair_value
 from scout.filters import POLITICS_CATEGORIES, FilterResult, run_structural_filters
 from scout.market_data import MarketData, fetch_market_data
@@ -109,11 +110,19 @@ async def analyze_market(url_or_id: str) -> AnalysisReport:
             total_cost_usd=0.0,
         )
 
-    # Stage 3: Context aggregation (Claude Sonnet)
-    logger.info("analyze_market: generating context for %s", market.condition_id)
-    context = await generate_context_report(market)
+    # Stage 3: Resolve domain profile by market category (WIRE-03)
+    profile = get_domain_profile(market.category or "")
+    logger.debug(
+        "analyze_market: resolved domain profile '%s' for category '%s'",
+        profile.name,
+        market.category,
+    )
 
-    # Stage 4: Fair value computation
+    # Stage 4: Context aggregation (Claude Sonnet)
+    logger.info("analyze_market: generating context for %s", market.condition_id)
+    context = await generate_context_report(market, domain_profile=profile)
+
+    # Stage 5: Fair value computation
     fv_result = compute_fair_value(
         market.market_price,
         llm_adjustment=context.llm_adjustment,
@@ -126,9 +135,9 @@ async def analyze_market(url_or_id: str) -> AnalysisReport:
         fv_result.edge_sufficient,
     )
 
-    # Stage 5: Adversarial debate (Opus × 3)
+    # Stage 6: Adversarial debate (Opus × 3)
     logger.info("analyze_market: running debate for %s", market.condition_id)
-    debate_result = await run_debate(market, context=context, fv_result=fv_result)
+    debate_result = await run_debate(market, context=context, fv_result=fv_result, domain_profile=profile)
 
     total_cost = debate_result.total_cost_usd
     logger.info(

@@ -343,7 +343,7 @@ class TestDomainProfileWiring:
     @pytest.mark.asyncio
     async def test_politics_market_resolves_politics_profile(self):
         """Politics category triggers politics DomainProfile injected into context."""
-        market = _make_market(category="electoral-politics")
+        market = _make_market(category="elections")
         ctx = _make_context_report()
         fv = _make_fv_result()
         debate = _make_debate_result()
@@ -406,7 +406,7 @@ class TestDomainProfileWiring:
     @pytest.mark.asyncio
     async def test_domain_profile_passed_to_debate(self):
         """The same DomainProfile is forwarded to run_debate."""
-        market = _make_market(category="electoral-politics")
+        market = _make_market(category="elections")
         ctx = _make_context_report()
         fv = _make_fv_result()
         debate = _make_debate_result()
@@ -427,7 +427,7 @@ class TestDomainProfileWiring:
     @pytest.mark.asyncio
     async def test_filter_fail_skips_context_and_debate(self):
         """Filter failure short-circuits pipeline — context and debate not called."""
-        market = _make_market(category="electoral-politics")
+        market = _make_market(category="elections")
 
         with (
             patch("scout.pipeline.fetch_market_data", new=AsyncMock(return_value=market)),
