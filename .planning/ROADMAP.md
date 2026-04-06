@@ -284,7 +284,11 @@ Plans:
   2. For a bucket where the category has fewer than 20 samples, the returned rate is the global bucket rate (not the category rate), and the output indicates "global fallback" for that bucket
   3. Running `scout analyze <politics-market-url>` produces a fair value that used the category-specific base rate for the politics bucket (or global fallback if insufficient samples) — not always the global rate
   4. Passing an unrecognized category slug to `scout base-rates show --category <slug>` returns a graceful message (no crash, no empty output) indicating no category-specific data found and falling back to global
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+- [ ] 25-01-PLAN.md — Category-filtered compute_base_rate_table + get_base_rate fallback logic + compute_fair_value category param
+- [ ] 25-02-PLAN.md — base-rates show --category CLI flag + pipeline wiring for analyze_market and scan_markets
 
 ---
 
@@ -308,7 +312,7 @@ Plans:
 | 22. Domain Registry | v2.1 | 1/1 | Complete | 2026-04-06 |
 | 23. Domain Profiles | v2.1 | 1/1 | Complete | 2026-04-06 |
 | 24. Pipeline Wiring | 2/2 | Complete    | 2026-04-06 | - |
-| 25. Category Calibration | v2.1 | 0/? | Not started | - |
+| 25. Category Calibration | v2.1 | 0/2 | Not started | - |
 
 ---
 
