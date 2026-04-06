@@ -20,8 +20,10 @@ All tests use plain JSON strings — matching the CLI subprocess pattern in deba
 
 from __future__ import annotations
 
+import asyncio
 import json
 from dataclasses import fields
+from unittest.mock import patch
 
 import pytest
 
@@ -701,3 +703,258 @@ class TestDebateResultStructure:
         """DebateResult.bull_summary matches BullCase.bull_summary."""
         result = self._make_debate_result()
         assert result.bull_summary == result.bull.bull_summary
+
+
+# ---------------------------------------------------------------------------
+# Test 11: Domain guidance injection into agent system prompts
+# ---------------------------------------------------------------------------
+
+
+def _make_mock_market_for_debate():
+    """Create minimal mock market for debate tests."""
+    from dataclasses import dataclass
+    from datetime import UTC, datetime
+
+    @dataclass
+    class MockMarket:
+        condition_id: str
+        question: str
+        description: str
+        category: str | None
+        market_price: float
+        volume_24h: float
+        liquidity: float
+        end_date: object
+        resolution_criteria: str
+        tokens: list
+
+    return MockMarket(
+        condition_id="test-123",
+        question="Will X happen?",
+        description="Test market",
+        category="politics",
+        market_price=0.60,
+        volume_24h=50000.0,
+        liquidity=25000.0,
+        end_date=datetime(2025, 12, 31, tzinfo=UTC),
+        resolution_criteria="Resolves YES if X happens before end date.",
+        tokens=[],
+    )
+
+
+def _make_mock_context():
+    """Create minimal mock ContextReport for debate tests."""
+    from scout.context_engine import ContextReport
+
+    return ContextReport(
+        news_summary=["News item 1", "News item 2"],
+        comparable_events=["Comparable event 1"],
+        resolution_nuances="Resolves when X.",
+        structural_factors=["Factor 1"],
+        llm_adjustment=0.02,
+        adjustment_reasoning="Small upward adjustment.",
+    )
+
+
+def _make_cli_response_for_debate(data: dict) -> tuple[str, dict]:
+    """Return (result_text, cli_data) tuple as if from _call_cli."""
+    cli_data = {
+        "result": json.dumps(data),
+        "input_tokens": 100,
+        "output_tokens": 50,
+        "total_cost_usd": 0.001,
+    }
+    return json.dumps(data), cli_data
+
+
+class TestDomainGuidanceInjection:
+    """Verify domain_profile guidance is injected into agent system prompts."""
+
+    def test_bear_no_profile_system_prompt_unchanged(self):
+        """_run_bear with domain_profile=None uses BEAR_SYSTEM_PROMPT exactly."""
+        from scout.debate import BEAR_SYSTEM_PROMPT, _run_bear
+
+        market = _make_mock_market_for_debate()
+        context = _make_mock_context()
+        captured = []
+
+        def mock_call_cli(system_prompt, user_prompt, model=None):
+            captured.append(system_prompt)
+            return _make_cli_response_for_debate(SAMPLE_BEAR_JSON)
+
+        import scout.debate
+        with patch.object(scout.debate, "_call_cli", side_effect=mock_call_cli):
+            asyncio.run(_run_bear(market, context, domain_profile=None))
+
+        assert len(captured) == 1
+        assert captured[0] == BEAR_SYSTEM_PROMPT
+
+    def test_bear_politics_profile_injects_guidance(self):
+        """_run_bear with politics profile appends bear_domain_guidance to system prompt."""
+        from scout.domain_registry import _POLITICS_PROFILE
+        from scout.debate import _run_bear
+
+        market = _make_mock_market_for_debate()
+        context = _make_mock_context()
+        captured = []
+
+        def mock_call_cli(system_prompt, user_prompt, model=None):
+            captured.append(system_prompt)
+            return _make_cli_response_for_debate(SAMPLE_BEAR_JSON)
+
+        import scout.debate
+        with patch.object(scout.debate, "_call_cli", side_effect=mock_call_cli):
+            asyncio.run(_run_bear(market, context, domain_profile=_POLITICS_PROFILE))
+
+        assert len(captured) == 1
+        assert _POLITICS_PROFILE.bear_domain_guidance in captured[0]
+        assert "Domain Guidance:" in captured[0]
+
+    def test_bull_politics_profile_injects_guidance(self):
+        """_run_bull with politics profile appends bull_domain_guidance to system prompt."""
+        from scout.domain_registry import _POLITICS_PROFILE
+        from scout.debate import _run_bull
+
+        market = _make_mock_market_for_debate()
+        context = _make_mock_context()
+        captured = []
+
+        def mock_call_cli(system_prompt, user_prompt, model=None):
+            captured.append(system_prompt)
+            return _make_cli_response_for_debate(SAMPLE_BULL_JSON)
+
+        import scout.debate
+        with patch.object(scout.debate, "_call_cli", side_effect=mock_call_cli):
+            asyncio.run(_run_bull(market, context, domain_profile=_POLITICS_PROFILE))
+
+        assert len(captured) == 1
+        assert _POLITICS_PROFILE.bull_domain_guidance in captured[0]
+        assert "Domain Guidance:" in captured[0]
+
+    def test_calibrator_politics_profile_injects_guidance(self):
+        """_run_calibrator with politics profile appends calibrator_domain_guidance."""
+        from scout.domain_registry import _POLITICS_PROFILE
+        from scout.debate import _run_calibrator
+
+        market = _make_mock_market_for_debate()
+        context = _make_mock_context()
+
+        bear = BearCase(
+            risk_factors=["Risk 1"],
+            failure_argument="Bear arg.",
+            estimated_failure_prob=0.65,
+            bear_summary="Bear summary.",
+        )
+        bull = BullCase(
+            success_factors=["Factor 1"],
+            success_argument="Bull arg.",
+            estimated_success_prob=0.72,
+            bull_summary="Bull summary.",
+        )
+
+        from dataclasses import dataclass
+
+        @dataclass
+        class MockFvResult:
+            fair_value: float
+            base_rate: float
+
+        fv_result = MockFvResult(fair_value=0.55, base_rate=0.50)
+
+        captured = []
+        sample_calibrator = {
+            "calibrator_adjustment": 0.02,
+            "adjustment_reasoning": "Balanced synthesis.",
+            "extraordinary_flag": False,
+            "extraordinary_reasoning": "",
+            "raw_adjustment": 0.02,
+        }
+
+        def mock_call_cli(system_prompt, user_prompt, model=None):
+            captured.append(system_prompt)
+            return _make_cli_response_for_debate(sample_calibrator)
+
+        import scout.debate
+        with patch.object(scout.debate, "_call_cli", side_effect=mock_call_cli):
+            asyncio.run(_run_calibrator(market, context, bear, bull, fv_result, domain_profile=_POLITICS_PROFILE))
+
+        assert len(captured) == 1
+        assert _POLITICS_PROFILE.calibrator_domain_guidance in captured[0]
+        assert "Domain Guidance:" in captured[0]
+
+    def test_default_profile_no_injection(self):
+        """_run_bear with _DEFAULT_PROFILE (empty strings) uses base BEAR_SYSTEM_PROMPT."""
+        from scout.debate import BEAR_SYSTEM_PROMPT, _run_bear
+        from scout.domain_registry import _DEFAULT_PROFILE
+
+        market = _make_mock_market_for_debate()
+        context = _make_mock_context()
+        captured = []
+
+        def mock_call_cli(system_prompt, user_prompt, model=None):
+            captured.append(system_prompt)
+            return _make_cli_response_for_debate(SAMPLE_BEAR_JSON)
+
+        import scout.debate
+        with patch.object(scout.debate, "_call_cli", side_effect=mock_call_cli):
+            asyncio.run(_run_bear(market, context, domain_profile=_DEFAULT_PROFILE))
+
+        assert len(captured) == 1
+        assert captured[0] == BEAR_SYSTEM_PROMPT
+        assert "Domain Guidance:" not in captured[0]
+
+    def test_run_debate_passes_domain_profile_through(self):
+        """run_debate forwards domain_profile to _run_bear_with_retry, _run_bull_with_retry, _run_calibrator."""
+        from unittest.mock import AsyncMock
+
+        import scout.debate
+        from scout.domain_registry import _POLITICS_PROFILE
+
+        market = _make_mock_market_for_debate()
+
+        bear = BearCase(
+            risk_factors=["Risk 1"],
+            failure_argument="Bear arg.",
+            estimated_failure_prob=0.65,
+            bear_summary="Bear summary.",
+        )
+        bull = BullCase(
+            success_factors=["Factor 1"],
+            success_argument="Bull arg.",
+            estimated_success_prob=0.70,
+            bull_summary="Bull summary.",
+        )
+        usage = AgentUsage(input_tokens=100, output_tokens=50, cost_usd=0.01)
+        cal_result = {
+            "calibrator_adjustment": 0.02,
+            "adjustment_reasoning": "Balanced.",
+            "extraordinary_flag": False,
+            "extraordinary_reasoning": "",
+            "raw_adjustment": 0.02,
+        }
+
+        mock_bear_retry = AsyncMock(return_value=(bear, usage))
+        mock_bull_retry = AsyncMock(return_value=(bull, usage))
+        mock_calibrator = AsyncMock(return_value=(cal_result, usage))
+
+        context = _make_mock_context()
+
+        with patch.object(scout.debate, "_run_bear_with_retry", mock_bear_retry), \
+             patch.object(scout.debate, "_run_bull_with_retry", mock_bull_retry), \
+             patch.object(scout.debate, "_run_calibrator", mock_calibrator):
+            asyncio.run(scout.debate.run_debate(
+                market,
+                context=context,
+                fv_result=None,
+                domain_profile=_POLITICS_PROFILE,
+            ))
+
+        # Verify domain_profile was forwarded
+        bear_call_kwargs = mock_bear_retry.call_args
+        assert bear_call_kwargs is not None
+
+        bull_call_kwargs = mock_bull_retry.call_args
+        assert bull_call_kwargs is not None
+
+        cal_call_kwargs = mock_calibrator.call_args
+        assert cal_call_kwargs is not None
