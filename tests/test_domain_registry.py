@@ -104,3 +104,137 @@ class TestPoliticsSlugsExhaustive:
     def test_politics_profile_base_rate_adjustment_zero(self):
         # Phase 23 may change this; for now placeholder must be 0.0
         assert _POLITICS_PROFILE.base_rate_adjustment == 0.0
+
+
+class TestPoliticsProfileContent:
+    """SPEC-01 and SPEC-02: Politics profile has concrete domain guidance content."""
+
+    def test_context_focus_areas_has_polls_guidance(self):
+        fa_combined = " ".join(_POLITICS_PROFILE.context_focus_areas).lower()
+        assert "poll" in fa_combined
+
+    def test_context_focus_areas_has_fundraising_guidance(self):
+        fa_combined = " ".join(_POLITICS_PROFILE.context_focus_areas).lower()
+        assert "fundrais" in fa_combined
+
+    def test_context_focus_areas_has_procedural_stage_guidance(self):
+        fa_combined = " ".join(_POLITICS_PROFILE.context_focus_areas).lower()
+        assert "procedur" in fa_combined or "stage" in fa_combined
+
+    def test_context_focus_areas_has_institutional_factors(self):
+        fa_combined = " ".join(_POLITICS_PROFILE.context_focus_areas).lower()
+        assert (
+            "institutional" in fa_combined
+            or "committee" in fa_combined
+            or "leadership" in fa_combined
+        )
+
+    def test_context_focus_areas_has_comparable_elections(self):
+        fa_combined = " ".join(_POLITICS_PROFILE.context_focus_areas).lower()
+        assert (
+            "comparable" in fa_combined
+            or "historical" in fa_combined
+            or "analogue" in fa_combined
+        )
+
+    def test_context_focus_areas_minimum_count(self):
+        assert len(_POLITICS_PROFILE.context_focus_areas) >= 5
+
+    def test_bear_guidance_covers_procedural_friction(self):
+        guidance = _POLITICS_PROFILE.bear_domain_guidance.lower()
+        assert (
+            "filibuster" in guidance
+            or "committee" in guidance
+            or "kill" in guidance
+            or "veto" in guidance
+            or "friction" in guidance
+            or "procedural" in guidance
+        )
+
+    def test_bear_guidance_covers_opposition_signals(self):
+        guidance = _POLITICS_PROFILE.bear_domain_guidance.lower()
+        assert (
+            "opposition" in guidance
+            or "defect" in guidance
+            or "discipline" in guidance
+        )
+
+    def test_bear_guidance_covers_timeline_risks(self):
+        guidance = _POLITICS_PROFILE.bear_domain_guidance.lower()
+        assert (
+            "timeline" in guidance
+            or "delay" in guidance
+            or "lame duck" in guidance
+            or "calendar" in guidance
+            or "deadline" in guidance
+        )
+
+    def test_bull_guidance_covers_coalition_strength(self):
+        guidance = _POLITICS_PROFILE.bull_domain_guidance.lower()
+        assert (
+            "coalition" in guidance
+            or "whip" in guidance
+            or "co-sponsor" in guidance
+            or "endorsement" in guidance
+        )
+
+    def test_bull_guidance_covers_procedural_momentum(self):
+        guidance = _POLITICS_PROFILE.bull_domain_guidance.lower()
+        assert (
+            "momentum" in guidance
+            or "cloture" in guidance
+            or "committee" in guidance
+            or "schedule" in guidance
+            or "floor" in guidance
+        )
+
+    def test_calibrator_guidance_covers_procedural_weighting(self):
+        guidance = _POLITICS_PROFILE.calibrator_domain_guidance.lower()
+        assert "procedural" in guidance or "stage" in guidance
+
+    def test_calibrator_guidance_covers_election_vs_legislation(self):
+        guidance = _POLITICS_PROFILE.calibrator_domain_guidance.lower()
+        assert "election" in guidance and (
+            "legislat" in guidance or "bill" in guidance
+        )
+
+    def test_no_placeholder_strings_remain(self):
+        assert "[placeholder" not in _POLITICS_PROFILE.context_system_prompt
+        assert "[placeholder" not in _POLITICS_PROFILE.bear_domain_guidance
+        assert "[placeholder" not in _POLITICS_PROFILE.bull_domain_guidance
+        assert "[placeholder" not in _POLITICS_PROFILE.calibrator_domain_guidance
+
+
+class TestDefaultProfileNeutral:
+    """SPEC-03: Default profile fields are all empty — no behavioral change."""
+
+    def test_default_context_system_prompt_is_empty_string(self):
+        assert _DEFAULT_PROFILE.context_system_prompt == ""
+
+    def test_default_context_focus_areas_is_empty_list(self):
+        assert _DEFAULT_PROFILE.context_focus_areas == []
+
+    def test_default_bear_guidance_is_empty_string(self):
+        assert _DEFAULT_PROFILE.bear_domain_guidance == ""
+
+    def test_default_bull_guidance_is_empty_string(self):
+        assert _DEFAULT_PROFILE.bull_domain_guidance == ""
+
+    def test_default_calibrator_guidance_is_empty_string(self):
+        assert _DEFAULT_PROFILE.calibrator_domain_guidance == ""
+
+    def test_unknown_category_guidance_all_empty(self):
+        profile = get_domain_profile("unknown-xyz")
+        assert all(
+            g == ""
+            for g in [
+                profile.context_system_prompt,
+                profile.bear_domain_guidance,
+                profile.bull_domain_guidance,
+                profile.calibrator_domain_guidance,
+            ]
+        )
+
+    def test_unknown_category_focus_areas_empty(self):
+        profile = get_domain_profile("unknown-xyz")
+        assert profile.context_focus_areas == []
