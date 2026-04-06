@@ -568,7 +568,7 @@ def get_token_usage(
     session: Session = Depends(db_session),
 ) -> TokenUsageOut:
     """Return per-agent token usage for the last N days, with daily totals and agent breakdown."""
-    cutoff = datetime.datetime.utcnow() - datetime.timedelta(days=days)
+    cutoff = datetime.datetime.now(datetime.UTC) - datetime.timedelta(days=days)
 
     rows = (
         session.query(TokenUsageLogRow)
