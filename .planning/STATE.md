@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v2.1
 milestone_name: Domain Specialization Engine
 status: planning
-stopped_at: Completed 23-01-PLAN.md
-last_updated: "2026-04-06T11:07:00.139Z"
+stopped_at: Completed 24-01-PLAN.md
+last_updated: "2026-04-06T15:15:51.773Z"
 last_activity: 2026-04-06 — v2.1 roadmap created
 progress:
   total_phases: 12
   completed_phases: 10
-  total_plans: 13
-  completed_plans: 13
+  total_plans: 15
+  completed_plans: 14
   percent: 0
 ---
 
@@ -61,6 +61,7 @@ Progress: [░░░░░░░░░░] 0% (0/4 phases)
 | Phase 21-bridge-wiring-fixes P01 | 4 | 2 tasks | 2 files |
 | Phase 22-domain-registry P01 | 12 | 2 tasks | 2 files |
 | Phase 23-domain-profiles P01 | 3 | 2 tasks | 2 files |
+| Phase 24-pipeline-wiring P01 | 30 | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -115,6 +116,8 @@ Progress: [░░░░░░░░░░] 0% (0/4 phases)
 - [Phase 22-domain-registry]: _REGISTRY built from _POLITICS_PROFILE.category_slugs which IS POLITICS_CATEGORIES -- single source of truth, stays in sync automatically
 - [Phase 22-domain-registry]: Phase 23 fills concrete guidance strings; Phase 22 delivers only typed contract and registry plumbing
 - [Phase 23-domain-profiles]: _POLITICS_PROFILE guidance strings are self-contained and concise for prompt injection; context_focus_areas uses 7 items (one extra beyond SPEC-01 min for completeness)
+- [Phase 24-pipeline-wiring]: TYPE_CHECKING guard used for DomainProfile import in context_engine/debate — avoids circular import risk at zero runtime cost
+- [Phase 24-pipeline-wiring]: Falsy-check injection pattern (if domain_profile and domain_profile.field) handles both None and _DEFAULT_PROFILE empty-string cases identically
 
 ### Pending Todos
 
@@ -142,7 +145,7 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-04-06T11:03:33.384Z
-Stopped at: Completed 23-01-PLAN.md
+Last session: 2026-04-06T15:15:51.771Z
+Stopped at: Completed 24-01-PLAN.md
 Resume file: None
 Next action: `/gsd:plan-phase 22`
