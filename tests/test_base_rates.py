@@ -952,6 +952,118 @@ class TestClassifySubcategory:
 # get_category_base_rates
 # ---------------------------------------------------------------------------
 
+# ---------------------------------------------------------------------------
+# Category-filtered base rate table (CALS-01, CALS-02)
+# ---------------------------------------------------------------------------
+
+class TestCategoryFilteredTable:
+    def test_category_filter_isolates_rows(self) -> None:
+        """compute_base_rate_table(category='electoral-politics') returns only rows for that category."""
+        conn = _make_in_memory_db()
+        # 25 YES rows in 60-70% bucket for electoral-politics
+        for i in range(25):
+            _insert_market(
+                conn, f"ep_{i}", f"Q_ep_{i}", "YES", 0.65,
+                category="electoral-politics",
+            )
+        # 10 NO rows in 60-70% bucket for sports
+        for i in range(10):
+            _insert_market(
+                conn, f"sp_{i}", f"Q_sp_{i}", "NO", 0.65,
+                category="sports",
+            )
+
+        buckets = compute_base_rate_table(conn=conn, category="electoral-politics")
+        bucket_60 = next(b for b in buckets if b.lower == 60)
+        assert bucket_60.count == 25
+        assert bucket_60.yes_count == 25
+        assert bucket_60.yes_rate == 1.0
+
+    def test_category_none_returns_all_rows(self) -> None:
+        """compute_base_rate_table(category=None) returns all rows regardless of category."""
+        conn = _make_in_memory_db()
+        for i in range(25):
+            _insert_market(
+                conn, f"ep_{i}", f"Q_ep_{i}", "YES", 0.65,
+                category="electoral-politics",
+            )
+        for i in range(10):
+            _insert_market(
+                conn, f"sp_{i}", f"Q_sp_{i}", "NO", 0.65,
+                category="sports",
+            )
+
+        buckets = compute_base_rate_table(conn=conn, category=None)
+        bucket_60 = next(b for b in buckets if b.lower == 60)
+        assert bucket_60.count == 35
+
+    def test_unknown_category_returns_zero_counts(self) -> None:
+        """compute_base_rate_table(category='nonexistent-slug') returns 8 buckets all count=0."""
+        conn = _make_in_memory_db()
+        # Insert some data for a different category
+        for i in range(5):
+            _insert_market(conn, f"c_{i}", f"Q_{i}", "YES", 0.65, category="politics")
+
+        buckets = compute_base_rate_table(conn=conn, category="nonexistent-slug")
+        assert len(buckets) == 8
+        for b in buckets:
+            assert b.count == 0
+            assert b.yes_rate is None
+
+
+class TestGetBaseRateCategoryFallback:
+    def test_category_bucket_sufficient_uses_category_rate(self) -> None:
+        """25 YES rows for category='electoral-politics' in 60-70% bucket -> uses category rate, source='bucket'."""
+        conn = _make_in_memory_db()
+        for i in range(25):
+            _insert_market(
+                conn, f"ep_{i}", f"Q_{i}", "YES", 0.65,
+                category="electoral-politics",
+            )
+
+        rate, count, source = get_base_rate(0.65, conn=conn, category="electoral-politics")
+        assert rate == pytest.approx(1.0)
+        assert count == 25
+        assert source == "bucket"
+
+    def test_category_bucket_insufficient_falls_back_to_global(self) -> None:
+        """5 rows for electoral-politics, 15 global rows -> falls back to global bucket, source='global_fallback'."""
+        conn = _make_in_memory_db()
+        # 5 rows for electoral-politics in 60-70% bucket (below 20-sample threshold)
+        for i in range(5):
+            _insert_market(
+                conn, f"ep_{i}", f"Q_ep_{i}", "YES", 0.65,
+                category="electoral-politics",
+            )
+        # 15 rows for other category in 60-70% bucket (below 10-sample threshold)
+        # total global: 5 + 15 = 20, which is >= _MIN_BUCKET_SAMPLE=10
+        for i in range(15):
+            _insert_market(
+                conn, f"sp_{i}", f"Q_sp_{i}", "NO", 0.65,
+                category="sports",
+            )
+
+        rate, count, source = get_base_rate(0.65, conn=conn, category="electoral-politics")
+        # Global bucket has 20 markets total (>= 10) -> falls back to global rate
+        assert source == "global_fallback"
+        assert count == 20
+        # 5 YES, 15 NO -> 0.25
+        assert rate == pytest.approx(0.25)
+
+    def test_category_none_unchanged(self) -> None:
+        """get_base_rate(category=None) behaves identically to pre-phase behavior."""
+        conn = _make_in_memory_db()
+        for i in range(3):
+            _insert_market(conn, f"c_{i}", f"Q_{i}", "YES", 0.65)
+
+        rate_default, count_default, source_default = get_base_rate(0.65, conn=conn)
+        rate_none, count_none, source_none = get_base_rate(0.65, conn=conn, category=None)
+
+        assert rate_default == rate_none
+        assert count_default == count_none
+        assert source_default == source_none
+
+
 class TestGetCategoryBaseRates:
     def test_returns_all_category(self) -> None:
         conn = _make_in_memory_db()
