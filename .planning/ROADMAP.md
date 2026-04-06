@@ -55,7 +55,7 @@ Phases 10-13 delivered: trade guard clauses, prompt de-anchoring, parallel Tier 
 
 **Milestone Goal:** Replace generic one-size-fits-all prompts with category-specific analysis models, each with domain knowledge, independent Brier tracking, and category-specific base rates.
 
-- [x] **Phase 22: Domain Registry** - Define DomainProfile type and slug-to-profile lookup registry with 106 politics slugs wired (completed 2026-04-06)
+- [x] **Phase 22: Domain Registry** - Define DomainProfile type and slug-to-profile lookup registry with 106 politics slugs wired (completed 2026-04-06)
 - [ ] **Phase 23: Domain Profiles** - Implement politics-specialized and default fallback domain profiles
 - [ ] **Phase 24: Pipeline Wiring** - Inject domain profiles into context_engine and debate agents automatically
 - [ ] **Phase 25: Category Calibration** - Per-category base rate filtering with fallback and CLI flag
@@ -246,7 +246,7 @@ Plans:
 **Plans**: 1 plan
 
 Plans:
-- [ ] 22-01-PLAN.md -- DomainProfile dataclass + get_domain_profile registry with 106 politics slugs
+- [x] 22-01-PLAN.md -- DomainProfile dataclass + get_domain_profile registry with 106 politics slugs
 
 ### Phase 23: Domain Profiles
 **Goal**: Two concrete domain profiles exist — a politics-specialized profile with domain-specific prompting guidance, and a default profile that reproduces current generic behavior identically
@@ -256,7 +256,10 @@ Plans:
   1. The politics profile's context_focus_areas includes guidance on polls, fundraising, procedural stage, institutional factors, and comparable elections/votes — visible in the returned dataclass
   2. The politics profile's bear and bull guidance cover the specified risk/success signals (procedural friction, coalition strength, etc.) and the calibrator guidance addresses procedural weighting and election-vs-legislation distinction
   3. Running `scout analyze <market>` on a market with an unknown category produces identical output to the pre-v2.1 run — default profile causes no behavioral change
-**Plans**: TBD
+**Plans**: 1 plan
+
+Plans:
+- [ ] 23-01-PLAN.md — Politics profile content + default profile neutral verification tests
 
 ### Phase 24: Pipeline Wiring
 **Goal**: Domain profiles flow automatically through the full analysis pipeline — context_engine and debate agents receive domain-specific guidance for politics markets, and no guidance (None) for unknown categories
@@ -298,8 +301,8 @@ Plans:
 | 19. Pipeline Integration | v2.0 | 2/2 | Complete | 2026-03-31 |
 | 20. Paper Trading Logger | v2.0 | 2/2 | Complete | 2026-03-31 |
 | 21. Bridge Wiring Fixes | v2.0 | 1/1 | Complete | 2026-04-01 |
-| 22. Domain Registry | 1/1 | Complete    | 2026-04-06 | - |
-| 23. Domain Profiles | v2.1 | 0/? | Not started | - |
+| 22. Domain Registry | v2.1 | 1/1 | Complete | 2026-04-06 |
+| 23. Domain Profiles | v2.1 | 0/1 | Not started | - |
 | 24. Pipeline Wiring | v2.1 | 0/? | Not started | - |
 | 25. Category Calibration | v2.1 | 0/? | Not started | - |
 
