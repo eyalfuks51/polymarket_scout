@@ -25,7 +25,7 @@ def log_token_usage(
         agents: List of (agent_name, input_tokens, output_tokens) tuples.
         markets_analyzed: Number of markets processed in this run.
     """
-    logged_at = datetime.datetime.utcnow()
+    logged_at = datetime.datetime.now(datetime.UTC)
     for agent_name, input_tokens, output_tokens in agents:
         row = TokenUsageLogRow(
             run_id=run_id,
