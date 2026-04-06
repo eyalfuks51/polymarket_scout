@@ -410,6 +410,75 @@ async def _analyze_async(url_or_id: str, dry_run: bool = False) -> None:
         console.print("\n[dim]Edge insufficient — debate skipped.[/dim]")
 
 
+def _build_domain_breakdown(reports: list) -> "Table":
+    """Build a per-domain breakdown Rich Table from a list of AnalysisReport objects.
+
+    Columns: Domain | Analyzed | Debated | BUY signals | Avg edge
+
+    "Analyzed" = markets that passed structural filters (fv_result is not None).
+    "Debated"  = markets that received adversarial debate (debate_result is not None).
+    "BUY signals" = markets with recommendation BUY_YES or BUY_NO.
+    "Avg edge" = mean abs(edge) across analyzed markets, shown in pp.
+
+    Args:
+        reports: List of AnalysisReport objects from scan_markets().
+
+    Returns:
+        A Rich Table ready for console.print().
+    """
+    from collections import defaultdict
+    from rich.table import Table
+    from scout.domain_registry import get_domain_profile
+
+    # Accumulate per-domain stats: {display_name: [analyzed, debated, buy_count, edges]}
+    stats: dict[str, dict] = defaultdict(lambda: {"analyzed": 0, "debated": 0, "buy": 0, "edges": []})
+
+    for r in reports:
+        if not r.filter_result.passed:
+            continue
+        # Resolve domain display name
+        category = r.market_data.category or ""
+        profile = get_domain_profile(category)
+        domain_label = profile.display_name if profile.name != "default" else f"unknown ({category or 'no category'})"
+
+        bucket = stats[domain_label]
+        if r.fv_result is not None:
+            bucket["analyzed"] += 1
+            bucket["edges"].append(abs(r.fv_result.edge))
+        if r.debate_result is not None:
+            bucket["debated"] += 1
+            if r.debate_result.recommendation in ("BUY_YES", "BUY_NO"):
+                bucket["buy"] += 1
+
+    table = Table(
+        title="Domain Breakdown",
+        show_header=True,
+        header_style="bold magenta",
+    )
+    table.add_column("Domain", min_width=20)
+    table.add_column("Analyzed", justify="right", width=10)
+    table.add_column("Debated", justify="right", width=9)
+    table.add_column("BUY Signals", justify="right", width=13)
+    table.add_column("Avg Edge", justify="right", width=10)
+
+    for domain_label, bucket in sorted(stats.items()):
+        avg_edge_str = (
+            f"{sum(bucket['edges']) / len(bucket['edges']) * 100:.1f}pp"
+            if bucket["edges"]
+            else "—"
+        )
+        buy_color = "green" if bucket["buy"] > 0 else "dim"
+        table.add_row(
+            domain_label,
+            str(bucket["analyzed"]),
+            str(bucket["debated"]),
+            f"[{buy_color}]{bucket['buy']}[/{buy_color}]",
+            avg_edge_str,
+        )
+
+    return table
+
+
 async def _scan_v2_async(
     output_json: bool,
     phase1_only: bool,
@@ -505,6 +574,15 @@ async def _scan_v2_async(
     console.print(
         f"[dim]{len(reports)} markets scanned, {passed} passed filters[/dim]"
     )
+
+    # Per-domain breakdown (additive — does not modify existing summary above)
+    analyzed_count = sum(1 for r in reports if r.fv_result is not None)
+    if analyzed_count > 0:
+        try:
+            domain_table = _build_domain_breakdown(reports)
+            console.print(domain_table)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("Could not render domain breakdown: %s", exc)
 
     if dry_run:
         console.print("[yellow]--dry-run: Telegram notifications suppressed.[/yellow]")
