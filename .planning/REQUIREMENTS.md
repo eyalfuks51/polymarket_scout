@@ -17,9 +17,9 @@ All v2.0 requirements shipped. See git history for details. Key categories: Mark
 
 ### Specialization Profiles
 
-- [ ] **SPEC-01**: Politics profile defines domain-specific context focus areas (polls, fundraising, procedural stage, institutional factors, comparable elections/votes)
-- [ ] **SPEC-02**: Politics profile defines specialized bear guidance (procedural friction, kill points, opposition signals, timeline risks) and bull guidance (coalition strength, procedural momentum, external pressure, historical success rates) and calibrator guidance (weight procedural stage, distinguish elections vs legislation, partisan composition)
-- [ ] **SPEC-03**: Default profile wraps current generic behavior — no behavioral change for markets with unknown categories
+- [x] **SPEC-01**: Politics profile defines domain-specific context focus areas (polls, fundraising, procedural stage, institutional factors, comparable elections/votes)
+- [x] **SPEC-02**: Politics profile defines specialized bear guidance (procedural friction, kill points, opposition signals, timeline risks) and bull guidance (coalition strength, procedural momentum, external pressure, historical success rates) and calibrator guidance (weight procedural stage, distinguish elections vs legislation, partisan composition)
+- [x] **SPEC-03**: Default profile wraps current generic behavior — no behavioral change for markets with unknown categories
 
 ### Pipeline Wiring
 
@@ -71,9 +71,9 @@ Which phases cover which requirements. Updated during roadmap creation.
 | DOM-01 | Phase 22 | Complete |
 | DOM-02 | Phase 22 | Complete |
 | DOM-03 | Phase 22 | Complete |
-| SPEC-01 | Phase 23 | Pending |
-| SPEC-02 | Phase 23 | Pending |
-| SPEC-03 | Phase 23 | Pending |
+| SPEC-01 | Phase 23 | Complete |
+| SPEC-02 | Phase 23 | Complete |
+| SPEC-03 | Phase 23 | Complete |
 | WIRE-01 | Phase 24 | Pending |
 | WIRE-02 | Phase 24 | Pending |
 | WIRE-03 | Phase 24 | Pending |
