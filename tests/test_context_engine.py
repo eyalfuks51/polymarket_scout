@@ -429,3 +429,95 @@ class TestUserPrompt:
         prompt = self._capture_user_prompt(market)
         # End date: 2025-03-31 — year or month should appear
         assert "2025" in prompt or "March" in prompt or "03" in prompt
+
+
+# ---------------------------------------------------------------------------
+# Test 8: Domain profile injection into full_prompt
+# ---------------------------------------------------------------------------
+
+def _make_cli_popen_response(report_data: dict) -> "MagicMock":
+    """Create a mock subprocess.Popen that returns a valid CLI JSON response."""
+    cli_wrapper = {
+        "result": json.dumps(report_data),
+        "input_tokens": 100,
+        "output_tokens": 50,
+        "total_cost_usd": 0.001,
+    }
+    mock_proc = MagicMock()
+    mock_proc.communicate.return_value = (json.dumps(cli_wrapper), "")
+    mock_proc.returncode = 0
+    return mock_proc
+
+
+class TestDomainInjection:
+    """Verify domain_profile guidance is injected into full_prompt when provided."""
+
+    def _run_and_capture_prompt(self, market, domain_profile=None) -> str:
+        """Helper: run generate_context_report and capture the full_prompt passed to CLI stdin."""
+        captured_prompts = []
+
+        mock_proc = _make_cli_popen_response(SAMPLE_REPORT_JSON)
+        mock_proc.communicate.side_effect = lambda input, timeout: (
+            captured_prompts.append(input) or (
+                json.dumps({
+                    "result": json.dumps(SAMPLE_REPORT_JSON),
+                    "input_tokens": 100,
+                    "output_tokens": 50,
+                    "total_cost_usd": 0.001,
+                }),
+                ""
+            )
+        )
+
+        with patch("scout.context_engine.subprocess.Popen", return_value=mock_proc):
+            if domain_profile is None:
+                asyncio.run(generate_context_report(market))
+            else:
+                asyncio.run(generate_context_report(market, domain_profile=domain_profile))
+
+        assert len(captured_prompts) == 1, "Expected exactly one CLI call"
+        return captured_prompts[0]
+
+    def test_no_profile_prompt_unchanged(self):
+        """When domain_profile=None, SYSTEM_PROMPT prefix is present and no domain injection."""
+        from scout.context_engine import SYSTEM_PROMPT
+
+        market = _make_mock_market()
+        prompt = self._run_and_capture_prompt(market, domain_profile=None)
+
+        assert SYSTEM_PROMPT in prompt
+        assert "Domain Focus Areas:" not in prompt
+        assert "Domain Guidance:" not in prompt
+
+    def test_politics_profile_injects_context_system_prompt(self):
+        """When politics profile provided, context_system_prompt appears in full_prompt."""
+        from scout.domain_registry import _POLITICS_PROFILE
+
+        market = _make_mock_market()
+        prompt = self._run_and_capture_prompt(market, domain_profile=_POLITICS_PROFILE)
+
+        assert _POLITICS_PROFILE.context_system_prompt in prompt
+
+    def test_politics_profile_injects_focus_areas(self):
+        """When politics profile provided, 'Domain Focus Areas:' section appears in full_prompt."""
+        from scout.domain_registry import _POLITICS_PROFILE
+
+        market = _make_mock_market()
+        prompt = self._run_and_capture_prompt(market, domain_profile=_POLITICS_PROFILE)
+
+        assert "Domain Focus Areas:" in prompt
+        # At least one focus area bullet appears
+        first_area = _POLITICS_PROFILE.context_focus_areas[0]
+        assert f"- {first_area}" in prompt
+
+    def test_default_profile_no_injection(self):
+        """When _DEFAULT_PROFILE (empty strings/list) is passed, prompt equals no-profile case."""
+        from scout.context_engine import SYSTEM_PROMPT
+        from scout.domain_registry import _DEFAULT_PROFILE
+
+        market = _make_mock_market()
+        prompt = self._run_and_capture_prompt(market, domain_profile=_DEFAULT_PROFILE)
+
+        # No extra injection since all fields empty
+        assert "Domain Focus Areas:" not in prompt
+        assert SYSTEM_PROMPT in prompt
