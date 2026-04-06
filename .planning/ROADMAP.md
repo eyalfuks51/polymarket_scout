@@ -259,7 +259,7 @@ Plans:
 **Plans**: 1 plan
 
 Plans:
-- [ ] 23-01-PLAN.md — Politics profile content + default profile neutral verification tests
+- [x] 23-01-PLAN.md — Politics profile content + default profile neutral verification tests
 
 ### Phase 24: Pipeline Wiring
 **Goal**: Domain profiles flow automatically through the full analysis pipeline — context_engine and debate agents receive domain-specific guidance for politics markets, and no guidance (None) for unknown categories
@@ -269,7 +269,11 @@ Plans:
   1. Running `scout analyze <politics-market-url>` produces a context report whose system prompt contains the politics profile's focus areas — verifiable via debug log or test mock inspection
   2. Running `scout analyze <politics-market-url>` produces a debate where the bear agent received politics-specific bear guidance and the bull agent received bull guidance — verifiable via debug log or test mock inspection
   3. Running `scout analyze <unknown-category-url>` completes without error and produces identical behavior to pre-v2.1 runs — None is passed through cleanly to both context_engine and debate
-**Plans**: TBD
+**Plans**: 2 plans
+
+Plans:
+- [ ] 24-01-PLAN.md — Wire domain_profile parameter into generate_context_report and run_debate agent prompts
+- [ ] 24-02-PLAN.md — Wire get_domain_profile lookup into analyze_market pipeline + integration tests
 
 ### Phase 25: Category Calibration
 **Goal**: Users can compute and inspect base rates filtered to a specific Polymarket category, with automatic fallback to global rates when a bucket lacks sufficient samples
@@ -302,8 +306,8 @@ Plans:
 | 20. Paper Trading Logger | v2.0 | 2/2 | Complete | 2026-03-31 |
 | 21. Bridge Wiring Fixes | v2.0 | 1/1 | Complete | 2026-04-01 |
 | 22. Domain Registry | v2.1 | 1/1 | Complete | 2026-04-06 |
-| 23. Domain Profiles | 1/1 | Complete    | 2026-04-06 | - |
-| 24. Pipeline Wiring | v2.1 | 0/? | Not started | - |
+| 23. Domain Profiles | v2.1 | 1/1 | Complete | 2026-04-06 |
+| 24. Pipeline Wiring | v2.1 | 0/2 | Not started | - |
 | 25. Category Calibration | v2.1 | 0/? | Not started | - |
 
 ---
