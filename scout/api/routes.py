@@ -18,6 +18,7 @@ from scout.db.models import (
     PortfolioSnapshotRow,
     PositionRow,
     RecommendationRow,
+    TokenUsageLogRow,
     TradeRow,
     WhaleTradeRow,
 )
@@ -249,6 +250,43 @@ class WhaleTradeOut(BaseModel):
     size_usd: float
     price: float
     detected_at: datetime.datetime
+
+
+class AgentUsageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    agent: str
+    input_tokens: int
+    output_tokens: int
+
+
+class RunUsageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    run_id: str
+    pipeline: str
+    markets_analyzed: int
+    logged_at: datetime.datetime
+    agents: list[AgentUsageOut]
+    total_input: int
+    total_output: int
+
+
+class DailyTotalOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    date: str
+    input_tokens: int
+    output_tokens: int
+    runs: int
+
+
+class TokenUsageOut(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    runs: list[RunUsageOut]
+    daily_totals: list[DailyTotalOut]
+    agent_breakdown: list[AgentUsageOut]
 
 
 # ---------------------------------------------------------------------------
@@ -517,3 +555,100 @@ def get_whales(session: Session = Depends(db_session)) -> list[WhaleTradeOut]:
         )
         for whale, market in rows
     ]
+
+
+# ---------------------------------------------------------------------------
+# Endpoint: GET /token-usage
+# ---------------------------------------------------------------------------
+
+
+@router.get("/token-usage", response_model=TokenUsageOut)
+def get_token_usage(
+    days: int = Query(default=7, ge=1, le=90),
+    session: Session = Depends(db_session),
+) -> TokenUsageOut:
+    """Return per-agent token usage for the last N days, with daily totals and agent breakdown."""
+    cutoff = datetime.datetime.utcnow() - datetime.timedelta(days=days)
+
+    rows = (
+        session.query(TokenUsageLogRow)
+        .filter(TokenUsageLogRow.logged_at >= cutoff)
+        .order_by(TokenUsageLogRow.logged_at.desc())
+        .all()
+    )
+
+    # Group rows by run_id
+    runs_map: dict[str, list[TokenUsageLogRow]] = {}
+    for row in rows:
+        runs_map.setdefault(row.run_id, []).append(row)
+
+    run_list: list[RunUsageOut] = []
+    for run_id, run_rows in runs_map.items():
+        agents_out = [
+            AgentUsageOut(
+                agent=r.agent,
+                input_tokens=r.input_tokens,
+                output_tokens=r.output_tokens,
+            )
+            for r in run_rows
+        ]
+        run_list.append(
+            RunUsageOut(
+                run_id=run_id,
+                pipeline=run_rows[0].pipeline,
+                markets_analyzed=run_rows[0].markets_analyzed,
+                logged_at=run_rows[0].logged_at,
+                agents=agents_out,
+                total_input=sum(r.input_tokens for r in run_rows),
+                total_output=sum(r.output_tokens for r in run_rows),
+            )
+        )
+    # Sort runs by logged_at desc
+    run_list.sort(key=lambda r: r.logged_at, reverse=True)
+
+    # Daily totals: group by date string
+    daily_map: dict[str, dict] = {}
+    for row in rows:
+        date_key = row.logged_at.strftime("%Y-%m-%d")
+        if date_key not in daily_map:
+            daily_map[date_key] = {"input_tokens": 0, "output_tokens": 0, "run_ids": set()}
+        daily_map[date_key]["input_tokens"] += row.input_tokens
+        daily_map[date_key]["output_tokens"] += row.output_tokens
+        daily_map[date_key]["run_ids"].add(row.run_id)
+
+    daily_totals = [
+        DailyTotalOut(
+            date=date_key,
+            input_tokens=v["input_tokens"],
+            output_tokens=v["output_tokens"],
+            runs=len(v["run_ids"]),
+        )
+        for date_key, v in sorted(daily_map.items())
+    ]
+
+    # Agent breakdown: group by agent name across all rows
+    agent_map: dict[str, dict] = {}
+    for row in rows:
+        if row.agent not in agent_map:
+            agent_map[row.agent] = {"input_tokens": 0, "output_tokens": 0}
+        agent_map[row.agent]["input_tokens"] += row.input_tokens
+        agent_map[row.agent]["output_tokens"] += row.output_tokens
+
+    agent_breakdown = sorted(
+        [
+            AgentUsageOut(
+                agent=agent,
+                input_tokens=v["input_tokens"],
+                output_tokens=v["output_tokens"],
+            )
+            for agent, v in agent_map.items()
+        ],
+        key=lambda a: a.input_tokens + a.output_tokens,
+        reverse=True,
+    )
+
+    return TokenUsageOut(
+        runs=run_list,
+        daily_totals=daily_totals,
+        agent_breakdown=agent_breakdown,
+    )
