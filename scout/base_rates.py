@@ -77,6 +77,9 @@ _VALID_HORIZONS = frozenset([1, 7, 14, 30, 60])
 # Minimum bucket sample size — below this, fall back to category base rate
 _MIN_BUCKET_SAMPLE = 10
 
+# Minimum category-filtered bucket sample size — below this, fall back to global bucket rate (CALS-02)
+_MIN_CATEGORY_BUCKET_SAMPLE = 20
+
 # Map horizon days -> resolved_markets column name
 _HORIZON_COLUMN: dict[int, str] = {
     1: "price_at_1d",
@@ -694,6 +697,7 @@ def compute_base_rate_table(
     db_path: str | None = None,
     conn: sqlite3.Connection | None = None,
     horizon: int | None = None,
+    category: str | None = None,
 ) -> list[BaseBucket]:
     """Compute the calibration table from stored resolved markets.
 
@@ -707,6 +711,9 @@ def compute_base_rate_table(
             uses ``last_traded_price`` for full backwards compatibility.
             When a horizon is specified, uses the corresponding ``price_at_Xd`` column
             and skips rows where that column is NULL.
+        category: Optional category slug (e.g. 'electoral-politics'). When provided,
+            filters rows to only those WHERE category = ?. When None (default), includes
+            all rows — identical to prior behavior.
 
     Returns:
         List of 8 BaseBucket objects sorted by lower bound.
@@ -725,15 +732,29 @@ def compute_base_rate_table(
 
     if horizon is None:
         price_col = "COALESCE(price_at_1d, last_traded_price)"
-        rows = conn.execute(
-            f"SELECT {price_col}, final_resolution FROM resolved_markets"  # noqa: S608
-        ).fetchall()
+        if category is not None:
+            rows = conn.execute(
+                f"SELECT {price_col}, final_resolution FROM resolved_markets "  # noqa: S608
+                "WHERE category = ?",
+                (category,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                f"SELECT {price_col}, final_resolution FROM resolved_markets"  # noqa: S608
+            ).fetchall()
     else:
         price_col = _HORIZON_COLUMN[horizon]
-        rows = conn.execute(
-            f"SELECT {price_col}, final_resolution FROM resolved_markets "  # noqa: S608
-            f"WHERE {price_col} IS NOT NULL"
-        ).fetchall()
+        if category is not None:
+            rows = conn.execute(
+                f"SELECT {price_col}, final_resolution FROM resolved_markets "  # noqa: S608
+                f"WHERE {price_col} IS NOT NULL AND category = ?",
+                (category,),
+            ).fetchall()
+        else:
+            rows = conn.execute(
+                f"SELECT {price_col}, final_resolution FROM resolved_markets "  # noqa: S608
+                f"WHERE {price_col} IS NOT NULL"
+            ).fetchall()
 
     if close_conn:
         conn.close()
@@ -782,12 +803,19 @@ def get_base_rate(
     conn: sqlite3.Connection | None = None,
     horizon: int | None = None,
     market_question: str | None = None,
+    category: str | None = None,
 ) -> tuple[float | None, int, str]:
     """Look up the empirical YES resolution rate for a market at the given price.
 
     Uses bucket-level calibration when sufficient data exists (>= 10 markets
     in bucket). Falls back to category-level base rate when bucket data is
     insufficient, using subcategory if the market question is provided.
+
+    When category is provided:
+    - First checks category-filtered bucket (threshold: _MIN_CATEGORY_BUCKET_SAMPLE=20)
+    - If insufficient, falls back to the GLOBAL bucket (threshold: _MIN_BUCKET_SAMPLE=10)
+      with source="global_fallback"
+    - If global bucket also insufficient, falls through to subcategory/category fallback
 
     Args:
         price: The YES token price (0.0-1.0 scale).
@@ -796,16 +824,55 @@ def get_base_rate(
         horizon: Calibration horizon in days (7, 14, 30, or 60). When None (default),
             uses last_traded_price — backwards compatible.
         market_question: Market question text for subcategory classification.
+        category: Optional category slug. When provided, first tries category-specific
+            bucket rate with 20-sample threshold, then global bucket with 10-sample
+            threshold (source='global_fallback'). When None, uses existing behavior.
 
     Returns:
         (yes_rate, sample_count, source) — yes_rate is None if price is outside
-        the 10-90% range. source is "bucket", "subcategory", "category", or "none".
+        the 10-90% range. source is "bucket", "global_fallback", "subcategory",
+        "category", or "none".
     """
     if price < 0.10 or price >= 0.90:
         return (None, 0, "none")
 
-    buckets = compute_base_rate_table(db_path=db_path, conn=conn, horizon=horizon)
     bucket_lower = int(price * 100) // 10 * 10
+
+    if category is not None:
+        # Step 1: Try category-filtered bucket
+        cat_buckets = compute_base_rate_table(
+            db_path=db_path, conn=conn, horizon=horizon, category=category,
+        )
+        for bucket in cat_buckets:
+            if bucket.lower == bucket_lower:
+                if bucket.count >= _MIN_CATEGORY_BUCKET_SAMPLE and bucket.yes_rate is not None:
+                    return (bucket.yes_rate, bucket.count, "bucket")
+                break
+
+        # Step 2: Fall back to global bucket (category=None)
+        global_buckets = compute_base_rate_table(
+            db_path=db_path, conn=conn, horizon=horizon, category=None,
+        )
+        for bucket in global_buckets:
+            if bucket.lower == bucket_lower:
+                if bucket.count >= _MIN_BUCKET_SAMPLE and bucket.yes_rate is not None:
+                    return (bucket.yes_rate, bucket.count, "global_fallback")
+                break
+
+        # Step 3: Fall through to subcategory/category fallback (same as category=None path)
+        cat_rates = get_category_base_rates(db_path=db_path, conn=conn)
+        if market_question:
+            subcat = classify_subcategory(market_question)
+            subcat_rate = cat_rates.get(subcat)
+            if subcat_rate and subcat_rate.count >= _MIN_BUCKET_SAMPLE:
+                return (subcat_rate.yes_rate, subcat_rate.count, "subcategory")
+        all_rate = cat_rates.get("all")
+        if all_rate and all_rate.count > 0:
+            return (all_rate.yes_rate, all_rate.count, "category")
+        return (None, 0, "none")
+
+    # category=None: existing behavior unchanged
+    buckets = compute_base_rate_table(db_path=db_path, conn=conn, horizon=horizon)
 
     for bucket in buckets:
         if bucket.lower == bucket_lower:

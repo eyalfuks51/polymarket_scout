@@ -953,7 +953,7 @@ class TestClassifySubcategory:
 # ---------------------------------------------------------------------------
 
 # ---------------------------------------------------------------------------
-# Category-filtered base rate table (CALS-01, CALS-02)
+# Category-filtered base rate table — CALS-01, CALS-02
 # ---------------------------------------------------------------------------
 
 class TestCategoryFilteredTable:
@@ -1011,7 +1011,7 @@ class TestCategoryFilteredTable:
             assert b.yes_rate is None
 
 
-class TestGetBaseRateCategoryFallback:
+class TestGetBaseRateCategoryParam:
     def test_category_bucket_sufficient_uses_category_rate(self) -> None:
         """25 YES rows for category='electoral-politics' in 60-70% bucket -> uses category rate, source='bucket'."""
         conn = _make_in_memory_db()
