@@ -12,6 +12,7 @@ Never calls asyncio.run() — that belongs to the Click command in bridge.py.
 from __future__ import annotations
 
 import logging
+import uuid
 
 from sqlalchemy.orm import Session
 
@@ -223,9 +224,31 @@ async def run_daily_async() -> dict:
         # Stage 2: Analyze and Trade
         # ----------------------------------------------------------------
         try:
+            daily_run_id = str(uuid.uuid4())
             recommendations, _all_analyzed, usage_summary = await run_analysis(config=config, balance=balance)
             stats["recommendations"] = len(recommendations)
             stats["usage"] = usage_summary
+
+            # Log v1 token usage (non-fatal)
+            try:
+                from scout.db.queries import log_token_usage  # noqa: PLC0415
+
+                t1 = usage_summary.get("tier1", {})
+                t2 = usage_summary.get("tier2", {})
+                log_token_usage(
+                    session=session,
+                    run_id=daily_run_id,
+                    pipeline="v1",
+                    agents=[
+                        ("tier1", int(t1.get("input_tokens", 0)), int(t1.get("output_tokens", 0))),
+                        ("tier2", int(t2.get("input_tokens", 0)), int(t2.get("output_tokens", 0))),
+                    ],
+                    markets_analyzed=len(_all_analyzed),
+                )
+                session.commit()
+                logger.debug("V1 token usage logged for run %s", daily_run_id)
+            except Exception as tu_exc:  # noqa: BLE001
+                logger.warning("V1 token usage logging failed: %s", tu_exc)
 
             if recommendations:
                 # Build (rec_dict, rec_id) pairs for active recommendations
