@@ -1152,8 +1152,21 @@ def collect_cmd(max_pages: int, backfill_prices: bool) -> None:
         console.print(f"[green]Updated horizon prices for {updated} markets[/green]")
 
 
-def _show_horizon_table(buckets: list[BaseBucket], title: str) -> None:
-    """Render a single calibration table for display."""
+def _show_horizon_table(
+    buckets: list[BaseBucket],
+    title: str,
+    global_buckets: list[BaseBucket] | None = None,
+) -> None:
+    """Render a single calibration table for display.
+
+    Args:
+        buckets: Bucket list to display (category-filtered or global).
+        title: Table title string.
+        global_buckets: When provided, add a "Fallback" column that marks
+            buckets with fewer than _MIN_CATEGORY_BUCKET_SAMPLE samples as
+            "[dim]global[/dim]", indicating the system will fall back to the
+            global bucket rate for those price ranges.
+    """
     total = sum(b.count for b in buckets)
     table = Table(
         title=f"{title} (n={total})",
@@ -1163,6 +1176,14 @@ def _show_horizon_table(buckets: list[BaseBucket], title: str) -> None:
     table.add_column("Bucket", style="cyan", width=10)
     table.add_column("Markets", justify="right", width=9)
     table.add_column("YES Rate", justify="right", width=10)
+    if global_buckets is not None:
+        table.add_column("Fallback", justify="left", width=10)
+
+    # Build lookup for global buckets by lower bound
+    global_by_lower: dict[int, BaseBucket] = {}
+    if global_buckets is not None:
+        for gb in global_buckets:
+            global_by_lower[gb.lower] = gb
 
     for bucket in buckets:
         if bucket.yes_rate is None:
@@ -1172,12 +1193,26 @@ def _show_horizon_table(buckets: list[BaseBucket], title: str) -> None:
             rate_str = f"{bucket.yes_rate:.1%}"
             style = "green" if bucket.count > 5 else ""
 
-        table.add_row(
-            bucket.label,
-            str(bucket.count),
-            rate_str,
-            style=style,
-        )
+        if global_buckets is not None:
+            # Mark bucket as using global fallback when category sample is below threshold
+            if bucket.count < _MIN_CATEGORY_BUCKET_SAMPLE:
+                fallback_str = "[dim]global[/dim]"
+            else:
+                fallback_str = ""
+            table.add_row(
+                bucket.label,
+                str(bucket.count),
+                rate_str,
+                fallback_str,
+                style=style,
+            )
+        else:
+            table.add_row(
+                bucket.label,
+                str(bucket.count),
+                rate_str,
+                style=style,
+            )
 
     console.print(table)
 
@@ -1189,7 +1224,12 @@ def _show_horizon_table(buckets: list[BaseBucket], title: str) -> None:
     type=click.Choice(["all", "1", "7", "14", "30", "60"], case_sensitive=False),
     help="Horizon to display: 1, 7, 14, 30, 60 days before resolution, or 'all' (default).",
 )
-def show_cmd(horizon: str) -> None:
+@click.option(
+    "--category",
+    default=None,
+    help="Filter calibration table to a specific Polymarket category slug (e.g. electoral-politics).",
+)
+def show_cmd(horizon: str, category: str | None) -> None:
     """Display calibration table(s) with historical resolution rates."""
     # Determine which horizons to show
     if horizon == "all":
@@ -1197,6 +1237,68 @@ def show_cmd(horizon: str) -> None:
     else:
         horizons_to_show = [int(horizon)]
 
+    if category is not None:
+        # --- Category-filtered mode ---
+        # Check whether any data exists for this category across all horizons
+        all_category_totals = []
+        for h in horizons_to_show:
+            cat_buckets = compute_base_rate_table(horizon=h, category=category)
+            all_category_totals.append(sum(b.count for b in cat_buckets))
+
+        if sum(all_category_totals) == 0:
+            # No category data — graceful message + show global as fallback
+            console.print(
+                f"[yellow]No data found for category '{category}'. "
+                "No category-specific markets in calibration DB. "
+                "Showing global rates as fallback.[/yellow]"
+            )
+            console.print()
+            any_data = False
+            for h in horizons_to_show:
+                global_buckets = compute_base_rate_table(horizon=h, category=None)
+                total = sum(b.count for b in global_buckets)
+                if h is None:
+                    title = "Historical Base Rates — 1d before resolution (fallback: last traded)"
+                else:
+                    title = f"Historical Base Rates — {h} days before resolution"
+                if total == 0:
+                    console.print(f"[dim]{title}: no data[/dim]")
+                else:
+                    any_data = True
+                    _show_horizon_table(global_buckets, title)
+                    console.print()
+            if not any_data:
+                console.print(
+                    "[yellow]No data yet. Run `py -m scout.base_rates collect` first.[/yellow]"
+                )
+            return
+
+        # Category data exists — display with fallback column
+        any_data = False
+        for h in horizons_to_show:
+            cat_buckets = compute_base_rate_table(horizon=h, category=category)
+            global_buckets = compute_base_rate_table(horizon=h, category=None)
+            total = sum(b.count for b in cat_buckets)
+
+            if h is None:
+                title = f"Historical Base Rates — category: {category} — 1d before resolution (fallback: last traded)"
+            else:
+                title = f"Historical Base Rates — category: {category} — {h} days before resolution"
+
+            if total == 0:
+                console.print(f"[dim]{title}: no data[/dim]")
+            else:
+                any_data = True
+                _show_horizon_table(cat_buckets, title, global_buckets=global_buckets)
+                console.print()
+
+        if not any_data:
+            console.print(
+                "[yellow]No data yet. Run `py -m scout.base_rates collect` first.[/yellow]"
+            )
+        return
+
+    # --- Default mode (no category filter): existing behavior unchanged ---
     any_data = False
     for h in horizons_to_show:
         buckets = compute_base_rate_table(horizon=h)

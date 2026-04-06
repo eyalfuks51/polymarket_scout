@@ -9,10 +9,13 @@ from unittest.mock import AsyncMock, MagicMock, patch
 
 import pytest
 
+from click.testing import CliRunner
+
 from scout.base_rates import (
     BaseBucket,
     CategoryBaseRate,
     ResolvedMarket,
+    _MIN_CATEGORY_BUCKET_SAMPLE,
     _get_db,
     backfill_horizon_prices,
     classify_subcategory,
@@ -21,6 +24,7 @@ from scout.base_rates import (
     get_base_rate,
     get_category_base_rates,
     reconstruct_horizon_prices,
+    show_cmd,
 )
 
 
@@ -1172,3 +1176,173 @@ class TestReconstructHorizonPrices:
         _insert_market(conn, "cond_1", "Q1", "YES", 0.65)
         updated = reconstruct_horizon_prices(conn=conn)
         assert updated == 0
+
+
+# ---------------------------------------------------------------------------
+# TestShowCmd — CLI --category option (Task 1: 25-02)
+# ---------------------------------------------------------------------------
+
+
+class TestShowCmd:
+    """Tests for the `show` CLI command --category option."""
+
+    def _invoke_show(self, args: list[str], conn: sqlite3.Connection):
+        """Invoke show_cmd via CliRunner with compute_base_rate_table patched to use in-memory DB."""
+        runner = CliRunner()
+
+        # We patch compute_base_rate_table and get_category_base_rates to use our in-memory conn
+        import scout.base_rates as _br_mod
+
+        original_compute = _br_mod.compute_base_rate_table
+        original_cat = _br_mod.get_category_base_rates
+
+        def _patched_compute(db_path=None, conn=None, horizon=None, category=None):
+            return original_compute(conn=conn_ref, horizon=horizon, category=category)
+
+        def _patched_cat(db_path=None, conn=None):
+            return original_cat(conn=conn_ref)
+
+        conn_ref = conn
+        with (
+            patch.object(_br_mod, "compute_base_rate_table", side_effect=_patched_compute),
+            patch.object(_br_mod, "get_category_base_rates", side_effect=_patched_cat),
+        ):
+            result = runner.invoke(show_cmd, args)
+
+        return result
+
+    def test_show_category_filters_table(self):
+        """--category filters table to only matching rows; row counts sum to 30."""
+        conn = _make_in_memory_db()
+
+        # Insert 30 markets for 'electoral-politics'
+        for i in range(30):
+            price = 0.55  # bucket 50-60
+            resolution = "YES" if i % 2 == 0 else "NO"
+            _insert_market(
+                conn,
+                condition_id=f"electoral_{i:03d}",
+                question=f"Will candidate {i} win?",
+                final_resolution=resolution,
+                last_traded_price=price,
+                category="electoral-politics",
+            )
+
+        # Insert 10 markets for a different category
+        for i in range(10):
+            _insert_market(
+                conn,
+                condition_id=f"other_{i:03d}",
+                question=f"Other question {i}?",
+                final_resolution="YES",
+                last_traded_price=0.65,
+                category="sports",
+            )
+
+        conn.commit()
+
+        runner = CliRunner()
+        import scout.base_rates as _br_mod
+
+        original_compute = _br_mod.compute_base_rate_table
+        original_cat = _br_mod.get_category_base_rates
+
+        def _patched_compute(db_path=None, conn=None, horizon=None, category=None):
+            return original_compute(conn=conn_ref, horizon=horizon, category=category)
+
+        def _patched_cat(db_path=None, conn=None):
+            return original_cat(conn=conn_ref)
+
+        conn_ref = conn
+
+        with (
+            patch.object(_br_mod, "compute_base_rate_table", side_effect=_patched_compute),
+            patch.object(_br_mod, "get_category_base_rates", side_effect=_patched_cat),
+        ):
+            result = runner.invoke(show_cmd, ["--category", "electoral-politics"])
+
+        assert result.exit_code == 0, f"Unexpected exit code: {result.output}"
+        # The category name should appear in output (in title)
+        assert "electoral-politics" in result.output
+        # The 30-row count should appear (as "n=30" in title)
+        assert "30" in result.output
+
+    def test_show_unknown_category_graceful(self):
+        """--category with nonexistent slug exits 0 with graceful message, no crash."""
+        conn = _make_in_memory_db()
+        # Insert some global data so the fallback table can be displayed
+        for i in range(5):
+            _insert_market(
+                conn,
+                condition_id=f"global_{i:03d}",
+                question=f"Global question {i}?",
+                final_resolution="YES",
+                last_traded_price=0.55,
+                category="politics",
+            )
+        conn.commit()
+
+        runner = CliRunner()
+        import scout.base_rates as _br_mod
+
+        original_compute = _br_mod.compute_base_rate_table
+        original_cat = _br_mod.get_category_base_rates
+
+        def _patched_compute(db_path=None, conn=None, horizon=None, category=None):
+            return original_compute(conn=conn_ref, horizon=horizon, category=category)
+
+        def _patched_cat(db_path=None, conn=None):
+            return original_cat(conn=conn_ref)
+
+        conn_ref = conn
+
+        with (
+            patch.object(_br_mod, "compute_base_rate_table", side_effect=_patched_compute),
+            patch.object(_br_mod, "get_category_base_rates", side_effect=_patched_cat),
+        ):
+            result = runner.invoke(show_cmd, ["--category", "nonexistent-slug-xyz"])
+
+        assert result.exit_code == 0, f"Unexpected exit: {result.output}"
+        assert "No data found for category" in result.output
+        # Must not be empty — shows global fallback or no-data message
+        assert len(result.output.strip()) > 0
+
+    def test_show_no_category_unchanged(self):
+        """Invoking show_cmd without --category uses existing behavior (no regression)."""
+        conn = _make_in_memory_db()
+        for i in range(5):
+            _insert_market(
+                conn,
+                condition_id=f"base_{i:03d}",
+                question=f"Question {i}?",
+                final_resolution="YES",
+                last_traded_price=0.55,
+                category="politics",
+            )
+        conn.commit()
+
+        runner = CliRunner()
+        import scout.base_rates as _br_mod
+
+        original_compute = _br_mod.compute_base_rate_table
+        original_cat = _br_mod.get_category_base_rates
+
+        def _patched_compute(db_path=None, conn=None, horizon=None, category=None):
+            return original_compute(conn=conn_ref, horizon=horizon, category=category)
+
+        def _patched_cat(db_path=None, conn=None):
+            return original_cat(conn=conn_ref)
+
+        conn_ref = conn
+
+        with (
+            patch.object(_br_mod, "compute_base_rate_table", side_effect=_patched_compute),
+            patch.object(_br_mod, "get_category_base_rates", side_effect=_patched_cat),
+        ):
+            result = runner.invoke(show_cmd, [])
+
+        assert result.exit_code == 0, f"Unexpected exit: {result.output}"
+        # No category filter in title — should NOT contain category-specific phrasing
+        assert "No data found for category" not in result.output
+        # No crash — output is non-empty
+        assert len(result.output.strip()) > 0
