@@ -24,7 +24,7 @@ from typing import TYPE_CHECKING
 
 from sqlalchemy.orm import Session
 
-from scout.db.models import PaperTradeLogRow
+from scout.db.models import PaperTradeLogRow, PortfolioSnapshotRow
 from scout.domain_registry import get_domain_profile
 
 if TYPE_CHECKING:
@@ -243,6 +243,175 @@ def get_results_summary(session: Session) -> dict:
         "wins": wins,
         "losses": losses,
         "win_rate": win_rate,
+    }
+
+
+async def run_mtm(session: Session) -> dict:
+    """Mark-to-market all open paper trades: fetch live CLOB prices, update unrealized P&L,
+    settle resolved markets, and record a portfolio snapshot.
+
+    Steps:
+      1. Fetch all open trades (actual_outcome IS NULL).
+      2. For each, fetch the YES-side CLOB midpoint via GammaClient + ClobClient.
+      3. Update current_price and unrealized_pnl on the trade row.
+      4. Commit price updates, then run resolve_trades() to settle any resolved markets.
+      5. Record a PortfolioSnapshotRow with balance, P&L, ROI, and win rate.
+
+    Args:
+        session: SQLAlchemy session.
+
+    Returns:
+        Dict with keys: prices_updated, settled, balance, unrealized_pnl,
+        realized_pnl, win_rate, open_count.
+    """
+    from scout.clients.clob import ClobClient
+    from scout.clients.gamma import GammaClient
+
+    open_trades = get_pending_trades(session)
+    if not open_trades:
+        logger.info("run_mtm: no open trades — recording snapshot with zeroed values")
+        resolved_trades = (
+            session.query(PaperTradeLogRow)
+            .filter(PaperTradeLogRow.actual_outcome.isnot(None))
+            .all()
+        )
+        total_realized = sum(t.pnl or 0.0 for t in resolved_trades)
+        wins = sum(1 for t in resolved_trades if (t.pnl or 0.0) > 0)
+        win_rate = wins / len(resolved_trades) if resolved_trades else 0.0
+        balance = BANKROLL + total_realized
+        roi = total_realized / BANKROLL
+        snapshot = PortfolioSnapshotRow(
+            balance=balance,
+            unrealized_pnl=0.0,
+            realized_pnl=total_realized,
+            roi=roi,
+            win_rate=win_rate,
+            open_positions=0,
+        )
+        session.add(snapshot)
+        session.commit()
+        return {
+            "prices_updated": 0,
+            "settled": 0,
+            "balance": balance,
+            "unrealized_pnl": 0.0,
+            "realized_pnl": total_realized,
+            "win_rate": win_rate,
+            "open_count": 0,
+        }
+
+    prices_updated = 0
+    gamma = GammaClient()
+    clob = ClobClient()
+    try:
+        for trade in open_trades:
+            try:
+                market = await gamma.fetch_market_by_condition(trade.condition_id)
+            except Exception:
+                logger.warning(
+                    "run_mtm: error fetching market for condition_id=%s — skipping",
+                    trade.condition_id,
+                )
+                continue
+
+            if market is None:
+                logger.warning(
+                    "run_mtm: market not found for condition_id=%s — skipping",
+                    trade.condition_id,
+                )
+                continue
+
+            if not market.tokens:
+                logger.warning(
+                    "run_mtm: market %s has no tokens — skipping",
+                    trade.condition_id,
+                )
+                continue
+
+            yes_token = next(
+                (t for t in market.tokens if t.outcome.upper() == "YES"), None
+            )
+            if yes_token is None:
+                logger.warning(
+                    "run_mtm: no YES token for condition_id=%s — skipping",
+                    trade.condition_id,
+                )
+                continue
+
+            try:
+                midpoint = await clob.get_midpoint(yes_token.token_id)
+            except Exception:
+                logger.warning(
+                    "run_mtm: error fetching midpoint for token_id=%s — skipping",
+                    yes_token.token_id,
+                )
+                continue
+
+            # Unrealized P&L = (current_price - entry_price) * shares
+            # where shares = stake / entry_price
+            entry_price = trade.market_price_at_signal
+            shares = trade.quarter_kelly_stake / entry_price
+            if trade.side == "YES":
+                unrealized_pnl = (midpoint - entry_price) * shares
+            else:
+                # For NO trades, profit when YES price drops
+                unrealized_pnl = (entry_price - midpoint) * shares
+
+            trade.current_price = midpoint
+            trade.unrealized_pnl = unrealized_pnl
+            prices_updated += 1
+
+    finally:
+        await gamma.close()
+        await clob.close()
+
+    session.commit()
+
+    # Settle any resolved markets
+    settled_count = await resolve_trades(session)
+
+    # Compute portfolio snapshot from DB state after settlement
+    open_trades_after = get_pending_trades(session)
+    open_count = len(open_trades_after)
+    total_unrealized = sum(t.unrealized_pnl or 0.0 for t in open_trades_after)
+
+    resolved_trades = (
+        session.query(PaperTradeLogRow)
+        .filter(PaperTradeLogRow.actual_outcome.isnot(None))
+        .all()
+    )
+    total_realized = sum(t.pnl or 0.0 for t in resolved_trades)
+    wins = sum(1 for t in resolved_trades if (t.pnl or 0.0) > 0)
+    win_rate = wins / len(resolved_trades) if resolved_trades else 0.0
+    balance = BANKROLL + total_realized
+    roi = total_realized / BANKROLL
+
+    snapshot = PortfolioSnapshotRow(
+        balance=balance,
+        unrealized_pnl=total_unrealized,
+        realized_pnl=total_realized,
+        roi=roi,
+        win_rate=win_rate,
+        open_positions=open_count,
+    )
+    session.add(snapshot)
+    session.commit()
+
+    logger.info(
+        "run_mtm complete: %d prices updated, %d settled, balance=$%.2f",
+        prices_updated,
+        settled_count,
+        balance,
+    )
+
+    return {
+        "prices_updated": prices_updated,
+        "settled": settled_count,
+        "balance": balance,
+        "unrealized_pnl": total_unrealized,
+        "realized_pnl": total_realized,
+        "win_rate": win_rate,
+        "open_count": open_count,
     }
 
 

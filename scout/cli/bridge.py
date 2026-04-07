@@ -1186,6 +1186,37 @@ async def _resolve_trades_async(session) -> int:
     return await resolve_trades(session)
 
 
+@cli.command("paper-mtm")
+def paper_mtm() -> None:
+    """Mark-to-market all open v2.0 paper trades.
+
+    Fetches current CLOB prices, updates unrealized P&L, settles any
+    resolved markets, and records a daily portfolio snapshot.
+    """
+    setup_logging()
+    session = get_session()
+    console = Console()
+    try:
+        result = asyncio.run(_run_mtm_async(session))
+    finally:
+        session.close()
+
+    sign = "+" if result["unrealized_pnl"] >= 0 else ""
+    console.print(
+        f"[bold]MTM complete:[/bold] "
+        f"{result['prices_updated']} price(s) updated, "
+        f"{result['settled']} settled | "
+        f"Balance: ${result['balance']:.2f} | "
+        f"Unrealized P&L: {sign}${result['unrealized_pnl']:.2f} | "
+        f"Win rate: {result['win_rate']:.1%}"
+    )
+
+
+async def _run_mtm_async(session) -> dict:
+    from scout.paper_trader import run_mtm
+    return await run_mtm(session)
+
+
 @cli.command("export-calibration")
 @click.option("--json", "output_json", is_flag=True, default=False, help="Output raw JSON (default).")
 def export_calibration(output_json: bool) -> None:
