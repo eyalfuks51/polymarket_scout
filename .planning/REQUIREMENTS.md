@@ -15,10 +15,10 @@
 
 ### PORT — Portfolio Lifecycle
 
-- [ ] **PORT-01**: System fetches current CLOB midpoint for all open v2.0 paper trades and updates `current_price` and `unrealized_pnl`
-- [ ] **PORT-02**: System detects resolved v2.0 markets, computes realized P&L, and marks trades as resolved (settlement)
-- [ ] **PORT-03**: User can manually trigger MTM + settlement via `scout paper-mtm` CLI command
-- [ ] **PORT-04**: System records a daily portfolio snapshot after MTM (balance, unrealized P&L, realized P&L, ROI, win rate)
+- [x] **PORT-01**: System fetches current CLOB midpoint for all open v2.0 paper trades and updates `current_price` and `unrealized_pnl`
+- [x] **PORT-02**: System detects resolved v2.0 markets, computes realized P&L, and marks trades as resolved (settlement)
+- [x] **PORT-03**: User can manually trigger MTM + settlement via `scout paper-mtm` CLI command
+- [x] **PORT-04**: System records a daily portfolio snapshot after MTM (balance, unrealized P&L, realized P&L, ROI, win rate)
 - [ ] **PORT-05**: User receives a Telegram digest with v2.0 paper portfolio summary (open trades, unrealized P&L, ROI)
 - [ ] **PORT-06**: User can print v2.0 portfolio summary to console via `scout paper-digest` CLI command
 
@@ -58,10 +58,10 @@
 | DASH-03 | Phase 28 | Complete |
 | DASH-04 | Phase 28 | Complete |
 | DASH-05 | Phase 28 | Complete |
-| PORT-01 | Phase 29 | Pending |
-| PORT-02 | Phase 29 | Pending |
-| PORT-03 | Phase 29 | Pending |
-| PORT-04 | Phase 29 | Pending |
+| PORT-01 | Phase 29 | Complete |
+| PORT-02 | Phase 29 | Complete |
+| PORT-03 | Phase 29 | Complete |
+| PORT-04 | Phase 29 | Complete |
 | PORT-05 | Phase 29 | Pending |
 | PORT-06 | Phase 29 | Pending |
 

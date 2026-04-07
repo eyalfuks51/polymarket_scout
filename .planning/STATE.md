@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v3.0
 milestone_name: Observability & Operational Maturity
 status: planning
-stopped_at: Completed 28-02-PLAN.md
-last_updated: "2026-04-07T20:53:43.126Z"
+stopped_at: Completed 29-01-PLAN.md
+last_updated: "2026-04-07T22:09:54.426Z"
 last_activity: 2026-04-07 — Roadmap created, Phase 28 ready to plan
 progress:
   total_phases: 10
   completed_phases: 9
-  total_plans: 13
-  completed_plans: 13
+  total_plans: 15
+  completed_plans: 14
   percent: 0
 ---
 
@@ -48,6 +48,7 @@ Progress: [░░░░░░░░░░] 0% (0/2 phases)
 *Updated after each plan completion*
 | Phase 28-paper-trade-dashboard P01 | 7 | 2 tasks | 4 files |
 | Phase 28-paper-trade-dashboard P02 | 2 | 2 tasks | 4 files |
+| Phase 29-v2-0-portfolio-management P01 | 3 | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -60,6 +61,8 @@ Progress: [░░░░░░░░░░] 0% (0/2 phases)
 - [Phase 28-paper-trade-dashboard]: PaperTradeOut.status computed in helper function (not DB column), constructed manually to avoid model_config complexity
 - [Phase 28-paper-trade-dashboard]: PaperTradesPanel uses two separate React Query hooks: unfiltered stats query for KPIs/domain/scatter, filtered trades query for trade table
 - [Phase 28-paper-trade-dashboard]: Calibration scatter uses Recharts ScatterChart with dataKey=predicted/actual matching CalibrationPointOut shape directly
+- [Phase 29-v2-0-portfolio-management]: MTM unrealized P&L: shares=stake/entry, unrealized=(midpoint-entry)*shares for YES (negated for NO)
+- [Phase 29-v2-0-portfolio-management]: run_mtm() per-trade try/except skips individual Gamma/CLOB failures to maximize coverage per run
 
 ### Pending Todos
 
@@ -72,7 +75,7 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-04-07T20:50:53.967Z
-Stopped at: Completed 28-02-PLAN.md
+Last session: 2026-04-07T22:09:54.424Z
+Stopped at: Completed 29-01-PLAN.md
 Resume file: None
 Next action: `/gsd:plan-phase 28`
