@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
-from sqlalchemy import Engine, create_engine, event, text
+from sqlalchemy import Engine, create_engine, event, inspect as sa_inspect, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from scout.config import get_settings
@@ -65,6 +65,24 @@ def get_session(engine: Engine | None = None) -> Session:
     return factory()
 
 
+def _migrate_paper_trade_logs(conn) -> None:  # noqa: ANN001
+    """Add domain_label column to paper_trade_logs if it doesn't exist yet.
+
+    SQLAlchemy create_all is additive for new tables but does NOT add new columns
+    to existing tables. This migration handles existing databases created before
+    domain_label was introduced.
+    """
+    inspector = sa_inspect(conn)
+    cols = [c["name"] for c in inspector.get_columns("paper_trade_logs")]
+    if "domain_label" not in cols:
+        conn.execute(
+            text(
+                "ALTER TABLE paper_trade_logs ADD COLUMN domain_label TEXT NOT NULL DEFAULT 'General'"
+            )
+        )
+        logger.info("Migrated paper_trade_logs: added domain_label column")
+
+
 def init_db(engine: Engine | None = None) -> None:
     """Create all tables defined in the ORM models.
 
@@ -74,4 +92,8 @@ def init_db(engine: Engine | None = None) -> None:
     if engine is None:
         engine = get_engine()
     Base.metadata.create_all(engine)
+    # Run additive migration for existing databases
+    with engine.connect() as conn:
+        _migrate_paper_trade_logs(conn)
+        conn.commit()
     logger.info("All database tables created successfully.")

@@ -202,6 +202,7 @@ class PaperTradeLogRow(Base):
     recommendation: Mapped[str] = mapped_column(String, nullable=False)  # "BUY_YES" or "BUY_NO"
     edge: Mapped[float] = mapped_column(Float, nullable=False)
     quarter_kelly_stake: Mapped[float] = mapped_column(Float, nullable=False)
+    domain_label: Mapped[str] = mapped_column(String, nullable=False, default="General")
     resolution_date: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
     actual_outcome: Mapped[str | None] = mapped_column(String, nullable=True)
     pnl: Mapped[float | None] = mapped_column(Float, nullable=True)

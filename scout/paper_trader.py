@@ -25,6 +25,7 @@ from typing import TYPE_CHECKING
 from sqlalchemy.orm import Session
 
 from scout.db.models import PaperTradeLogRow
+from scout.domain_registry import get_domain_profile
 
 if TYPE_CHECKING:
     from scout.pipeline import AnalysisReport
@@ -107,6 +108,9 @@ def log_buy_signal(session: Session, report: "AnalysisReport") -> PaperTradeLogR
     cap = BANKROLL * MAX_POSITION_PCT
     quarter_kelly_stake = min(raw_stake, cap)
 
+    # Domain label from registry (falls back to "General" for unknown categories)
+    domain_label = get_domain_profile(market.category or "").display_name
+
     row = PaperTradeLogRow(
         condition_id=market.condition_id,
         market_question=market.question,
@@ -118,6 +122,7 @@ def log_buy_signal(session: Session, report: "AnalysisReport") -> PaperTradeLogR
         recommendation=recommendation,
         edge=fv.edge,
         quarter_kelly_stake=quarter_kelly_stake,
+        domain_label=domain_label,
         resolution_date=market.end_date,
         actual_outcome=None,
         pnl=None,
