@@ -302,7 +302,7 @@ Plans:
 | 25. Category Calibration | v2.1 | 2/2 | Complete | 2026-04-06 |
 | 26. Trade Quality Guards | v2.1 | 1/1 | Complete | 2026-04-07 |
 | 27. Domain-Aware Prompts | v2.1 | 2/2 | Complete | 2026-04-07 |
-| 28. Paper Trade Dashboard | 2/2 | Complete   | 2026-04-07 | - |
+| 28. Paper Trade Dashboard | 2/2 | Complete    | 2026-04-07 | - |
 | 29. v2.0 Portfolio Management | v3.0 | 0/2 | Not started | - |
 
 ---
