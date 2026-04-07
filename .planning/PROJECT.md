@@ -76,17 +76,31 @@ Shipped ~9,600 LOC across 13 phases. Key infrastructure that v2.0 builds on:
 - Telegram notifications
 - CLI entry point (`scout` commands)
 
-## Current Milestone: v2.1 Domain Specialization Engine
+## Shipped: v2.1 Domain Specialization Engine
 
-**Goal:** Replace generic one-size-fits-all prompts with category-specific analysis models, each with domain knowledge, independent Brier tracking, and category-specific base rates.
+**Shipped:** 2026-04-07
 
-**Target features:**
-- Domain profile registry (DomainProfile dataclass + slug-to-profile lookup)
-- Politics domain profile (specialized context/debate prompts for elections/legislation)
-- Default fallback profile (wraps current generic behavior)
-- Pipeline injection into context_engine + debate agents
-- Per-category base rates with fallback to global table
-- Category-filtered Brier tracking + `--category` flag on base-rates CLI
+**What was delivered:**
+- DomainProfile @dataclass + get_domain_profile(slug) registry — 106 politics slugs mapped
+- Politics expert profile with stage-specific base rates, procedural guidance, polling calibration
+- Auto-injection into context_engine + all 3 debate agents via analyze_market pipeline
+- Per-category base rate calibration with 20-sample fallback to global table
+- Fail-closed spread filter: spread=None rejects (execution integrity)
+- `scout domain show <name>` CLI for prompt inspection + per-domain scan breakdown
+
+**Tech debt carried forward:**
+- scan_markets domain_profile injection deferred (analyze_market only wired)
+- TQG-01/TQG-02 and DAP-01/DAP-02 not in formal REQUIREMENTS.md (implemented, undocumented)
+- 4 CLI rendering items need live human verification (Rich ANSI, not testable non-interactively)
+- Pre-existing test failures in test_rules.py, test_pipeline.py, test_bridge.py, test_context_engine.py
+
+## Next Milestone: v2.2 (TBD)
+
+**Candidate features:**
+- scan_markets domain_profile injection (complete WIRE-01/02 for batch scan path)
+- Geopolitical conflicts domain profile (SPEC-05)
+- Fix pre-existing test failures (asyncio/pytest collection crash)
+- Live trading integration (after 30+ paper trades prove ROI)
 
 ## Constraints
 
@@ -99,4 +113,4 @@ Shipped ~9,600 LOC across 13 phases. Key infrastructure that v2.0 builds on:
 - **Windows-compatible** paths and commands
 
 ---
-*Last updated: 2026-04-06 after v2.1 milestone start*
+*Last updated: 2026-04-07 after v2.1 milestone completion*

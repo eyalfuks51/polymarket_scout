@@ -100,3 +100,10 @@ None - no external service configuration required.
 ---
 *Phase: 27-phase-27-domain-aware-prompts*
 *Completed: 2026-04-07*
+
+## Self-Check: PASSED
+
+- FOUND: `scout/cli/bridge.py`
+- FOUND: `.planning/phases/27-phase-27-domain-aware-prompts/27-02-SUMMARY.md`
+- FOUND: commit `3aa080a` (feat(27-02): add _build_domain_breakdown helper and render in _scan_v2_async)
+- FOUND: commit `575735d` (docs(27-02): complete domain breakdown scan table plan)

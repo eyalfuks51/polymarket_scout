@@ -1,5 +1,24 @@
 # Milestones
 
+## v2.1 Domain Specialization Engine (Shipped: 2026-04-07)
+
+**Phases completed:** 6 phases (22-27), 9 plans
+**Timeline:** 2 days (2026-04-06 → 2026-04-07)
+**Commits:** 63 | **Files modified:** ~24 | **LOC:** +2,293 / -82
+**Git range:** c07a8a7 → 9867e77
+
+**Delivered:** Category-specific analysis engine that automatically applies domain expertise (politics profile with expert guidance strings) to relevant markets, with per-category base rate calibration, fail-closed execution guards, and a `scout domain show` CLI for prompt inspection.
+
+**Key accomplishments:**
+1. DomainProfile @dataclass + get_domain_profile(slug) registry covering all 106 politics category slugs — typed contract for domain specialization
+2. Politics domain profile with expert-level guidance: stage-specific base rates (bills die in committee; cloture >80%), polling RMSE ~3pp, procedural friction/momentum signals for bear/bull/calibrator agents
+3. Domain profile auto-injected into context_engine + all 3 debate agents via analyze_market pipeline (backward-compatible falsy-guard pattern; scan_markets intentionally deferred)
+4. Category-filtered base rate computation: `scout base-rates show --category <slug>` with automatic 20-sample fallback to global table per bucket
+5. Fail-closed spread filter: spread=None now rejects instead of passing — no CLOB data means execution cannot be confirmed (Phase 26 bonus)
+6. `scout domain show <name>` CLI command for prompt inspection + per-domain breakdown table in `scout scan` Rich output (Phase 27 bonus)
+
+---
+
 ## v1.1 Self-Improving Intelligence & Production Hardening (Shipped: 2026-03-30)
 
 **Phases completed:** 4 phases, 5 plans

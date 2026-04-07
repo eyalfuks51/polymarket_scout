@@ -93,6 +93,49 @@
 
 ---
 
+## Milestone: v2.1 — Domain Specialization Engine
+
+**Shipped:** 2026-04-07
+**Phases:** 6 (22-27, formally scoped 22-25 + 2 bonus) | **Plans:** 9
+
+### What Was Built
+- DomainProfile typed contract + 106-slug politics registry (single source of truth, reuses filters.py whitelist)
+- Politics expert profile: stage-specific base rates, polling RMSE calibration, procedural friction/momentum signals
+- Falsy-guard injection pattern: domain profile flows into context_engine + all 3 debate agents, None-safe
+- Per-category base rate calibration: --category CLI flag with 20-sample fallback threshold per bucket
+- Fail-closed spread filter: spread=None rejects (reversed quick-10 fail-open decision)
+- `scout domain show` CLI + per-domain breakdown table in scan output (bonus Phase 27)
+
+### What Worked
+- Audit-first discipline: `audit-milestone` ran before `complete-milestone` — confirmed all 13 requirements satisfied with evidence from 3 sources before archiving
+- Falsy-guard injection pattern (if domain_profile and domain_profile.field) handles both None and _DEFAULT_PROFILE identically — zero code duplication, zero backward-compat risk
+- TYPE_CHECKING guard for DomainProfile imports in context_engine/debate — circular import risk eliminated at zero runtime cost
+- Single-source-of-truth registry: _REGISTRY built from _POLITICS_PROFILE.category_slugs which IS POLITICS_CATEGORIES — stays in sync automatically with filters.py
+- Bonus phases (26, 27) scoped and executed beyond original milestone target without scope creep — organized as independent phases with clear goals
+
+### What Was Inefficient
+- TQG-01/TQG-02 and DAP-01/DAP-02 implemented in Phases 26/27 but never added to REQUIREMENTS.md — documentation gap creates audit noise
+- ROADMAP.md Phase 24/25 progress table rows had malformed columns — not caught until milestone completion
+- STATE.md duplicate decision entry (line 130 vs 116) — small state management drift over long milestone
+- summary-extract CLI fails with Windows absolute paths — had to fall back to reading SUMMARY.md files directly
+
+### Patterns Established
+- Domain specialization via opt-in injection: new capability layers added with Optional params + falsy guards — proven backward-compat extension pattern
+- Registry-as-single-source: profile's own category_slugs list IS the registry keys — prevents drift between whitelist and registry
+- Fail-closed execution guards: any uncertainty about execution conditions (spread=None) rejects rather than passes
+
+### Key Lessons
+1. Bonus phases should be added to REQUIREMENTS.md immediately to avoid audit noise — "implemented but undocumented" is a recurring pattern worth preventing at phase creation time
+2. CLI rendering verification (Rich ANSI) can't be automated non-interactively on Windows — document as human-needed in PLAN.md success criteria rather than discovering it in verification
+3. The TYPE_CHECKING import guard is a clean pattern for optional deep dependencies — avoids circular imports without runtime overhead
+
+### Cost Observations
+- Model mix: ~65% sonnet (GSD orchestration), ~30% opus (deep phase planning), ~5% haiku
+- Sessions: ~5 sessions over 2 days
+- Notable: 63 commits across 6 phases in 2 days — ~10 commits/phase average, tight execution
+
+---
+
 ## Cross-Milestone Trends
 
 ### Process Evolution
@@ -101,6 +144,8 @@
 |-----------|--------|-------|----------|------------|
 | v1.0 | 9 | 19 | ~25 min | Initial build — established all patterns |
 | v1.1 | 4 | 5 | ~12 min | Production hardening — TDD + precise plans halved plan time |
+| v2.0 | 8 | 13 | ~15 min | Fair value engine + adversarial debate — complex multi-agent architecture |
+| v2.1 | 6 | 9 | ~15 min | Domain specialization — opt-in injection pattern, 2 bonus phases delivered |
 
 ### Top Lessons (Verified Across Milestones)
 
@@ -108,3 +153,5 @@
 2. Gap closure as lightweight phases (1 plan) is the right granularity for targeted fixes
 3. TDD RED-GREEN cycle catches regressions early and enables fearless refactoring (verified v1.0 + v1.1)
 4. Thorough research + precise plans eliminate "highest-risk" — v1.1 parallel phase was fastest despite risk flag
+5. Opt-in injection with falsy guards is the right pattern for backward-compatible capability extension (v2.1)
+6. New requirements should be added to REQUIREMENTS.md at phase creation time, not after implementation

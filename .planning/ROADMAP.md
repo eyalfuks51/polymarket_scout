@@ -5,7 +5,7 @@
 - ✅ **v1.0 MVP** — Phases 1-9 (shipped 2026-03-30)
 - ✅ **v1.1 Self-Improving Intelligence & Production Hardening** — Phases 10-13 (shipped 2026-03-30)
 - ✅ **v2.0 Calibrated Fair Value Engine + Multi-Agent Adversarial Debate** — Phases 14-21 (shipped 2026-04-01)
-- 🚧 **v2.1 Domain Specialization Engine** — Phases 22-25 (in progress)
+- ✅ **v2.1 Domain Specialization Engine** — Phases 22-27 (shipped 2026-04-07)
 
 ## Architecture Decisions
 
@@ -51,15 +51,19 @@ Phases 10-13 delivered: trade guard clauses, prompt de-anchoring, parallel Tier 
 
 </details>
 
-### 🚧 v2.1 Domain Specialization Engine (In Progress)
+<details>
+<summary>✅ v2.1 Domain Specialization Engine (Phases 22-27) — SHIPPED 2026-04-07</summary>
 
-**Milestone Goal:** Replace generic one-size-fits-all prompts with category-specific analysis models, each with domain knowledge, independent Brier tracking, and category-specific base rates.
+Phases 22-27 delivered: DomainProfile registry (106 politics slugs), politics expert profile with stage-specific base rates and bear/bull/calibrator guidance, auto-injection into analyze_market pipeline, per-category base rate calibration with 20-sample fallback, fail-closed spread filter, `scout domain show` CLI, per-domain scan breakdown.
 
-- [x] **Phase 22: Domain Registry** - Define DomainProfile type and slug-to-profile lookup registry with 106 politics slugs wired (completed 2026-04-06)
-- [x] **Phase 23: Domain Profiles** - Implement politics-specialized and default fallback domain profiles (completed 2026-04-06)
-- [x] **Phase 24: Pipeline Wiring** - Inject domain profiles into context_engine and debate agents automatically (completed 2026-04-06)
-- [x] **Phase 25: Category Calibration** - Per-category base rate filtering with fallback and CLI flag
- (completed 2026-04-06)
+- [x] **Phase 22: Domain Registry** — DomainProfile @dataclass + get_domain_profile(slug) registry (completed 2026-04-06)
+- [x] **Phase 23: Domain Profiles** — Politics profile with expert guidance + default fallback (completed 2026-04-06)
+- [x] **Phase 24: Pipeline Wiring** — domain_profile injected into context_engine + debate agents (completed 2026-04-06)
+- [x] **Phase 25: Category Calibration** — per-category base rates with fallback + --category CLI flag (completed 2026-04-06)
+- [x] **Phase 26: Trade Quality Guards** — fail-closed spread filter (spread=None rejects) (completed 2026-04-07)
+- [x] **Phase 27: Domain-Aware Prompts** — expert guidance strings enriched + scout domain show CLI (completed 2026-04-07)
+
+</details>
 
 ## Phase Details
 
@@ -236,63 +240,6 @@ Plans:
 
 ---
 
-### Phase 22: Domain Registry
-**Goal**: The system has a typed DomainProfile contract and a registry that resolves any Polymarket category slug to the correct profile, with all 106 politics slugs returning the politics profile
-**Depends on**: Phase 21
-**Requirements**: DOM-01, DOM-02, DOM-03
-**Success Criteria** (what must be TRUE):
-  1. Developer can import DomainProfile and instantiate it with all required fields (name, display_name, context_system_prompt, context_focus_areas, bear_domain_guidance, bull_domain_guidance, calibrator_domain_guidance, category_slugs, base_rate_adjustment) — no runtime errors
-  2. Calling `get_domain_profile("electoral-politics")` returns the politics DomainProfile; calling it with an unknown slug returns the default profile, never raises
-  3. All 106 politics category slugs (the same whitelist used in filters.py) resolve to the politics profile without hitting the default fallback
-**Plans**: 1 plan
-
-Plans:
-- [x] 22-01-PLAN.md -- DomainProfile dataclass + get_domain_profile registry with 106 politics slugs
-
-### Phase 23: Domain Profiles
-**Goal**: Two concrete domain profiles exist — a politics-specialized profile with domain-specific prompting guidance, and a default profile that reproduces current generic behavior identically
-**Depends on**: Phase 22
-**Requirements**: SPEC-01, SPEC-02, SPEC-03
-**Success Criteria** (what must be TRUE):
-  1. The politics profile's context_focus_areas includes guidance on polls, fundraising, procedural stage, institutional factors, and comparable elections/votes — visible in the returned dataclass
-  2. The politics profile's bear and bull guidance cover the specified risk/success signals (procedural friction, coalition strength, etc.) and the calibrator guidance addresses procedural weighting and election-vs-legislation distinction
-  3. Running `scout analyze <market>` on a market with an unknown category produces identical output to the pre-v2.1 run — default profile causes no behavioral change
-**Plans**: 1 plan
-
-Plans:
-- [x] 23-01-PLAN.md — Politics profile content + default profile neutral verification tests
-
-### Phase 24: Pipeline Wiring
-**Goal**: Domain profiles flow automatically through the full analysis pipeline — context_engine and debate agents receive domain-specific guidance for politics markets, and no guidance (None) for unknown categories
-**Depends on**: Phase 23
-**Requirements**: WIRE-01, WIRE-02, WIRE-03
-**Success Criteria** (what must be TRUE):
-  1. Running `scout analyze <politics-market-url>` produces a context report whose system prompt contains the politics profile's focus areas — verifiable via debug log or test mock inspection
-  2. Running `scout analyze <politics-market-url>` produces a debate where the bear agent received politics-specific bear guidance and the bull agent received bull guidance — verifiable via debug log or test mock inspection
-  3. Running `scout analyze <unknown-category-url>` completes without error and produces identical behavior to pre-v2.1 runs — None is passed through cleanly to both context_engine and debate
-**Plans**: 2 plans
-
-Plans:
-- [ ] 24-01-PLAN.md — Wire domain_profile parameter into generate_context_report and run_debate agent prompts
-- [ ] 24-02-PLAN.md — Wire get_domain_profile lookup into analyze_market pipeline + integration tests
-
-### Phase 25: Category Calibration
-**Goal**: Users can compute and inspect base rates filtered to a specific Polymarket category, with automatic fallback to global rates when a bucket lacks sufficient samples
-**Depends on**: Phase 22 (category slugs defined in registry)
-**Requirements**: CALS-01, CALS-02, CALS-03, CALS-04
-**Success Criteria** (what must be TRUE):
-  1. Running `scout base-rates show --category electoral-politics` returns a calibration table computed only from markets in that category slug, with per-bucket sample counts shown
-  2. For a bucket where the category has fewer than 20 samples, the returned rate is the global bucket rate (not the category rate), and the output indicates "global fallback" for that bucket
-  3. Running `scout analyze <politics-market-url>` produces a fair value that used the category-specific base rate for the politics bucket (or global fallback if insufficient samples) — not always the global rate
-  4. Passing an unrecognized category slug to `scout base-rates show --category <slug>` returns a graceful message (no crash, no empty output) indicating no category-specific data found and falling back to global
-**Plans**: 2 plans
-
-Plans:
-- [ ] 25-01-PLAN.md — Category-filtered compute_base_rate_table + get_base_rate fallback logic + compute_fair_value category param
-- [ ] 25-02-PLAN.md — base-rates show --category CLI flag + pipeline wiring for analyze_market and scan_markets
-
----
-
 ## Progress
 
 **Execution Order:** 14 → 15 → 16 → 17 → 18 → 19 → 20 → 21 → 22 → 23 → 24 → 25
@@ -312,29 +259,10 @@ Plans:
 | 21. Bridge Wiring Fixes | v2.0 | 1/1 | Complete | 2026-04-01 |
 | 22. Domain Registry | v2.1 | 1/1 | Complete | 2026-04-06 |
 | 23. Domain Profiles | v2.1 | 1/1 | Complete | 2026-04-06 |
-| 24. Pipeline Wiring | 2/2 | Complete    | 2026-04-06 | - |
-| 25. Category Calibration | 2/2 | Complete    | 2026-04-06 | - |
-
-### Phase 26: Trade Quality Guards
-
-**Goal:** Paper trades only enter positions where realistic execution is confirmable — spread filter switches to fail-closed (no CLOB data = reject), and position cap remains at 20 concurrent open trades
-**Requirements**: TQG-01, TQG-02
-**Depends on:** Phase 25
-**Plans:** 1/1 plans complete
-
-Plans:
-- [ ] 26-01-PLAN.md — Flip spread filter to fail-closed (spread=None rejects) + verify position cap
-
-### Phase 27: Domain-Aware Prompts
-
-**Goal:** Politics domain profile has substantive expert guidance strings (not placeholders) that meaningfully steer context/bear/bull/calibrator agents; scan output shows per-domain performance breakdown; `scout domain show` CLI command enables prompt inspection
-**Requirements**: DAP-01, DAP-02
-**Depends on:** Phase 26
-**Plans:** 2/2 plans complete
-
-Plans:
-- [ ] 27-01-PLAN.md — Enrich _POLITICS_PROFILE with expert-level guidance strings + `scout domain show` CLI command
-- [ ] 27-02-PLAN.md — Per-domain breakdown table in `scout scan` Rich console output
+| 24. Pipeline Wiring | v2.1 | 2/2 | Complete | 2026-04-06 |
+| 25. Category Calibration | v2.1 | 2/2 | Complete | 2026-04-06 |
+| 26. Trade Quality Guards | v2.1 | 1/1 | Complete | 2026-04-07 |
+| 27. Domain-Aware Prompts | v2.1 | 2/2 | Complete | 2026-04-07 |
 
 ---
 
