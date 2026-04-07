@@ -1,16 +1,16 @@
 ---
 gsd_state_version: 1.0
-milestone: v2.1
-milestone_name: Domain Specialization Engine
+milestone: v3.0
+milestone_name: Observability & Operational Maturity
 status: planning
-stopped_at: Completed 27-02-PLAN.md
-last_updated: "2026-04-07T16:38:03.738Z"
-last_activity: 2026-04-06 — v2.1 roadmap created
+stopped_at: —
+last_updated: "2026-04-07T00:00:00.000Z"
+last_activity: 2026-04-07 — v3.0 milestone started
 progress:
-  total_phases: 14
-  completed_phases: 14
-  total_plans: 20
-  completed_plans: 20
+  total_phases: 2
+  completed_phases: 0
+  total_plans: 4
+  completed_plans: 0
   percent: 0
 ---
 
@@ -21,16 +21,16 @@ progress:
 See: .planning/PROJECT.md (updated 2026-04-06)
 
 **Core value:** Generate alpha on Polymarket via calibrated fair value estimates from adversarial debate, with strict structural filters and disciplined sizing.
-**Current focus:** v2.1 — Domain Specialization Engine (Phases 22-25)
+**Current focus:** v3.0 — Observability & Operational Maturity (Phases 28-29)
 
 ## Current Position
 
-Phase: 22 — Domain Registry (not started)
+Phase: Not started (defining requirements)
 Plan: —
-Status: Roadmap complete, ready for Phase 22 planning
-Last activity: 2026-04-06 — v2.1 roadmap created
+Status: Defining requirements
+Last activity: 2026-04-07 — Milestone v3.0 started
 
-Progress: [░░░░░░░░░░] 0% (0/4 phases)
+Progress: [░░░░░░░░░░] 0% (0/2 phases)
 
 ## Performance Metrics
 

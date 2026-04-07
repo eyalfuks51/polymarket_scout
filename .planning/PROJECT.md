@@ -94,13 +94,15 @@ Shipped ~9,600 LOC across 13 phases. Key infrastructure that v2.0 builds on:
 - 4 CLI rendering items need live human verification (Rich ANSI, not testable non-interactively)
 - Pre-existing test failures in test_rules.py, test_pipeline.py, test_bridge.py, test_context_engine.py
 
-## Next Milestone: v2.2 (TBD)
+## Current Milestone: v3.0 Observability & Operational Maturity
 
-**Candidate features:**
-- scan_markets domain_profile injection (complete WIRE-01/02 for batch scan path)
-- Geopolitical conflicts domain profile (SPEC-05)
-- Fix pre-existing test failures (asyncio/pytest collection crash)
-- Live trading integration (after 30+ paper trades prove ROI)
+**Goal:** Make paper trade performance visible in the dashboard and close the v2.0 portfolio lifecycle gap (MTM, settlement, snapshots).
+
+**Target features:**
+- Paper trade performance panel in React dashboard (table + KPI cards)
+- Domain performance & calibration chart (Brier scores, scatter plot)
+- v2.0 mark-to-market + settlement (daily runner)
+- v2.0 portfolio snapshots + Telegram digest
 
 ## Constraints
 
@@ -113,4 +115,4 @@ Shipped ~9,600 LOC across 13 phases. Key infrastructure that v2.0 builds on:
 - **Windows-compatible** paths and commands
 
 ---
-*Last updated: 2026-04-07 after v2.1 milestone completion*
+*Last updated: 2026-04-07 after v3.0 milestone started*
