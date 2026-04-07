@@ -338,6 +338,67 @@ class TelegramNotifier:
             logger.warning("send_daily_digest failed: %s", exc)
             return False
 
+    # Portfolio digest (v2.0 paper trading MTM summary)
+
+    _BANKROLL = 1000.0  # Starting bankroll for v2.0 paper trades
+
+    def format_portfolio_digest(self, stats: dict) -> str:
+        """Format a v2.0 paper portfolio MTM summary message in HTML.
+
+        Args:
+            stats: MTM result dict from run_mtm(). Expected keys:
+                prices_updated, settled, balance, unrealized_pnl,
+                realized_pnl, win_rate, open_count.
+
+        Returns:
+            Formatted HTML string for Telegram sendMessage.
+        """
+        open_count = stats.get("open_count", 0)
+        balance = stats.get("balance", 0.0)
+        unrealized_pnl = stats.get("unrealized_pnl", 0.0)
+        realized_pnl = stats.get("realized_pnl", 0.0)
+        win_rate = stats.get("win_rate", 0.0)
+        prices_updated = stats.get("prices_updated", 0)
+        settled = stats.get("settled", 0)
+
+        roi = realized_pnl / self._BANKROLL
+
+        sign_u = "+" if unrealized_pnl >= 0 else ""
+        sign_r = "+" if realized_pnl >= 0 else ""
+        roi_sign = "+" if roi >= 0 else ""
+
+        return (
+            "<b>v2.0 Paper Portfolio</b>\n\n"
+            f"Open trades: {open_count}\n"
+            f"Balance: ${balance:.2f}\n"
+            f"Unrealized P&L: {sign_u}${unrealized_pnl:.2f}\n"
+            f"Realized P&L: {sign_r}${realized_pnl:.2f}\n"
+            f"ROI: {roi_sign}{roi:.1%}\n"
+            f"Win rate: {win_rate:.1%}\n\n"
+            f"{prices_updated} price(s) updated · {settled} settled"
+        )
+
+    async def send_portfolio_digest(self, stats: dict) -> bool:
+        """Send a v2.0 paper portfolio MTM summary via Telegram.
+
+        Args:
+            stats: MTM result dict from run_mtm() with keys: prices_updated,
+                settled, balance, unrealized_pnl, realized_pnl, win_rate,
+                open_count.
+
+        Returns:
+            True if the message was sent successfully, False if not configured
+            or any failure occurs (exceptions are logged).
+        """
+        if not self._configured:
+            return False
+        text = self.format_portfolio_digest(stats)
+        try:
+            return await self._send_message(text)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("send_portfolio_digest failed: %s", exc)
+            return False
+
     async def send_reeval_alert(
         self,
         question: str,
