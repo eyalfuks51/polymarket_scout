@@ -7,11 +7,11 @@
 
 ### DASH — Dashboard & Observability
 
-- [ ] **DASH-01**: User can view all v2.0 paper trades in the React dashboard showing P&L, edge at entry, domain, and resolution outcome
-- [ ] **DASH-02**: User can filter the paper trade table by domain and status (open / resolved)
-- [ ] **DASH-03**: User can see KPI summary cards at the top of the trades panel: win rate, total ROI, total P&L, open trade count
-- [ ] **DASH-04**: User can view a per-domain performance table showing Brier score, win rate, avg edge, and trade count per domain
-- [ ] **DASH-05**: User can view a calibration scatter plot (predicted probability vs actual outcome) with perfect-calibration reference line
+- [x] **DASH-01**: User can view all v2.0 paper trades in the React dashboard showing P&L, edge at entry, domain, and resolution outcome
+- [x] **DASH-02**: User can filter the paper trade table by domain and status (open / resolved)
+- [x] **DASH-03**: User can see KPI summary cards at the top of the trades panel: win rate, total ROI, total P&L, open trade count
+- [x] **DASH-04**: User can view a per-domain performance table showing Brier score, win rate, avg edge, and trade count per domain
+- [x] **DASH-05**: User can view a calibration scatter plot (predicted probability vs actual outcome) with perfect-calibration reference line
 
 ### PORT — Portfolio Lifecycle
 
@@ -53,11 +53,11 @@
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| DASH-01 | Phase 28 | Pending |
-| DASH-02 | Phase 28 | Pending |
-| DASH-03 | Phase 28 | Pending |
-| DASH-04 | Phase 28 | Pending |
-| DASH-05 | Phase 28 | Pending |
+| DASH-01 | Phase 28 | Complete |
+| DASH-02 | Phase 28 | Complete |
+| DASH-03 | Phase 28 | Complete |
+| DASH-04 | Phase 28 | Complete |
+| DASH-05 | Phase 28 | Complete |
 | PORT-01 | Phase 29 | Pending |
 | PORT-02 | Phase 29 | Pending |
 | PORT-03 | Phase 29 | Pending |

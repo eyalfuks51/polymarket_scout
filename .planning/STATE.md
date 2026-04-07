@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v3.0
 milestone_name: Observability & Operational Maturity
 status: planning
-stopped_at: Roadmap created for Phases 28-29
-last_updated: "2026-04-07T00:00:00.000Z"
-last_activity: 2026-04-07 — v3.0 roadmap written, Phase 28 ready to plan
+stopped_at: Completed 28-01-PLAN.md
+last_updated: "2026-04-07T20:47:54.917Z"
+last_activity: 2026-04-07 — Roadmap created, Phase 28 ready to plan
 progress:
-  total_phases: 2
-  completed_phases: 0
-  total_plans: 4
-  completed_plans: 0
+  total_phases: 10
+  completed_phases: 8
+  total_plans: 13
+  completed_plans: 12
   percent: 0
 ---
 
@@ -46,6 +46,7 @@ Progress: [░░░░░░░░░░] 0% (0/2 phases)
 | - | - | - | - |
 
 *Updated after each plan completion*
+| Phase 28-paper-trade-dashboard P01 | 7 | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -54,6 +55,8 @@ Progress: [░░░░░░░░░░] 0% (0/2 phases)
 - [v2.1]: DomainProfile registry auto-injects into analyze_market; scan_markets injection deferred to v3.x
 - [Phase 26]: spread=None is fail-closed — no CLOB data rejects the market (execution integrity)
 - [Phase 27]: domain_label fallback: unknown(slug) when DomainProfile.name == default — no crash
+- [Phase 28-paper-trade-dashboard]: Migration runs in get_session() with process-level guard to avoid per-request overhead for domain_label column
+- [Phase 28-paper-trade-dashboard]: PaperTradeOut.status computed in helper function (not DB column), constructed manually to avoid model_config complexity
 
 ### Pending Todos
 
@@ -66,7 +69,7 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-04-07
-Stopped at: v3.0 roadmap created (Phases 28-29)
+Last session: 2026-04-07T20:47:54.914Z
+Stopped at: Completed 28-01-PLAN.md
 Resume file: None
 Next action: `/gsd:plan-phase 28`
