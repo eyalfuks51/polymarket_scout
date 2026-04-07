@@ -1211,10 +1211,64 @@ def paper_mtm() -> None:
         f"Win rate: {result['win_rate']:.1%}"
     )
 
+    # Send Telegram digest if configured
+    from scout.config import get_settings  # noqa: PLC0415
+    settings = get_settings()
+    if settings.telegram_bot_token and settings.telegram_chat_id:
+        from scout.notifications.telegram import TelegramNotifier  # noqa: PLC0415
+        notifier = TelegramNotifier(settings.telegram_bot_token, settings.telegram_chat_id)
+        sent = asyncio.run(notifier.send_portfolio_digest(result))
+        asyncio.run(notifier.close())
+        if sent:
+            console.print("[dim]Telegram digest sent.[/dim]")
+        else:
+            console.print("[yellow]Telegram send failed — check logs.[/yellow]")
+
 
 async def _run_mtm_async(session) -> dict:
     from scout.paper_trader import run_mtm
     return await run_mtm(session)
+
+
+@cli.command("paper-digest")
+def paper_digest() -> None:
+    """Print v2.0 paper portfolio summary to the console.
+
+    Reads the latest portfolio snapshot and open trade count from the
+    database. No network calls — instant read from local SQLite.
+    """
+    setup_logging()
+    from scout.db.models import PortfolioSnapshotRow  # noqa: PLC0415
+    from scout.paper_trader import get_pending_trades  # noqa: PLC0415
+
+    session = get_session()
+    console = Console()
+    try:
+        snapshot = (
+            session.query(PortfolioSnapshotRow)
+            .order_by(PortfolioSnapshotRow.snapshot_at.desc())
+            .first()
+        )
+        open_count = len(get_pending_trades(session))
+    finally:
+        session.close()
+
+    if snapshot is None:
+        console.print("[yellow]No portfolio snapshot found. Run 'scout paper-mtm' first.[/yellow]")
+        return
+
+    sign_u = "+" if snapshot.unrealized_pnl >= 0 else ""
+    sign_r = "+" if snapshot.realized_pnl >= 0 else ""
+    sign_roi = "+" if snapshot.roi >= 0 else ""
+
+    console.print("[bold cyan]v2.0 Paper Portfolio Summary[/bold cyan]")
+    console.print(f"  Open trades   : {open_count}")
+    console.print(f"  Balance       : ${snapshot.balance:.2f}")
+    console.print(f"  Unrealized P&L: {sign_u}${snapshot.unrealized_pnl:.2f}")
+    console.print(f"  Realized P&L  : {sign_r}${snapshot.realized_pnl:.2f}")
+    console.print(f"  ROI           : {sign_roi}{snapshot.roi:.1%}")
+    console.print(f"  Win rate      : {snapshot.win_rate:.1%}")
+    console.print(f"  [dim]Snapshot at: {snapshot.snapshot_at.strftime('%Y-%m-%d %H:%M UTC')}[/dim]")
 
 
 @cli.command("export-calibration")
