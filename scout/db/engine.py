@@ -70,6 +70,23 @@ def _migrate_paper_trade_logs(conn) -> None:  # noqa: ANN001
         logger.info("Migrated paper_trade_logs: added domain_label column")
 
 
+def _migrate_paper_trade_logs_mtm(conn) -> None:  # noqa: ANN001
+    """Add current_price and unrealized_pnl columns to paper_trade_logs if missing.
+
+    These columns support mark-to-market (MTM) price tracking for open trades.
+    SQLAlchemy create_all does not add columns to existing tables, so this
+    migration handles databases created before MTM support was introduced.
+    """
+    inspector = sa_inspect(conn)
+    cols = [c["name"] for c in inspector.get_columns("paper_trade_logs")]
+    if "current_price" not in cols:
+        conn.execute(text("ALTER TABLE paper_trade_logs ADD COLUMN current_price REAL"))
+        logger.info("Migrated paper_trade_logs: added current_price column")
+    if "unrealized_pnl" not in cols:
+        conn.execute(text("ALTER TABLE paper_trade_logs ADD COLUMN unrealized_pnl REAL"))
+        logger.info("Migrated paper_trade_logs: added unrealized_pnl column")
+
+
 def _run_migrations(engine: Engine) -> None:
     """Run all additive migrations once per process lifetime.
 
@@ -81,6 +98,7 @@ def _run_migrations(engine: Engine) -> None:
         return
     with engine.connect() as conn:
         _migrate_paper_trade_logs(conn)
+        _migrate_paper_trade_logs_mtm(conn)
         conn.commit()
     _migrations_applied = True
 

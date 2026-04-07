@@ -210,6 +210,8 @@ class PaperTradeLogRow(Base):
         DateTime, nullable=False, default=_utcnow
     )
     resolved_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
+    current_price: Mapped[float | None] = mapped_column(Float, nullable=True)
+    unrealized_pnl: Mapped[float | None] = mapped_column(Float, nullable=True)
 
 
 class PositionReevalRow(Base):
