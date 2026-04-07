@@ -11,6 +11,7 @@ import { RecommendationsPanel } from './components/RecommendationsPanel'
 import { WhalePanel } from './components/WhalePanel'
 import { PortfolioPanel } from './components/PortfolioPanel'
 import { TokenUsagePanel } from './components/TokenUsagePanel'
+import { PaperTradesPanel } from './components/PaperTradesPanel'
 
 function App() {
   const { data: portfolio, isLoading } = useQuery({
@@ -92,6 +93,9 @@ function App() {
 
         {/* Row 7: Token Usage */}
         <TokenUsagePanel />
+
+        {/* Row 8: V2.0 Paper Trades */}
+        <PaperTradesPanel />
 
       </div>
     </div>
