@@ -132,3 +132,46 @@ export interface TokenUsageOut {
   daily_totals: DailyTotalOut[]
   agent_breakdown: AgentUsageOut[]
 }
+
+export interface PaperTradeOut {
+  id: number
+  condition_id: string
+  market_question: string
+  side: string
+  domain_label: string
+  market_price_at_signal: number
+  fair_value_phase1: number
+  calibrated_prob_phase2: number
+  confidence: string
+  recommendation: string
+  edge: number
+  quarter_kelly_stake: number
+  resolution_date: string | null
+  actual_outcome: string | null
+  pnl: number | null
+  logged_at: string
+  resolved_at: string | null
+  status: string  // "open" or "resolved"
+}
+
+export interface CalibrationPointOut {
+  predicted: number
+  actual: number
+}
+
+export interface DomainStatsOut {
+  domain_label: string
+  trade_count: number
+  win_rate: number
+  avg_edge: number
+  brier_score: number | null
+}
+
+export interface PaperTradesStatsOut {
+  win_rate: number
+  total_roi: number
+  total_pnl: number
+  open_count: number
+  per_domain: DomainStatsOut[]
+  calibration_scatter: CalibrationPointOut[]
+}

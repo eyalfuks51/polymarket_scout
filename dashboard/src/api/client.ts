@@ -7,6 +7,8 @@ import type {
   CalibrationOut,
   WhaleTradeOut,
   TokenUsageOut,
+  PaperTradeOut,
+  PaperTradesStatsOut,
 } from '../types/api'
 
 const BASE = '/api'
@@ -64,4 +66,15 @@ export const api = {
 
   tokenUsage: (days: number = 7): Promise<TokenUsageOut> =>
     fetch(`${BASE}/token-usage?days=${days}`).then(checkOk).then((r) => r.json()),
+
+  paperTrades: (params?: { domain?: string; status?: string }): Promise<PaperTradeOut[]> => {
+    const qs = new URLSearchParams()
+    if (params?.domain) qs.set('domain', params.domain)
+    if (params?.status) qs.set('status', params.status)
+    const query = qs.toString() ? `?${qs.toString()}` : ''
+    return fetch(`${BASE}/paper-trades${query}`).then(checkOk).then((r) => r.json())
+  },
+
+  paperTradesStats: (): Promise<PaperTradesStatsOut> =>
+    fetch(`${BASE}/paper-trades/stats`).then(checkOk).then((r) => r.json()),
 }
