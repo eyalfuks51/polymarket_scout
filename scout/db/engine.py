@@ -13,6 +13,9 @@ from scout.db.models import Base
 
 logger = logging.getLogger(__name__)
 
+# Guard: track whether migrations have already been applied in this process
+_migrations_applied: bool = False
+
 
 def _set_sqlite_pragmas(dbapi_conn, connection_record) -> None:  # noqa: ANN001
     """Set WAL mode and busy timeout on every new SQLite connection."""
@@ -49,22 +52,6 @@ def get_engine(db_url: str | None = None) -> Engine:
     return engine
 
 
-def get_session(engine: Engine | None = None) -> Session:
-    """Return a new SQLAlchemy Session bound to the engine.
-
-    Args:
-        engine: Optional engine; creates default engine if not provided.
-
-    Returns:
-        A new Session instance.
-    """
-    if engine is None:
-        engine = get_engine()
-    Base.metadata.create_all(engine)
-    factory = sessionmaker(bind=engine)
-    return factory()
-
-
 def _migrate_paper_trade_logs(conn) -> None:  # noqa: ANN001
     """Add domain_label column to paper_trade_logs if it doesn't exist yet.
 
@@ -81,6 +68,41 @@ def _migrate_paper_trade_logs(conn) -> None:  # noqa: ANN001
             )
         )
         logger.info("Migrated paper_trade_logs: added domain_label column")
+
+
+def _run_migrations(engine: Engine) -> None:
+    """Run all additive migrations once per process lifetime.
+
+    Uses a module-level guard so migrations are only checked once regardless of
+    how many sessions are created.
+    """
+    global _migrations_applied  # noqa: PLW0603
+    if _migrations_applied:
+        return
+    with engine.connect() as conn:
+        _migrate_paper_trade_logs(conn)
+        conn.commit()
+    _migrations_applied = True
+
+
+def get_session(engine: Engine | None = None) -> Session:
+    """Return a new SQLAlchemy Session bound to the engine.
+
+    Runs create_all and additive column migrations (once per process) so existing
+    databases are always up to date before any query is issued.
+
+    Args:
+        engine: Optional engine; creates default engine if not provided.
+
+    Returns:
+        A new Session instance.
+    """
+    if engine is None:
+        engine = get_engine()
+    Base.metadata.create_all(engine)
+    _run_migrations(engine)
+    factory = sessionmaker(bind=engine)
+    return factory()
 
 
 def init_db(engine: Engine | None = None) -> None:

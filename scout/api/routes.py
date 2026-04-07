@@ -15,6 +15,7 @@ from scout.db.engine import get_session
 from scout.db.models import (
     MarketRow,
     MarketSnapshotRow,
+    PaperTradeLogRow,
     PortfolioSnapshotRow,
     PositionRow,
     RecommendationRow,
@@ -250,6 +251,49 @@ class WhaleTradeOut(BaseModel):
     size_usd: float
     price: float
     detected_at: datetime.datetime
+
+
+class PaperTradeOut(BaseModel):
+    id: int
+    condition_id: str
+    market_question: str
+    side: str
+    domain_label: str
+    market_price_at_signal: float
+    fair_value_phase1: float
+    calibrated_prob_phase2: float
+    confidence: str
+    recommendation: str
+    edge: float
+    quarter_kelly_stake: float
+    resolution_date: datetime.datetime | None
+    actual_outcome: str | None
+    pnl: float | None
+    logged_at: datetime.datetime
+    resolved_at: datetime.datetime | None
+    status: str  # computed: "open" if actual_outcome is None else "resolved"
+
+
+class DomainStatsOut(BaseModel):
+    domain_label: str
+    trade_count: int
+    win_rate: float
+    avg_edge: float
+    brier_score: float | None
+
+
+class CalibrationPointOut(BaseModel):
+    predicted: float
+    actual: float
+
+
+class PaperTradesStatsOut(BaseModel):
+    win_rate: float
+    total_roi: float
+    total_pnl: float
+    open_count: int
+    per_domain: list[DomainStatsOut]
+    calibration_scatter: list[CalibrationPointOut]
 
 
 class AgentUsageOut(BaseModel):
@@ -555,6 +599,118 @@ def get_whales(session: Session = Depends(db_session)) -> list[WhaleTradeOut]:
         )
         for whale, market in rows
     ]
+
+
+# ---------------------------------------------------------------------------
+# Endpoint: GET /paper-trades and GET /paper-trades/stats
+# ---------------------------------------------------------------------------
+
+
+def _row_to_paper_trade_out(r: PaperTradeLogRow) -> PaperTradeOut:
+    """Convert a PaperTradeLogRow to a PaperTradeOut response model."""
+    return PaperTradeOut(
+        id=r.id,
+        condition_id=r.condition_id,
+        market_question=r.market_question,
+        side=r.side,
+        domain_label=r.domain_label,
+        market_price_at_signal=r.market_price_at_signal,
+        fair_value_phase1=r.fair_value_phase1,
+        calibrated_prob_phase2=r.calibrated_prob_phase2,
+        confidence=r.confidence,
+        recommendation=r.recommendation,
+        edge=r.edge,
+        quarter_kelly_stake=r.quarter_kelly_stake,
+        resolution_date=r.resolution_date,
+        actual_outcome=r.actual_outcome,
+        pnl=r.pnl,
+        logged_at=r.logged_at,
+        resolved_at=r.resolved_at,
+        status="open" if r.actual_outcome is None else "resolved",
+    )
+
+
+@router.get("/paper-trades", response_model=list[PaperTradeOut])
+def get_paper_trades(
+    domain: str | None = Query(default=None),
+    status: str | None = Query(default=None),  # "open" or "resolved"
+    session: Session = Depends(db_session),
+) -> list[PaperTradeOut]:
+    """Return all paper trades, filterable by domain and status."""
+    q = session.query(PaperTradeLogRow)
+    if domain is not None:
+        q = q.filter(PaperTradeLogRow.domain_label == domain)
+    if status == "open":
+        q = q.filter(PaperTradeLogRow.actual_outcome.is_(None))
+    elif status == "resolved":
+        q = q.filter(PaperTradeLogRow.actual_outcome.isnot(None))
+    rows = q.order_by(PaperTradeLogRow.logged_at.desc()).all()
+    return [_row_to_paper_trade_out(r) for r in rows]
+
+
+@router.get("/paper-trades/stats", response_model=PaperTradesStatsOut)
+def get_paper_trades_stats(session: Session = Depends(db_session)) -> PaperTradesStatsOut:
+    """Return KPI summary, per-domain breakdown, and calibration scatter data."""
+    from collections import defaultdict  # noqa: PLC0415
+
+    all_trades = session.query(PaperTradeLogRow).all()
+    resolved = [t for t in all_trades if t.actual_outcome is not None]
+    open_trades = [t for t in all_trades if t.actual_outcome is None]
+
+    # KPIs
+    wins = sum(1 for t in resolved if t.side == t.actual_outcome)
+    win_rate = wins / len(resolved) if resolved else 0.0
+    total_pnl = sum(t.pnl for t in resolved if t.pnl is not None)
+    bankroll = 1000.0  # matches BANKROLL in paper_trader.py
+    total_roi = total_pnl / bankroll if bankroll > 0 else 0.0
+    open_count = len(open_trades)
+
+    # Per-domain stats
+    domain_map: dict[str, list[PaperTradeLogRow]] = defaultdict(list)
+    for t in all_trades:
+        domain_map[t.domain_label].append(t)
+
+    per_domain = []
+    for domain_label, trades in sorted(domain_map.items()):
+        d_resolved = [t for t in trades if t.actual_outcome is not None]
+        d_wins = sum(1 for t in d_resolved if t.side == t.actual_outcome)
+        d_win_rate = d_wins / len(d_resolved) if d_resolved else 0.0
+        d_avg_edge = sum(t.edge for t in trades) / len(trades)
+        # Brier score: mean((calibrated_prob - actual)^2) for resolved trades
+        brier_points = []
+        for t in d_resolved:
+            actual_val = 1.0 if t.actual_outcome == "YES" else 0.0
+            brier_points.append((t.calibrated_prob_phase2 - actual_val) ** 2)
+        brier_score = sum(brier_points) / len(brier_points) if brier_points else None
+        per_domain.append(
+            DomainStatsOut(
+                domain_label=domain_label,
+                trade_count=len(trades),
+                win_rate=d_win_rate,
+                avg_edge=d_avg_edge,
+                brier_score=brier_score,
+            )
+        )
+
+    # Calibration scatter: one point per resolved trade
+    calibration_scatter = []
+    for t in resolved:
+        actual_val = 1.0 if t.actual_outcome == "YES" else 0.0
+        calibration_scatter.append(
+            CalibrationPointOut(
+                predicted=t.calibrated_prob_phase2,
+                actual=actual_val,
+            )
+        )
+
+    return PaperTradesStatsOut(
+        win_rate=win_rate,
+        total_roi=total_roi,
+        total_pnl=total_pnl,
+        open_count=open_count,
+        per_domain=per_domain,
+        calibration_scatter=calibration_scatter,
+    )
 
 
 # ---------------------------------------------------------------------------
