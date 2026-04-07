@@ -71,7 +71,7 @@ Phases 22-27 delivered: DomainProfile registry (106 politics slugs), politics ex
 **Milestone Goal:** Make paper trade performance visible in the dashboard and close the v2.0 portfolio lifecycle gap (MTM, settlement, snapshots).
 
 - [x] **Phase 28: Paper Trade Dashboard** — Paper trade performance panel in React dashboard with KPI cards, domain breakdown, and calibration scatter plot (completed 2026-04-07)
-- [ ] **Phase 29: v2.0 Portfolio Management** — Mark-to-market engine, settlement, daily snapshots, Telegram digest, and console digest CLI
+- [x] **Phase 29: v2.0 Portfolio Management** — Mark-to-market engine, settlement, daily snapshots, Telegram digest, and console digest CLI (completed 2026-04-07)
 
 ## Phase Details
 
@@ -303,7 +303,7 @@ Plans:
 | 26. Trade Quality Guards | v2.1 | 1/1 | Complete | 2026-04-07 |
 | 27. Domain-Aware Prompts | v2.1 | 2/2 | Complete | 2026-04-07 |
 | 28. Paper Trade Dashboard | 2/2 | Complete    | 2026-04-07 | - |
-| 29. v2.0 Portfolio Management | 1/2 | In Progress|  | - |
+| 29. v2.0 Portfolio Management | 2/2 | Complete   | 2026-04-07 | - |
 
 ---
 

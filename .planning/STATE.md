@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v3.0
 milestone_name: Observability & Operational Maturity
 status: planning
-stopped_at: Completed 29-01-PLAN.md
-last_updated: "2026-04-07T22:09:54.426Z"
+stopped_at: Completed 29-02-PLAN.md
+last_updated: "2026-04-07T22:18:36.938Z"
 last_activity: 2026-04-07 — Roadmap created, Phase 28 ready to plan
 progress:
   total_phases: 10
-  completed_phases: 9
+  completed_phases: 10
   total_plans: 15
-  completed_plans: 14
+  completed_plans: 15
   percent: 0
 ---
 
@@ -49,6 +49,7 @@ Progress: [░░░░░░░░░░] 0% (0/2 phases)
 | Phase 28-paper-trade-dashboard P01 | 7 | 2 tasks | 4 files |
 | Phase 28-paper-trade-dashboard P02 | 2 | 2 tasks | 4 files |
 | Phase 29-v2-0-portfolio-management P01 | 3 | 2 tasks | 4 files |
+| Phase 29-v2-0-portfolio-management P02 | 5 | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -63,6 +64,8 @@ Progress: [░░░░░░░░░░] 0% (0/2 phases)
 - [Phase 28-paper-trade-dashboard]: Calibration scatter uses Recharts ScatterChart with dataKey=predicted/actual matching CalibrationPointOut shape directly
 - [Phase 29-v2-0-portfolio-management]: MTM unrealized P&L: shares=stake/entry, unrealized=(midpoint-entry)*shares for YES (negated for NO)
 - [Phase 29-v2-0-portfolio-management]: run_mtm() per-trade try/except skips individual Gamma/CLOB failures to maximize coverage per run
+- [Phase 29-v2-0-portfolio-management]: ROI in portfolio digest = realized_pnl / 1000.0 (v2.0 paper trading BANKROLL constant)
+- [Phase 29-v2-0-portfolio-management]: paper-digest makes no network calls — pure SQLite read; paper-mtm handles all live price fetching
 
 ### Pending Todos
 
@@ -75,7 +78,7 @@ None yet.
 
 ## Session Continuity
 
-Last session: 2026-04-07T22:09:54.424Z
-Stopped at: Completed 29-01-PLAN.md
+Last session: 2026-04-07T22:18:36.936Z
+Stopped at: Completed 29-02-PLAN.md
 Resume file: None
 Next action: `/gsd:plan-phase 28`

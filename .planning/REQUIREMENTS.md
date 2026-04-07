@@ -19,8 +19,8 @@
 - [x] **PORT-02**: System detects resolved v2.0 markets, computes realized P&L, and marks trades as resolved (settlement)
 - [x] **PORT-03**: User can manually trigger MTM + settlement via `scout paper-mtm` CLI command
 - [x] **PORT-04**: System records a daily portfolio snapshot after MTM (balance, unrealized P&L, realized P&L, ROI, win rate)
-- [ ] **PORT-05**: User receives a Telegram digest with v2.0 paper portfolio summary (open trades, unrealized P&L, ROI)
-- [ ] **PORT-06**: User can print v2.0 portfolio summary to console via `scout paper-digest` CLI command
+- [x] **PORT-05**: User receives a Telegram digest with v2.0 paper portfolio summary (open trades, unrealized P&L, ROI)
+- [x] **PORT-06**: User can print v2.0 portfolio summary to console via `scout paper-digest` CLI command
 
 ## Future Requirements
 
@@ -62,8 +62,8 @@
 | PORT-02 | Phase 29 | Complete |
 | PORT-03 | Phase 29 | Complete |
 | PORT-04 | Phase 29 | Complete |
-| PORT-05 | Phase 29 | Pending |
-| PORT-06 | Phase 29 | Pending |
+| PORT-05 | Phase 29 | Complete |
+| PORT-06 | Phase 29 | Complete |
 
 **Coverage:**
 - v3.0 requirements: 11 total
