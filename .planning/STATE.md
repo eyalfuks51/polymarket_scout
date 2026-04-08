@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v3.1
 milestone_name: News Velocity Engine
 status: executing
-stopped_at: Completed 31-01-PLAN.md — ReEvalResult + reeval_on_news() Bear/Bull mini-debate engine shipped
-last_updated: "2026-04-08T15:57:30.492Z"
+stopped_at: Completed 31-02-PLAN.md — execute_reeval_action + Telegram alert + reeval-news CLI + paper-digest --compare-exit
+last_updated: "2026-04-08T16:03:42.085Z"
 last_activity: "2026-04-08 — Plan 30-01 complete: NewsCheckResult + news-check CLI command"
 progress:
   total_phases: 12
-  completed_phases: 9
+  completed_phases: 10
   total_plans: 14
-  completed_plans: 13
+  completed_plans: 14
   percent: 25
 ---
 
@@ -47,6 +47,7 @@ Progress: [██░░░░░░░░] 25%
 
 *Updated after each plan completion*
 | Phase 31-news-action-engine P01 | 15 | 2 tasks | 2 files |
+| Phase 31-news-action-engine P02 | 18 | 2 tasks | 5 files |
 
 ## Accumulated Context
 
@@ -62,6 +63,8 @@ Progress: [██░░░░░░░░] 25%
 - [v3.1 roadmap]: Phase 31 split from scheduler — News Action Engine (HOLD/ADD/EXIT) is its own phase before the scheduler. Bear/Bull mini-debate (no Calibrator) for speed. Early-exit P&L tracked separately from hold-to-resolution.
 - [Phase 31-01]: _compute_action uses strict >5pp threshold (5.0pp itself returns HOLD, 5.1pp returns ADD/EXIT)
 - [Phase 31-01]: Bear/Bull agents use Sonnet mini-debate (no Calibrator); synthesis is arithmetic average of two probability estimates
+- [Phase 31-02]: Migration uses SQLAlchemy Inspector (sa_inspect) consistent with existing migrations, not raw sqlite3 conn
+- [Phase 31-02]: send_news_action_alert uses getattr duck-typing on result object to avoid circular import of ReEvalResult
 
 ### Pending Todos
 
@@ -74,7 +77,7 @@ None.
 
 ## Session Continuity
 
-Last session: 2026-04-08T15:57:30.485Z
-Stopped at: Completed 31-01-PLAN.md — ReEvalResult + reeval_on_news() Bear/Bull mini-debate engine shipped
+Last session: 2026-04-08T16:03:42.083Z
+Stopped at: Completed 31-02-PLAN.md — execute_reeval_action + Telegram alert + reeval-news CLI + paper-digest --compare-exit
 Resume file: None
 Next action: `/gsd:plan-phase 31` (News Action Engine — HOLD/ADD/EXIT decisions using NewsCheckResult)

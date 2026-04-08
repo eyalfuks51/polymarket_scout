@@ -82,7 +82,7 @@ Phases 28-29 delivered ~3,090 LOC: React paper trade dashboard (KPI cards, domai
 **Milestone Goal:** React to breaking news in real-time by monitoring open paper trades for material probability-shifting events, taking informed actions (HOLD/ADD/EXIT), and surfacing everything in the dashboard.
 
 - [x] **Phase 30: News Check Engine** — Core news detection: Claude web search per open trade, Sonnet materiality assessment (>5pp threshold), `scout news-check` CLI (completed 2026-04-08)
-- [ ] **Phase 31: News Action Engine** — Re-evaluation on news: Bear/Bull mini-debate, HOLD/ADD/EXIT thresholds, ADD/EXIT execution, Telegram alerts, early-exit P&L tracking
+- [x] **Phase 31: News Action Engine** — Re-evaluation on news: Bear/Bull mini-debate, HOLD/ADD/EXIT thresholds, ADD/EXIT execution, Telegram alerts, early-exit P&L tracking (completed 2026-04-08)
 - [ ] **Phase 32: News Velocity Scheduler** — APScheduler 15-min daemon (08:00-22:00), hourly cost cap enforcement, auto news-check + reeval pipeline
 - [ ] **Phase 33: News & Live P&L Dashboard** — DB schema for news events, FastAPI extensions, live current_price/unrealized_pnl in API response, React dashboard integration
 
@@ -349,7 +349,7 @@ Plans:
 | 28. Paper Trade Dashboard | v3.0 | 2/2 | Complete | 2026-04-07 |
 | 29. v2.0 Portfolio Management | v3.0 | 2/2 | Complete | 2026-04-07 |
 | 30. News Check Engine | 1/1 | Complete    | 2026-04-08 | - |
-| 31. News Action Engine | 1/2 | In Progress|  | - |
+| 31. News Action Engine | 2/2 | Complete   | 2026-04-08 | - |
 | 32. News Velocity Scheduler | v3.1 | 0/2 | Not started | - |
 | 33. News & Live P&L Dashboard | v3.1 | 0/2 | Not started | - |
 
