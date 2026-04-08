@@ -350,7 +350,7 @@ Plans:
 | 29. v2.0 Portfolio Management | v3.0 | 2/2 | Complete | 2026-04-07 |
 | 30. News Check Engine | 1/1 | Complete    | 2026-04-08 | - |
 | 31. News Action Engine | 2/2 | Complete    | 2026-04-08 | - |
-| 32. News Velocity Scheduler | 2/2 | Complete   | 2026-04-08 | - |
+| 32. News Velocity Scheduler | 2/2 | Complete    | 2026-04-08 | - |
 | 33. News & Live P&L Dashboard | v3.1 | 0/2 | Not started | - |
 
 ---

@@ -4,7 +4,7 @@ milestone: v3.1
 milestone_name: News Velocity Engine
 status: executing
 stopped_at: Completed 32-02-PLAN.md — HourlyCostBudget cost cap + _run_news_cycle_async budget enforcement
-last_updated: "2026-04-08T16:19:15.172Z"
+last_updated: "2026-04-08T16:22:03.157Z"
 last_activity: "2026-04-08 — Plan 30-01 complete: NewsCheckResult + news-check CLI command"
 progress:
   total_phases: 12
