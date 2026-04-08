@@ -1,4 +1,4 @@
-# Polymarket Scout v3.0
+# Polymarket Scout v3.1
 
 ## What This Is
 
@@ -93,12 +93,19 @@ Shipped ~9,600 LOC across 13 phases. Key infrastructure that v2.0 builds on:
 - scan_markets domain_profile injection still deferred (analyze_market only)
 - Pre-existing test failures in test_rules.py, test_pipeline.py, test_bridge.py, test_context_engine.py
 
-## Next Milestone: v3.1 (TBD)
+## Current Milestone: v3.1 News Velocity Engine
 
-Candidates from Future Requirements:
-- News Velocity Engine (NEWS-01–05): monitor open positions for breaking news, auto-trigger re-analysis
+**Goal:** React to breaking news in real-time by monitoring open paper trades for material probability-shifting events and alerting the user with speed.
+
+**Target features:**
+- News check engine: Claude web search per open trade, Sonnet materiality assessment (>5pp threshold), `scout news-check` CLI
+- News velocity scheduler: every 15 min, 08:00–22:00 via APScheduler daemon, hourly cost budget cap
+- Telegram alerts on material news events (news summary + market + estimated direction)
+- Dashboard integration: latest news check timestamp + flagged events per open trade
+- DASH-01 fix: surface live `current_price` + `unrealized_pnl` for open trades in API response and dashboard
+
+**Future Requirements (deferred):**
 - Auto-Tune (TUNE-01–03): calibration report + prompt adjustment suggestions
-- Live MTM display in dashboard (close DASH-01 scoping gap)
 
 ## Constraints
 
@@ -111,4 +118,4 @@ Candidates from Future Requirements:
 - **Windows-compatible** paths and commands
 
 ---
-*Last updated: 2026-04-08 after v3.0 milestone*
+*Last updated: 2026-04-08 after v3.1 milestone start*
