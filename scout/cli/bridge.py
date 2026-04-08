@@ -1416,3 +1416,51 @@ def setup_telegram() -> None:
 
     success = asyncio.run(run_setup_wizard())
     sys.exit(0 if success else 1)
+
+
+@cli.command("news-check")
+def news_check() -> None:
+    """Check open paper trades for material news events."""
+    asyncio.run(_news_check_async())
+
+
+async def _news_check_async() -> None:
+    """Fetch news for all open paper trades and render a materiality table."""
+    from scout.news_checker import check_all_open_trades
+    from rich.table import Table
+
+    console = Console()
+
+    with get_session() as session:
+        from scout.paper_trader import get_pending_trades
+        open_trades = get_pending_trades(session)
+        if not open_trades:
+            console.print("[yellow]No open trades — nothing to check.[/yellow]")
+            return
+
+        console.print(f"[bold]Checking news for {len(open_trades)} open trade(s)...[/bold]")
+        results = await check_all_open_trades(session)
+
+    # Render results table
+    table = Table(title="News Check Results", show_lines=True)
+    table.add_column("Market Question", max_width=50, no_wrap=False)
+    table.add_column("Side", width=5)
+    table.add_column("Verdict", width=14)
+    table.add_column("Direction", width=10)
+    table.add_column("Est. Shift", width=10)
+    table.add_column("Summary", max_width=50, no_wrap=False)
+
+    for r in results:
+        verdict = "[bold red]MATERIAL[/bold red]" if r.is_material else "[green]not material[/green]"
+        direction = r.direction or "—"
+        shift = f"{r.estimated_shift_pp:.1f}pp" if r.is_material else "—"
+        question = r.market_question[:80] + "..." if len(r.market_question) > 80 else r.market_question
+        table.add_row(question, r.side, verdict, direction, shift, r.summary)
+
+    console.print(table)
+
+    material_count = sum(1 for r in results if r.is_material)
+    if material_count:
+        console.print(f"\n[bold red]{material_count} material event(s) detected.[/bold red]")
+    else:
+        console.print("\n[green]No material events detected.[/green]")
