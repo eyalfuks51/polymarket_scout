@@ -296,6 +296,15 @@ class PaperTradesStatsOut(BaseModel):
     calibration_scatter: list[CalibrationPointOut]
 
 
+class WhaleSignalOut(BaseModel):
+    condition_id: str
+    yes_whale_count: int
+    no_whale_count: int
+    direction: str | None   # "YES", "NO", or None
+    total_volume_usd: float
+    aligned: bool
+
+
 class AgentUsageOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -711,6 +720,46 @@ def get_paper_trades_stats(session: Session = Depends(db_session)) -> PaperTrade
         per_domain=per_domain,
         calibration_scatter=calibration_scatter,
     )
+
+
+# ---------------------------------------------------------------------------
+# Endpoint: GET /paper-trades/whale-signals
+# ---------------------------------------------------------------------------
+
+
+@router.get("/paper-trades/whale-signals", response_model=list[WhaleSignalOut])
+def get_paper_trade_whale_signals(
+    session: Session = Depends(db_session),
+) -> list[WhaleSignalOut]:
+    """Return live whale signals for all currently open paper trades.
+
+    Fetches whale activity from the Polymarket Data API for each open trade.
+    Returns one entry per open trade. Empty list if no open trades.
+    Network failures per trade are swallowed — returns zero-signal entry.
+    """
+    import asyncio as _asyncio  # noqa: PLC0415
+    from scout.whale_signals import get_whale_signal_for_trade  # noqa: PLC0415
+    from scout.paper_trader import get_pending_trades  # noqa: PLC0415
+
+    trades = get_pending_trades(session)
+    if not trades:
+        return []
+
+    async def _fetch_all() -> list[WhaleSignalOut]:
+        results = []
+        for trade in trades:
+            signal = await get_whale_signal_for_trade(trade.condition_id)
+            results.append(WhaleSignalOut(
+                condition_id=signal.condition_id,
+                yes_whale_count=signal.yes_whale_count,
+                no_whale_count=signal.no_whale_count,
+                direction=signal.direction,
+                total_volume_usd=signal.total_volume_usd,
+                aligned=signal.aligned,
+            ))
+        return results
+
+    return _asyncio.run(_fetch_all())
 
 
 # ---------------------------------------------------------------------------
