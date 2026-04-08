@@ -116,8 +116,20 @@ async def _run_news_cycle_async() -> None:
                     news_result.direction or "",
                 )
 
+                # Whale signal uses httpx (no Sonnet call) — no budget charge
+                from scout.whale_signals import get_whale_signal_for_trade  # noqa: PLC0415
+                whale_signal = await get_whale_signal_for_trade(trade.condition_id)
+                logger.info(
+                    "  [%s] whale — direction=%s yes=%d no=%d vol=$%.0f",
+                    trade.condition_id[:12],
+                    whale_signal.direction,
+                    whale_signal.yes_whale_count,
+                    whale_signal.no_whale_count,
+                    whale_signal.total_volume_usd,
+                )
+
                 _budget.charge(2)                          # reeval Bear+Bull = 2 Sonnet calls
-                reeval_result = await reeval_on_news(trade, news_result.summary)
+                reeval_result = await reeval_on_news(trade, news_result.summary, whale_signal=whale_signal)
                 logger.info(
                     "  [%s] action=%s delta=%.1fpp",
                     trade.condition_id[:12],

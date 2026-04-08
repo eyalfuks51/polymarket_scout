@@ -10,10 +10,15 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 from datetime import datetime, timezone
+from typing import TYPE_CHECKING
+
 from sqlalchemy.orm import Session
 
 from scout.news_checker import _extract_json
 from scout.db.models import PaperTradeLogRow
+
+if TYPE_CHECKING:
+    from scout.whale_signals import WhaleSignalResult
 
 logger = logging.getLogger("scout.news_reeval")
 
@@ -293,7 +298,11 @@ def _call_agent(system_prompt: str, user_prompt: str, agent: str) -> dict:
 # ---------------------------------------------------------------------------
 
 
-async def reeval_on_news(trade: "PaperTradeLogRow", news_summary: str) -> ReEvalResult:
+async def reeval_on_news(
+    trade: "PaperTradeLogRow",
+    news_summary: str,
+    whale_signal: "WhaleSignalResult | None" = None,
+) -> ReEvalResult:
     """Run Bear/Bull mini-debate and synthesize HOLD/ADD/EXIT action for a paper trade.
 
     Calls Bear and Bull Sonnet agents in parallel via asyncio.gather(), then
@@ -303,6 +312,9 @@ async def reeval_on_news(trade: "PaperTradeLogRow", news_summary: str) -> ReEval
         trade: PaperTradeLogRow with condition_id, market_question, side,
                fair_value_phase1, market_price_at_signal, current_price.
         news_summary: Plain-English news summary from NewsCheckResult.summary.
+        whale_signal: Optional WhaleSignalResult to inject whale context into
+                      the Bear/Bull user prompt. When None, no whale section
+                      is added (backwards compatible).
 
     Returns:
         Populated ReEvalResult with action, reasoning, bear/bull arguments.
@@ -316,9 +328,20 @@ async def reeval_on_news(trade: "PaperTradeLogRow", news_summary: str) -> ReEval
         f"Trader's Position: {trade.side}\n"
         f"Original Fair Value: {original_pct:.1f}% YES\n"
         f"Current Market Price: {current_price_pct:.1f}% YES\n"
-        f"News Summary: {news_summary}\n\n"
-        "Re-evaluate whether this news materially changes the position outlook."
+        f"News Summary: {news_summary}\n"
     )
+
+    if whale_signal is not None:
+        user_prompt += (
+            f"\nWhale Signal (last {whale_signal.lookback_hours}h):\n"
+            f"  Direction: {whale_signal.direction or 'None (no alignment)'}\n"
+            f"  YES whale wallets: {whale_signal.yes_whale_count}\n"
+            f"  NO whale wallets: {whale_signal.no_whale_count}\n"
+            f"  Total volume: ${whale_signal.total_volume_usd:,.0f}\n"
+            f"  Aligned: {'Yes' if whale_signal.aligned else 'No'}\n"
+        )
+
+    user_prompt += "\nRe-evaluate whether this news materially changes the position outlook."
 
     bear_result, bull_result = await asyncio.gather(
         asyncio.to_thread(_call_agent, BEAR_SYSTEM_PROMPT, user_prompt, "bear"),

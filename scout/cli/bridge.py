@@ -1633,3 +1633,60 @@ def news_daemon() -> None:
     from scout.news_daemon import run_daemon  # noqa: PLC0415
 
     run_daemon()
+
+
+@cli.command("whale-check")
+def whale_check() -> None:
+    """Scan whale signals for all open paper trades."""
+    asyncio.run(_whale_check_async())
+
+
+async def _whale_check_async() -> None:
+    """Fetch whale signals for all open paper trades and render a table."""
+    from scout.whale_signals import get_whale_signal_for_trade  # noqa: PLC0415
+    from scout.paper_trader import get_pending_trades  # noqa: PLC0415
+    from rich.table import Table  # noqa: PLC0415
+
+    console = Console()
+
+    with get_session() as session:
+        trades = get_pending_trades(session)
+
+    if not trades:
+        console.print("[yellow]No open trades — nothing to check.[/yellow]")
+        return
+
+    console.print(f"[bold]Checking whale signals for {len(trades)} open trade(s)...[/bold]")
+
+    table = Table(title="Whale Signal Check", show_lines=True)
+    table.add_column("Market Question", max_width=50, no_wrap=False)
+    table.add_column("Side", width=5)
+    table.add_column("Direction", width=10)
+    table.add_column("YES Whales", width=11)
+    table.add_column("NO Whales", width=10)
+    table.add_column("Volume (USD)", width=13)
+    table.add_column("Aligned?", width=9)
+
+    for trade in trades:
+        signal = await get_whale_signal_for_trade(trade.condition_id)
+        aligned_str = "[green]YES[/green]" if signal.aligned else "[dim]no[/dim]"
+        direction_color = {
+            "YES": "[bold green]YES[/bold green]",
+            "NO": "[bold red]NO[/bold red]",
+        }.get(signal.direction or "", "[dim]none[/dim]")
+        question = (
+            trade.market_question[:80] + "..."
+            if len(trade.market_question) > 80
+            else trade.market_question
+        )
+        table.add_row(
+            question,
+            trade.side,
+            direction_color,
+            str(signal.yes_whale_count),
+            str(signal.no_whale_count),
+            f"${signal.total_volume_usd:,.0f}",
+            aligned_str,
+        )
+
+    console.print(table)
