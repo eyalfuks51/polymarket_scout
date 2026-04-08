@@ -35,6 +35,14 @@
 
 - [ ] **DASH-02**: User can see live `current_price` and `unrealized_pnl` for open paper trades in the dashboard (closes v3.0 DASH-01 scoping gap where open trades showed "—" for live P&L)
 
+### Whale Signal Integration
+
+- [ ] **WHALE-01**: User can run `scout whale-check` and see a table showing whale direction, YES whale count, NO whale count, and total volume for each open paper trade
+- [ ] **WHALE-02**: The news re-evaluation Bear/Bull user prompt includes a Whale Signal section (direction, counts, volume) for material trades when whale data is available
+- [ ] **WHALE-03**: The news daemon automatically fetches whale signals for material trades during each cycle and passes them to reeval_on_news() as context
+- [ ] **WHALE-04**: `scout/whale_signals.py` module provides `get_whale_signal_for_trade()` — network failures return a zero-signal result without raising exceptions
+- [ ] **WHALE-05**: User can see whale signal direction badge and count for each open trade in the paper trades dashboard panel
+
 ## Future Requirements (Deferred)
 
 ### Auto-Tune
@@ -70,12 +78,18 @@
 | NEWS-06 | Phase 32 | Complete |
 | NEWS-07 | Phase 33 | Pending |
 | DASH-02 | Phase 33 | Pending |
+| WHALE-01 | Phase 34 | Pending |
+| WHALE-02 | Phase 34 | Pending |
+| WHALE-03 | Phase 34 | Pending |
+| WHALE-04 | Phase 34 | Pending |
+| WHALE-05 | Phase 34 | Pending |
 
 **Coverage:**
-- v3.1 requirements: 15 total
-- Mapped to phases: 15
+- v3.1 requirements: 20 total (15 original + 5 whale)
+- Mapped to phases: 20
 - Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-04-08*
 *Last updated: 2026-04-08 — traceability confirmed after roadmap creation*
+*Phase 34 requirements added: 2026-04-08 — WHALE-01 through WHALE-05*
