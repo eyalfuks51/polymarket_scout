@@ -13,12 +13,12 @@
 
 ### News Velocity Scheduler
 
-- [ ] **NEWS-04**: System automatically runs news checks every 15 minutes during 08:00–22:00 local time via APScheduler daemon
+- [x] **NEWS-04**: System automatically runs news checks every 15 minutes during 08:00–22:00 local time via APScheduler daemon
 - [ ] **NEWS-05**: System enforces an hourly API cost budget cap — skips remaining markets and logs a cutoff message when the cap is reached
 
 ### Alerts & Surface
 
-- [ ] **NEWS-06**: User receives a Telegram alert when a material news event is detected, containing: market question, news summary, estimated probability direction, and magnitude
+- [x] **NEWS-06**: User receives a Telegram alert when a material news event is detected, containing: market question, news summary, estimated probability direction, and magnitude
 - [ ] **NEWS-07**: User can see the latest news check timestamp and any flagged material events for each open trade in the paper trades dashboard
 
 ### News Action Engine
@@ -65,9 +65,9 @@
 | REEVAL-05 | Phase 31 | Complete |
 | REEVAL-06 | Phase 31 | Complete |
 | REEVAL-07 | Phase 31 | Complete |
-| NEWS-04 | Phase 32 | Pending |
+| NEWS-04 | Phase 32 | Complete |
 | NEWS-05 | Phase 32 | Pending |
-| NEWS-06 | Phase 32 | Pending |
+| NEWS-06 | Phase 32 | Complete |
 | NEWS-07 | Phase 33 | Pending |
 | DASH-02 | Phase 33 | Pending |
 

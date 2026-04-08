@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v3.1
 milestone_name: News Velocity Engine
 status: executing
-stopped_at: Completed 31-02-PLAN.md — execute_reeval_action + Telegram alert + reeval-news CLI + paper-digest --compare-exit
-last_updated: "2026-04-08T16:06:49.564Z"
+stopped_at: Completed 32-01-PLAN.md — news-daemon APScheduler blocking daemon + CLI command
+last_updated: "2026-04-08T16:15:32.375Z"
 last_activity: "2026-04-08 — Plan 30-01 complete: NewsCheckResult + news-check CLI command"
 progress:
   total_phases: 12
   completed_phases: 10
-  total_plans: 14
-  completed_plans: 14
+  total_plans: 16
+  completed_plans: 15
   percent: 25
 ---
 
@@ -48,6 +48,7 @@ Progress: [██░░░░░░░░] 25%
 *Updated after each plan completion*
 | Phase 31-news-action-engine P01 | 15 | 2 tasks | 2 files |
 | Phase 31-news-action-engine P02 | 18 | 2 tasks | 5 files |
+| Phase 32-news-velocity-scheduler P01 | 12 | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -65,6 +66,8 @@ Progress: [██░░░░░░░░] 25%
 - [Phase 31-01]: Bear/Bull agents use Sonnet mini-debate (no Calibrator); synthesis is arithmetic average of two probability estimates
 - [Phase 31-02]: Migration uses SQLAlchemy Inspector (sa_inspect) consistent with existing migrations, not raw sqlite3 conn
 - [Phase 31-02]: send_news_action_alert uses getattr duck-typing on result object to avoid circular import of ReEvalResult
+- [Phase 32-01]: run_daemon fires _run_news_cycle immediately on startup before APScheduler 15-min interval — no cold-start delay
+- [Phase 32-01]: Trading-hours guard is 08:00 inclusive, 22:00 exclusive — daemon stays alive but skips job body outside window
 
 ### Pending Todos
 
@@ -77,7 +80,7 @@ None.
 
 ## Session Continuity
 
-Last session: 2026-04-08T16:03:42.083Z
-Stopped at: Completed 31-02-PLAN.md — execute_reeval_action + Telegram alert + reeval-news CLI + paper-digest --compare-exit
+Last session: 2026-04-08T16:15:23.034Z
+Stopped at: Completed 32-01-PLAN.md — news-daemon APScheduler blocking daemon + CLI command
 Resume file: None
 Next action: `/gsd:plan-phase 31` (News Action Engine — HOLD/ADD/EXIT decisions using NewsCheckResult)
