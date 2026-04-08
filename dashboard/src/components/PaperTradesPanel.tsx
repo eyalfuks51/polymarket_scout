@@ -13,9 +13,9 @@ import {
 import { api } from '../api/client'
 import { fmt } from '../lib/format'
 import { StatCard } from './StatCard'
-import type { PaperTradeOut, DomainStatsOut } from '../types/api'
+import type { PaperTradeOut, DomainStatsOut, WhaleSignalOut } from '../types/api'
 
-function TradeRow({ trade }: { trade: PaperTradeOut }) {
+function TradeRow({ trade, whale }: { trade: PaperTradeOut; whale?: WhaleSignalOut }) {
   const pnlColor =
     trade.pnl === null
       ? 'text-slate-400'
@@ -38,7 +38,7 @@ function TradeRow({ trade }: { trade: PaperTradeOut }) {
       <td className={`py-1 pr-3 text-right font-mono ${pnlColor}`}>
         {trade.pnl !== null ? fmt.usd(trade.pnl) : '—'}
       </td>
-      <td className="py-1 text-right">
+      <td className="py-1 pr-3 text-right">
         <span
           className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
             trade.status === 'open'
@@ -48,6 +48,21 @@ function TradeRow({ trade }: { trade: PaperTradeOut }) {
         >
           {trade.status}
         </span>
+      </td>
+      <td className="py-1 text-right">
+        {trade.status === 'open' && whale ? (
+          <span className={`px-1.5 py-0.5 rounded text-[10px] font-medium ${
+            whale.direction === 'YES'
+              ? 'bg-green-500/20 text-green-400'
+              : whale.direction === 'NO'
+              ? 'bg-red-500/20 text-red-400'
+              : 'bg-slate-600/50 text-slate-400'
+          }`}>
+            {whale.direction ?? '—'} {whale.aligned ? `${Math.max(whale.yes_whale_count, whale.no_whale_count)}w` : ''}
+          </span>
+        ) : (
+          <span className="text-slate-600">—</span>
+        )}
       </td>
     </tr>
   )
@@ -88,6 +103,18 @@ export function PaperTradesPanel() {
     queryFn: () => api.paperTrades(tradeParams),
     refetchInterval: 60_000,
   })
+
+  // Whale signals query — 2-min refresh (whale signals change slowly)
+  const { data: whaleSignals } = useQuery({
+    queryKey: ['paperTradeWhaleSignals'],
+    queryFn: api.paperTradeWhaleSignals,
+    refetchInterval: 120_000,
+  })
+
+  // Build lookup map: condition_id -> WhaleSignalOut
+  const whaleMap = new Map<string, WhaleSignalOut>(
+    (whaleSignals ?? []).map((w) => [w.condition_id, w])
+  )
 
   // Derive unique domain options from per_domain stats for the filter dropdown
   const domainOptions = stats?.per_domain.map((d) => d.domain_label) ?? []
@@ -167,12 +194,13 @@ export function PaperTradesPanel() {
                   <th className="text-right py-1 pr-3 font-normal">Entry</th>
                   <th className="text-right py-1 pr-3 font-normal">Cal.Prob</th>
                   <th className="text-right py-1 pr-3 font-normal">P&L</th>
-                  <th className="text-right py-1 font-normal">Status</th>
+                  <th className="text-right py-1 pr-3 font-normal">Status</th>
+                  <th className="text-right py-1 font-normal">Whales</th>
                 </tr>
               </thead>
               <tbody>
                 {trades.map((t) => (
-                  <TradeRow key={t.id} trade={t} />
+                  <TradeRow key={t.id} trade={t} whale={whaleMap.get(t.condition_id)} />
                 ))}
               </tbody>
             </table>

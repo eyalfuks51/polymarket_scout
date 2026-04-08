@@ -9,6 +9,7 @@ import type {
   TokenUsageOut,
   PaperTradeOut,
   PaperTradesStatsOut,
+  WhaleSignalOut,
 } from '../types/api'
 
 const BASE = '/api'
@@ -77,4 +78,7 @@ export const api = {
 
   paperTradesStats: (): Promise<PaperTradesStatsOut> =>
     fetch(`${BASE}/paper-trades/stats`).then(checkOk).then((r) => r.json()),
+
+  paperTradeWhaleSignals: (): Promise<WhaleSignalOut[]> =>
+    fetch(`${BASE}/paper-trades/whale-signals`).then(checkOk).then((r) => r.json()),
 }

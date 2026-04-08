@@ -175,3 +175,12 @@ export interface PaperTradesStatsOut {
   per_domain: DomainStatsOut[]
   calibration_scatter: CalibrationPointOut[]
 }
+
+export interface WhaleSignalOut {
+  condition_id: string
+  yes_whale_count: number
+  no_whale_count: number
+  direction: string | null   // "YES", "NO", or null
+  total_volume_usd: number
+  aligned: boolean
+}
