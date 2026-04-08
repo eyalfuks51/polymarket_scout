@@ -18,6 +18,53 @@ logger = logging.getLogger(__name__)
 
 TRADING_HOUR_START = 8   # 08:00 local (inclusive)
 TRADING_HOUR_END = 22    # 22:00 local (exclusive)
+HOURLY_SONNET_CAP = 20   # Sonnet calls per hour across all markets in the cycle
+
+
+class BudgetExhausted(Exception):
+    """Raised when the hourly Sonnet call budget is exhausted."""
+
+
+class HourlyCostBudget:
+    """Track Sonnet API calls within the current clock hour.
+
+    Resets automatically when the hour changes. Thread-safe enough for
+    single-threaded async usage (APScheduler fires one job at a time).
+
+    Usage:
+        budget = HourlyCostBudget(cap=HOURLY_SONNET_CAP)
+        budget.charge(1)        # raises BudgetExhausted if over cap
+    """
+
+    def __init__(self, cap: int = HOURLY_SONNET_CAP) -> None:
+        self._cap = cap
+        self._count = 0
+        self._hour = datetime.now().hour   # current clock hour when created
+
+    def _reset_if_new_hour(self) -> None:
+        current_hour = datetime.now().hour
+        if current_hour != self._hour:
+            self._count = 0
+            self._hour = current_hour
+
+    def charge(self, calls: int = 1) -> None:
+        """Record `calls` Sonnet API calls. Raises BudgetExhausted if over cap."""
+        self._reset_if_new_hour()
+        self._count += calls
+        if self._count > self._cap:
+            raise BudgetExhausted(
+                f"Hourly Sonnet cap of {self._cap} calls reached "
+                f"({self._count} used). Skipping remaining markets."
+            )
+
+    @property
+    def used(self) -> int:
+        self._reset_if_new_hour()
+        return self._count
+
+
+# Shared across all cycles within the same daemon process
+_budget = HourlyCostBudget(cap=HOURLY_SONNET_CAP)
 
 
 def _is_trading_hours() -> bool:
