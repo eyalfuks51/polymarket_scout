@@ -1,5 +1,24 @@
 # Milestones
 
+## v3.0 Observability & Operational Maturity (Shipped: 2026-04-08)
+
+**Phases completed:** 2 phases (28-29), 4 plans, 8 tasks
+**Timeline:** 1 day (2026-04-07 → 2026-04-08)
+**Files modified:** 23 | **LOC:** +3,090 / -37
+**Git range:** a1e104e → b3320a9
+
+**Delivered:** Full paper trade observability in the React dashboard plus a live mark-to-market portfolio engine with automatic settlement, daily snapshots, and Telegram digest.
+
+**Key accomplishments:**
+1. FastAPI `/paper-trades` + `/paper-trades/stats` endpoints with domain_label additive migration and computed KPI aggregates (win rate, ROI, Brier score)
+2. React PaperTradesPanel with filterable trade table, 4 KPI cards (win rate / total ROI / total P&L / open count), per-domain breakdown table, and calibration scatter plot (Recharts)
+3. MTM engine (`run_mtm()`): fetches live CLOB midpoints for all open trades, updates `current_price` + `unrealized_pnl`, auto-settles resolved markets with realized P&L
+4. Daily portfolio snapshot recorder: writes balance, unrealized P&L, realized P&L, ROI, win rate after each MTM run
+5. Telegram portfolio digest: `format_portfolio_digest()` + `send_portfolio_digest()` auto-fires after `scout paper-mtm`
+6. `scout paper-digest` CLI: instant read-only console portfolio summary from SQLite (no network calls)
+
+---
+
 ## v2.1 Domain Specialization Engine (Shipped: 2026-04-07)
 
 **Phases completed:** 6 phases (22-27), 9 plans

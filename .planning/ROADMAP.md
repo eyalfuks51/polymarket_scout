@@ -6,7 +6,7 @@
 - ✅ **v1.1 Self-Improving Intelligence & Production Hardening** — Phases 10-13 (shipped 2026-03-30)
 - ✅ **v2.0 Calibrated Fair Value Engine + Multi-Agent Adversarial Debate** — Phases 14-21 (shipped 2026-04-01)
 - ✅ **v2.1 Domain Specialization Engine** — Phases 22-27 (shipped 2026-04-07)
-- 🚧 **v3.0 Observability & Operational Maturity** — Phases 28-29 (in progress)
+- ✅ **v3.0 Observability & Operational Maturity** — Phases 28-29 (shipped 2026-04-08)
 
 ## Architecture Decisions
 
@@ -66,12 +66,15 @@ Phases 22-27 delivered: DomainProfile registry (106 politics slugs), politics ex
 
 </details>
 
-### v3.0 Observability & Operational Maturity (In Progress)
+<details>
+<summary>✅ v3.0 Observability & Operational Maturity (Phases 28-29) — SHIPPED 2026-04-08</summary>
 
-**Milestone Goal:** Make paper trade performance visible in the dashboard and close the v2.0 portfolio lifecycle gap (MTM, settlement, snapshots).
+Phases 28-29 delivered ~3,090 LOC: React paper trade dashboard (KPI cards, domain table, calibration scatter), FastAPI stats endpoints, live MTM engine with auto-settlement, daily portfolio snapshots, Telegram digest, and `scout paper-digest` CLI.
 
 - [x] **Phase 28: Paper Trade Dashboard** — Paper trade performance panel in React dashboard with KPI cards, domain breakdown, and calibration scatter plot (completed 2026-04-07)
 - [x] **Phase 29: v2.0 Portfolio Management** — Mark-to-market engine, settlement, daily snapshots, Telegram digest, and console digest CLI (completed 2026-04-07)
+
+</details>
 
 ## Phase Details
 
@@ -246,38 +249,6 @@ Plans:
 - Add integration tests verifying both wiring paths
 - Minimal change — all underlying functionality already works
 
-### Phase 28: Paper Trade Dashboard
-**Goal**: Users can see v2.0 paper trade performance in the React dashboard with KPI summaries, per-domain breakdown, and calibration visualization
-**Depends on**: Phase 27
-**Requirements**: DASH-01, DASH-02, DASH-03, DASH-04, DASH-05
-**Success Criteria** (what must be TRUE):
-  1. User opens the dashboard and sees all v2.0 paper trades in a table showing P&L, edge at entry, domain, and resolution outcome — no manual data prep needed
-  2. User filters the table by domain and by open/resolved status and sees only matching trades update instantly
-  3. User sees 4 KPI cards at the top of the trades panel: win rate, total ROI, total P&L, and open trade count — all computed from live DB data
-  4. User sees a per-domain performance table with Brier score, win rate, avg edge, and trade count — confirming which domains generate the most edge
-  5. User sees a calibration scatter plot with one dot per resolved trade (predicted probability vs actual outcome) and a diagonal reference line for perfect calibration
-**Plans**: 2 plans
-
-Plans:
-- [ ] 28-01-PLAN.md — FastAPI endpoints for paper trades + KPI summary + per-domain stats
-- [ ] 28-02-PLAN.md — React trades panel: table with filters, KPI cards, domain table, calibration scatter plot
-
-### Phase 29: v2.0 Portfolio Management
-**Goal**: Users have a live mark-to-market portfolio where open trades reflect current CLOB prices, resolved trades are settled automatically, daily snapshots capture portfolio state, and a Telegram digest surfaces the summary on demand
-**Depends on**: Phase 28
-**Requirements**: PORT-01, PORT-02, PORT-03, PORT-04, PORT-05, PORT-06
-**Success Criteria** (what must be TRUE):
-  1. User runs `scout paper-mtm` and all open v2.0 trades immediately show updated `current_price` and `unrealized_pnl` fetched from the live CLOB midpoint
-  2. User runs `scout paper-mtm` and any resolved markets are detected, settled with realized P&L computed, and marked as resolved — no manual step needed
-  3. After each MTM run, a new daily portfolio snapshot row is recorded: balance, unrealized P&L, realized P&L, ROI, win rate
-  4. User receives a Telegram message with the v2.0 paper portfolio summary: open trade count, unrealized P&L, and ROI
-  5. User runs `scout paper-digest` and sees the full portfolio summary printed to the console
-**Plans**: 2 plans
-
-Plans:
-- [ ] 29-01-PLAN.md — MTM engine: CLOB price fetch + unrealized P&L update + settlement + daily snapshot
-- [ ] 29-02-PLAN.md — Telegram digest + scout paper-digest CLI command
-
 ---
 
 ## Progress
@@ -302,11 +273,12 @@ Plans:
 | 25. Category Calibration | v2.1 | 2/2 | Complete | 2026-04-06 |
 | 26. Trade Quality Guards | v2.1 | 1/1 | Complete | 2026-04-07 |
 | 27. Domain-Aware Prompts | v2.1 | 2/2 | Complete | 2026-04-07 |
-| 28. Paper Trade Dashboard | 2/2 | Complete    | 2026-04-07 | - |
-| 29. v2.0 Portfolio Management | 2/2 | Complete    | 2026-04-07 | - |
+| 28. Paper Trade Dashboard | v3.0 | 2/2 | Complete | 2026-04-07 |
+| 29. v2.0 Portfolio Management | v3.0 | 2/2 | Complete | 2026-04-07 |
 
 ---
 
 *Created: 2026-03-31*
 *v2.1 section added: 2026-04-06*
 *v3.0 section added: 2026-04-07*
+*v3.0 shipped: 2026-04-08*

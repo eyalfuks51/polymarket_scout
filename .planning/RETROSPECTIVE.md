@@ -136,6 +136,47 @@
 
 ---
 
+## Milestone: v3.0 — Observability & Operational Maturity
+
+**Shipped:** 2026-04-08
+**Phases:** 2 (28-29) | **Plans:** 4
+
+### What Was Built
+- FastAPI `/paper-trades` + `/paper-trades/stats` endpoints with domain_label additive SQLite migration
+- React PaperTradesPanel: filterable trade table (domain + status), 4 KPI cards, per-domain Brier/win-rate table, calibration scatter plot (Recharts ScatterChart)
+- MTM engine (`run_mtm()`): per-trade try/except for fault isolation, CLOB midpoint fetch, unrealized P&L, auto-settlement of resolved markets
+- Daily portfolio snapshot recorder: balance, unrealized P&L, realized P&L, ROI, win rate per MTM run
+- Telegram portfolio digest auto-fires after `scout paper-mtm`; `scout paper-digest` is read-only SQLite console summary
+
+### What Worked
+- Smallest milestone yet (2 phases, 4 plans, 1 day) — tight scope delivered without bloat
+- Audit-first discipline confirmed: `v3.0-MILESTONE-AUDIT.md` at `tech_debt` status, 11/11 requirements, 4/4 E2E flows — clean baseline for archiving
+- Additive SQLite migration pattern (ALTER TABLE IF NOT EXISTS column) is zero-data-loss and idempotent — established as standard pattern
+- Separation of `paper-digest` (read-only SQLite) from `paper-mtm` (live network + writes) is clean operational boundary
+- per-trade try/except in run_mtm() maximizes coverage per run even when individual CLOB fetches fail
+
+### What Was Inefficient
+- PaperTradeOut.status computed via helper (not DB column) — required manual model construction instead of direct Pydantic serialization; workaround for SQLAlchemy ORM limitations
+- Two separate React Query hooks in PaperTradesPanel (filtered trades + unfiltered stats) — documented as intentional but adds subscription complexity
+- `current_price`/`unrealized_pnl` written to DB by MTM engine but not surfaced in PaperTradeOut API response — open trades show "—" for live P&L in dashboard (DASH-01 scoping gap)
+
+### Patterns Established
+- Two-hook React Query pattern: separate hooks for filtered display data vs aggregate stats — avoids stats flickering on filter changes
+- Read-only CLI (paper-digest) vs write CLI (paper-mtm) split: operational clarity, safer for cron/automation
+- Additive migration with process-level sentinel: zero overhead per request, zero data loss on column addition
+
+### Key Lessons
+1. Scope gaps discovered at audit time (DASH-01 live MTM display) should feed directly into next milestone's REQUIREMENTS.md — don't lose them in tech debt comments
+2. MTM per-trade isolation (try/except) is mandatory for robustness — CLOB endpoints are flaky, and one bad market should never abort the entire run
+3. Recharts ScatterChart with direct dataKey mapping requires upstream DTO shape to match exactly — design API response shape with the chart consumer in mind
+
+### Cost Observations
+- Model mix: ~70% sonnet (GSD orchestration + React), ~25% opus (planning), ~5% haiku
+- Sessions: 2 sessions over 1 day
+- Notable: Full-stack feature (API + DB + React + Telegram + CLI) in 4 plans — most efficient full-stack delivery yet
+
+---
+
 ## Cross-Milestone Trends
 
 ### Process Evolution
@@ -146,6 +187,7 @@
 | v1.1 | 4 | 5 | ~12 min | Production hardening — TDD + precise plans halved plan time |
 | v2.0 | 8 | 13 | ~15 min | Fair value engine + adversarial debate — complex multi-agent architecture |
 | v2.1 | 6 | 9 | ~15 min | Domain specialization — opt-in injection pattern, 2 bonus phases delivered |
+| v3.0 | 2 | 4 | ~20 min | Observability — full-stack (API+React+MTM+Telegram) in smallest milestone yet |
 
 ### Top Lessons (Verified Across Milestones)
 
