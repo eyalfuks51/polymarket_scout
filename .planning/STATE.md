@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v3.1
 milestone_name: News Velocity Engine
 status: executing
-stopped_at: "Completed 34-01-PLAN.md — whale signal integration: WhaleSignalResult + reeval prompt injection + whale-check CLI"
-last_updated: "2026-04-08T18:16:15.305Z"
+stopped_at: Completed 34-02-PLAN.md — whale signals surfaced in FastAPI + React dashboard PaperTradesPanel
+last_updated: "2026-04-08T20:44:09.286Z"
 last_activity: "2026-04-08 — Plan 30-01 complete: NewsCheckResult + news-check CLI command"
 progress:
   total_phases: 13
-  completed_phases: 11
+  completed_phases: 12
   total_plans: 18
-  completed_plans: 17
+  completed_plans: 18
   percent: 25
 ---
 
@@ -51,6 +51,7 @@ Progress: [██░░░░░░░░] 25%
 | Phase 32-news-velocity-scheduler P01 | 12 | 2 tasks | 2 files |
 | Phase 32-news-velocity-scheduler P02 | 8 | 2 tasks | 2 files |
 | Phase 34-whale-signal-integration P01 | 20 | 2 tasks | 4 files |
+| Phase 34-whale-signal-integration P02 | 20 | 3 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -75,6 +76,8 @@ Progress: [██░░░░░░░░] 25%
 - [Phase 34-01]: WhaleSignalResult is a separate dataclass from WhaleSignal — adds lookback_hours field and is the public contract for the news pipeline (not tied to DB persistence)
 - [Phase 34-01]: Zero-signal fallback on httpx.HTTPError + broad Exception: news cycle must never fail due to whale API outage
 - [Phase 34-01]: TYPE_CHECKING guard for WhaleSignalResult in news_reeval.py prevents circular import at runtime; no Sonnet budget charge for whale httpx call
+- [Phase 34-02]: asyncio.run() inside sync FastAPI route for whale fan-out — consistent with existing scan pipeline pattern
+- [Phase 34-02]: Whale badge shows direction + dominant count only when aligned=true — unaligned signals show direction only, reduces noise
 
 ### Pending Todos
 
@@ -91,7 +94,7 @@ None.
 
 ## Session Continuity
 
-Last session: 2026-04-08T18:16:15.302Z
-Stopped at: Completed 34-01-PLAN.md — whale signal integration: WhaleSignalResult + reeval prompt injection + whale-check CLI
+Last session: 2026-04-08T20:44:09.284Z
+Stopped at: Completed 34-02-PLAN.md — whale signals surfaced in FastAPI + React dashboard PaperTradesPanel
 Resume file: None
 Next action: `/gsd:plan-phase 31` (News Action Engine — HOLD/ADD/EXIT decisions using NewsCheckResult)

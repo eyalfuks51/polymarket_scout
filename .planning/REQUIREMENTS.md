@@ -41,7 +41,7 @@
 - [x] **WHALE-02**: The news re-evaluation Bear/Bull user prompt includes a Whale Signal section (direction, counts, volume) for material trades when whale data is available
 - [x] **WHALE-03**: The news daemon automatically fetches whale signals for material trades during each cycle and passes them to reeval_on_news() as context
 - [x] **WHALE-04**: `scout/whale_signals.py` module provides `get_whale_signal_for_trade()` — network failures return a zero-signal result without raising exceptions
-- [ ] **WHALE-05**: User can see whale signal direction badge and count for each open trade in the paper trades dashboard panel
+- [x] **WHALE-05**: User can see whale signal direction badge and count for each open trade in the paper trades dashboard panel
 
 ## Future Requirements (Deferred)
 
@@ -82,7 +82,7 @@
 | WHALE-02 | Phase 34 | Complete |
 | WHALE-03 | Phase 34 | Complete |
 | WHALE-04 | Phase 34 | Complete |
-| WHALE-05 | Phase 34 | Pending |
+| WHALE-05 | Phase 34 | Complete |
 
 **Coverage:**
 - v3.1 requirements: 20 total (15 original + 5 whale)
