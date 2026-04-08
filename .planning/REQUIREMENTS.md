@@ -21,6 +21,16 @@
 - [ ] **NEWS-06**: User receives a Telegram alert when a material news event is detected, containing: market question, news summary, estimated probability direction, and magnitude
 - [ ] **NEWS-07**: User can see the latest news check timestamp and any flagged material events for each open trade in the paper trades dashboard
 
+### News Action Engine
+
+- [ ] **REEVAL-01**: User can run `scout reeval-news <market_id>` to manually trigger a news-based re-evaluation for a specific open trade
+- [ ] **REEVAL-02**: System re-computes fair value using news summary as context with a Bear/Bull mini-debate (no Calibrator) and produces a `ReEvalResult(original_fair_value, updated_fair_value, delta_pp, action, reasoning)`
+- [ ] **REEVAL-03**: System determines action based on thresholds: ADD if delta_pp > +5pp toward position; EXIT if delta_pp > +5pp against position or spread < 3pp (edge gone); HOLD otherwise
+- [ ] **REEVAL-04**: When action is ADD, system logs a new paper trade at current market price
+- [ ] **REEVAL-05**: When action is EXIT, system marks the trade as `early_exit` with `exit_reason` (news_stop_loss | news_take_profit) and computes realized P&L
+- [ ] **REEVAL-06**: User receives Telegram alert for ADD or EXIT actions containing: market question, original fair value, updated fair value, delta, action, and reasoning
+- [ ] **REEVAL-07**: User can compare average P&L of early-exit trades vs hold-to-resolution trades (accessible via CLI or dashboard)
+
 ### Dashboard Fix
 
 - [ ] **DASH-02**: User can see live `current_price` and `unrealized_pnl` for open paper trades in the dashboard (closes v3.0 DASH-01 scoping gap where open trades showed "—" for live P&L)
@@ -48,17 +58,24 @@
 | NEWS-01 | Phase 30 | Pending |
 | NEWS-02 | Phase 30 | Pending |
 | NEWS-03 | Phase 30 | Pending |
-| NEWS-04 | Phase 31 | Pending |
-| NEWS-05 | Phase 31 | Pending |
-| NEWS-06 | Phase 31 | Pending |
-| NEWS-07 | Phase 32 | Pending |
-| DASH-02 | Phase 32 | Pending |
+| REEVAL-01 | Phase 31 | Pending |
+| REEVAL-02 | Phase 31 | Pending |
+| REEVAL-03 | Phase 31 | Pending |
+| REEVAL-04 | Phase 31 | Pending |
+| REEVAL-05 | Phase 31 | Pending |
+| REEVAL-06 | Phase 31 | Pending |
+| REEVAL-07 | Phase 31 | Pending |
+| NEWS-04 | Phase 32 | Pending |
+| NEWS-05 | Phase 32 | Pending |
+| NEWS-06 | Phase 32 | Pending |
+| NEWS-07 | Phase 33 | Pending |
+| DASH-02 | Phase 33 | Pending |
 
 **Coverage:**
-- v3.1 requirements: 8 total
-- Mapped to phases: 8
+- v3.1 requirements: 15 total
+- Mapped to phases: 15
 - Unmapped: 0 ✓
 
 ---
 *Requirements defined: 2026-04-08*
-*Last updated: 2026-04-08 after initial definition*
+*Last updated: 2026-04-08 — traceability confirmed after roadmap creation*

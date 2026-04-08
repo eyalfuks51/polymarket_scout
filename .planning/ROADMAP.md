@@ -1,4 +1,4 @@
-# Roadmap: Polymarket Scout v2.0
+# Roadmap: Polymarket Scout v3.1
 
 ## Milestones
 
@@ -7,6 +7,7 @@
 - ✅ **v2.0 Calibrated Fair Value Engine + Multi-Agent Adversarial Debate** — Phases 14-21 (shipped 2026-04-01)
 - ✅ **v2.1 Domain Specialization Engine** — Phases 22-27 (shipped 2026-04-07)
 - ✅ **v3.0 Observability & Operational Maturity** — Phases 28-29 (shipped 2026-04-08)
+- 🚧 **v3.1 News Velocity Engine** — Phases 30-33 (in progress)
 
 ## Architecture Decisions
 
@@ -75,6 +76,17 @@ Phases 28-29 delivered ~3,090 LOC: React paper trade dashboard (KPI cards, domai
 - [x] **Phase 29: v2.0 Portfolio Management** — Mark-to-market engine, settlement, daily snapshots, Telegram digest, and console digest CLI (completed 2026-04-07)
 
 </details>
+
+### 🚧 v3.1 News Velocity Engine (In Progress)
+
+**Milestone Goal:** React to breaking news in real-time by monitoring open paper trades for material probability-shifting events, taking informed actions (HOLD/ADD/EXIT), and surfacing everything in the dashboard.
+
+- [ ] **Phase 30: News Check Engine** — Core news detection: Claude web search per open trade, Sonnet materiality assessment (>5pp threshold), `scout news-check` CLI
+- [ ] **Phase 31: News Action Engine** — Re-evaluation on news: Bear/Bull mini-debate, HOLD/ADD/EXIT thresholds, ADD/EXIT execution, Telegram alerts, early-exit P&L tracking
+- [ ] **Phase 32: News Velocity Scheduler** — APScheduler 15-min daemon (08:00-22:00), hourly cost cap enforcement, auto news-check + reeval pipeline
+- [ ] **Phase 33: News & Live P&L Dashboard** — DB schema for news events, FastAPI extensions, live current_price/unrealized_pnl in API response, React dashboard integration
+
+---
 
 ## Phase Details
 
@@ -249,11 +261,72 @@ Plans:
 - Add integration tests verifying both wiring paths
 - Minimal change — all underlying functionality already works
 
+### Phase 30: News Check Engine
+**Goal**: User can run `scout news-check` and see materiality assessments for all open paper trades
+**Depends on**: Phase 29 (paper trading infrastructure)
+**Requirements**: NEWS-01, NEWS-02, NEWS-03
+**Success Criteria** (what must be TRUE):
+  1. User can run `scout news-check` and see a per-trade summary: market question, news found, materiality verdict (material / not material), and estimated probability direction + magnitude for flagged events
+  2. Claude Sonnet performs a web search for each open trade's market topic and returns recent news articles relevant to the market question
+  3. News events estimated to shift market probability by >5pp are flagged as material; routine or non-relevant news produces a "not material" verdict without raising an alert
+  4. Running `scout news-check` on a portfolio with zero open trades exits cleanly with a "no open trades" message
+**Plans**: 1 plan
+
+Plans:
+- [ ] 30-01-PLAN.md — `scout/news_checker.py`: `NewsCheckResult` dataclass, `check_news_for_trade()` using Claude Sonnet with web search, materiality threshold (>5pp), `scout news-check` CLI
+
+### Phase 31: News Action Engine
+**Goal**: System takes informed actions (HOLD/ADD/EXIT) when news materially shifts a position's fair value
+**Depends on**: Phase 30
+**Requirements**: REEVAL-01, REEVAL-02, REEVAL-03, REEVAL-04, REEVAL-05, REEVAL-06, REEVAL-07
+**Success Criteria** (what must be TRUE):
+  1. User can run `scout reeval-news <market_id>` to manually trigger a news-based re-evaluation and receive a `ReEvalResult` with original_fair_value, updated_fair_value, delta_pp, action, and reasoning
+  2. System produces a HOLD/ADD/EXIT action deterministically: ADD when delta_pp > +5pp toward position, EXIT when delta_pp > +5pp against position or spread < 3pp, HOLD otherwise
+  3. When action is ADD, system logs a new paper trade at current market price
+  4. When action is EXIT, system marks the trade as early_exit with exit_reason (news_stop_loss | news_take_profit) and computes realized P&L
+  5. User receives a Telegram alert for ADD or EXIT actions containing: market question, original fair value, updated fair value, delta, action, and reasoning
+  6. User can compare average P&L of early-exit trades vs hold-to-resolution trades via CLI
+**Plans**: 2 plans
+
+Plans:
+- [ ] 31-01-PLAN.md — `scout/news_reeval.py`: `ReEvalResult` dataclass, `reeval_on_news(market_id, news_summary)` with Bear/Bull mini-debate (no Calibrator), HOLD/ADD/EXIT thresholds (+5pp toward=ADD, +5pp against or spread<3pp=EXIT)
+- [ ] 31-02-PLAN.md — ADD action (log new paper trade at current price) + EXIT action (early_exit tag, exit_reason, realized P&L) + Telegram ADD/EXIT alerts + `scout reeval-news <market_id>` CLI + early-exit vs hold-to-resolution P&L tracking
+
+### Phase 32: News Velocity Scheduler
+**Goal**: News detection and re-evaluation run automatically every 15 min during trading hours with cost controls
+**Depends on**: Phase 31
+**Requirements**: NEWS-04, NEWS-05, NEWS-06
+**Success Criteria** (what must be TRUE):
+  1. User can start `scout news-daemon` and have news checks fire automatically every 15 minutes between 08:00 and 22:00 local time; no checks fire outside those hours
+  2. Daemon automatically calls news_checker then news_reeval for each material event detected — no manual intervention needed
+  3. When the hourly API cost cap is reached mid-run, the system skips remaining markets, logs a cutoff message to the console, and sends no partial Telegram alert
+  4. Stopping the daemon (Ctrl-C or process kill) exits cleanly without leaving orphaned scheduler jobs
+**Plans**: 2 plans
+
+Plans:
+- [ ] 32-01-PLAN.md — APScheduler daemon: `scout news-daemon` CLI, 15-min job, 08:00-22:00 window guard, calls news_checker then news_reeval for each material event
+- [ ] 32-02-PLAN.md — Hourly cost budget cap: track Sonnet calls per hour, skip remaining markets + log cutoff when cap reached
+
+### Phase 33: News & Live P&L Dashboard
+**Goal**: Dashboard shows news event history and live P&L for every open trade
+**Depends on**: Phase 32
+**Requirements**: NEWS-07, DASH-02
+**Success Criteria** (what must be TRUE):
+  1. Each open trade row in the dashboard shows the timestamp of the most recent news check and a count of flagged material events
+  2. User can expand or view details of flagged news events (market question, summary, direction, magnitude) directly in the dashboard
+  3. Open trade rows display a live `current_price` and `unrealized_pnl` value (not "—") sourced from the MTM engine data already stored in SQLite
+  4. Resolved and non-open trades are unaffected — live P&L columns show "—" only for trades with no MTM data
+**Plans**: 2 plans
+
+Plans:
+- [ ] 33-01-PLAN.md — DB schema for `news_check_results` table + FastAPI endpoint extensions (news events per trade) + add `current_price`/`unrealized_pnl` to `PaperTradeOut` API response
+- [ ] 33-02-PLAN.md — React dashboard: news check timestamp + flagged event count per open trade row, expandable event details, live current_price/unrealized_pnl columns
+
 ---
 
 ## Progress
 
-**Execution Order:** 14 → 15 → 16 → 17 → 18 → 19 → 20 → 21 → 22 → 23 → 24 → 25 → 26 → 27 → 28 → 29
+**Execution Order:** 14 → 15 → 16 → 17 → 18 → 19 → 20 → 21 → 22 → 23 → 24 → 25 → 26 → 27 → 28 → 29 → 30 → 31 → 32 → 33
 
 | Phase | Milestone | Plans Complete | Status | Completed |
 |-------|-----------|----------------|--------|-----------|
@@ -275,6 +348,10 @@ Plans:
 | 27. Domain-Aware Prompts | v2.1 | 2/2 | Complete | 2026-04-07 |
 | 28. Paper Trade Dashboard | v3.0 | 2/2 | Complete | 2026-04-07 |
 | 29. v2.0 Portfolio Management | v3.0 | 2/2 | Complete | 2026-04-07 |
+| 30. News Check Engine | v3.1 | 0/1 | Not started | - |
+| 31. News Action Engine | v3.1 | 0/2 | Not started | - |
+| 32. News Velocity Scheduler | v3.1 | 0/2 | Not started | - |
+| 33. News & Live P&L Dashboard | v3.1 | 0/2 | Not started | - |
 
 ---
 
@@ -282,3 +359,5 @@ Plans:
 *v2.1 section added: 2026-04-06*
 *v3.0 section added: 2026-04-07*
 *v3.0 shipped: 2026-04-08*
+*v3.1 section added: 2026-04-08*
+*v3.1 expanded to 4 phases (30-33): 2026-04-08*
