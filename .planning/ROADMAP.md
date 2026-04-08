@@ -83,7 +83,7 @@ Phases 28-29 delivered ~3,090 LOC: React paper trade dashboard (KPI cards, domai
 
 - [x] **Phase 30: News Check Engine** — Core news detection: Claude web search per open trade, Sonnet materiality assessment (>5pp threshold), `scout news-check` CLI (completed 2026-04-08)
 - [x] **Phase 31: News Action Engine** — Re-evaluation on news: Bear/Bull mini-debate, HOLD/ADD/EXIT thresholds, ADD/EXIT execution, Telegram alerts, early-exit P&L tracking (completed 2026-04-08)
-- [ ] **Phase 32: News Velocity Scheduler** — APScheduler 15-min daemon (08:00-22:00), hourly cost cap enforcement, auto news-check + reeval pipeline
+- [x] **Phase 32: News Velocity Scheduler** — APScheduler 15-min daemon (08:00-22:00), hourly cost cap enforcement, auto news-check + reeval pipeline (completed 2026-04-08)
 - [ ] **Phase 33: News & Live P&L Dashboard** — DB schema for news events, FastAPI extensions, live current_price/unrealized_pnl in API response, React dashboard integration
 
 ---
@@ -350,7 +350,7 @@ Plans:
 | 29. v2.0 Portfolio Management | v3.0 | 2/2 | Complete | 2026-04-07 |
 | 30. News Check Engine | 1/1 | Complete    | 2026-04-08 | - |
 | 31. News Action Engine | 2/2 | Complete    | 2026-04-08 | - |
-| 32. News Velocity Scheduler | 1/2 | In Progress|  | - |
+| 32. News Velocity Scheduler | 2/2 | Complete   | 2026-04-08 | - |
 | 33. News & Live P&L Dashboard | v3.1 | 0/2 | Not started | - |
 
 ---

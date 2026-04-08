@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v3.1
 milestone_name: News Velocity Engine
 status: executing
-stopped_at: Completed 32-01-PLAN.md — news-daemon APScheduler blocking daemon + CLI command
-last_updated: "2026-04-08T16:15:32.375Z"
+stopped_at: Completed 32-02-PLAN.md — HourlyCostBudget cost cap + _run_news_cycle_async budget enforcement
+last_updated: "2026-04-08T16:19:15.172Z"
 last_activity: "2026-04-08 — Plan 30-01 complete: NewsCheckResult + news-check CLI command"
 progress:
   total_phases: 12
-  completed_phases: 10
+  completed_phases: 11
   total_plans: 16
-  completed_plans: 15
+  completed_plans: 16
   percent: 25
 ---
 
@@ -49,6 +49,7 @@ Progress: [██░░░░░░░░] 25%
 | Phase 31-news-action-engine P01 | 15 | 2 tasks | 2 files |
 | Phase 31-news-action-engine P02 | 18 | 2 tasks | 5 files |
 | Phase 32-news-velocity-scheduler P01 | 12 | 2 tasks | 2 files |
+| Phase 32-news-velocity-scheduler P02 | 8 | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -68,6 +69,8 @@ Progress: [██░░░░░░░░] 25%
 - [Phase 31-02]: send_news_action_alert uses getattr duck-typing on result object to avoid circular import of ReEvalResult
 - [Phase 32-01]: run_daemon fires _run_news_cycle immediately on startup before APScheduler 15-min interval — no cold-start delay
 - [Phase 32-01]: Trading-hours guard is 08:00 inclusive, 22:00 exclusive — daemon stays alive but skips job body outside window
+- [Phase 32-02]: BudgetExhausted breaks per-trade loop in _run_news_cycle_async — per-trade iteration enables mid-loop abort; charge(1) before news check and charge(2) before reeval guarantees no partial Telegram alerts
+- [Phase 32-02]: _budget is module-level singleton (not per-cycle) — correctly accumulates calls across multiple 15-min APScheduler firings within same hour
 
 ### Pending Todos
 
@@ -80,7 +83,7 @@ None.
 
 ## Session Continuity
 
-Last session: 2026-04-08T16:15:23.034Z
-Stopped at: Completed 32-01-PLAN.md — news-daemon APScheduler blocking daemon + CLI command
+Last session: 2026-04-08T16:19:15.169Z
+Stopped at: Completed 32-02-PLAN.md — HourlyCostBudget cost cap + _run_news_cycle_async budget enforcement
 Resume file: None
 Next action: `/gsd:plan-phase 31` (News Action Engine — HOLD/ADD/EXIT decisions using NewsCheckResult)
