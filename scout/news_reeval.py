@@ -10,12 +10,10 @@ import shutil
 import subprocess
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import TYPE_CHECKING
+from sqlalchemy.orm import Session
 
 from scout.news_checker import _extract_json
-
-if TYPE_CHECKING:
-    from scout.db.models import PaperTradeLogRow
+from scout.db.models import PaperTradeLogRow
 
 logger = logging.getLogger("scout.news_reeval")
 
@@ -367,3 +365,110 @@ async def reeval_on_news(trade: "PaperTradeLogRow", news_summary: str) -> ReEval
         exit_reason=exit_reason,
         checked_at=datetime.now(timezone.utc),
     )
+
+
+# ---------------------------------------------------------------------------
+# execute_reeval_action — DB writes for ADD and EXIT actions
+# ---------------------------------------------------------------------------
+
+
+async def execute_reeval_action(
+    result: ReEvalResult,
+    session: Session,
+) -> None:
+    """Execute the action prescribed by a ReEvalResult: ADD or EXIT.
+
+    HOLD: no DB writes.
+    ADD: insert a new PaperTradeLogRow at the current market price, same side as original.
+    EXIT: mark the existing open trade as early_exit, set exit_reason, compute realized P&L.
+
+    Args:
+        result: ReEvalResult from reeval_on_news().
+        session: SQLAlchemy Session (caller commits).
+    """
+    from scout.paper_trader import BANKROLL  # noqa: PLC0415
+
+    if result.action == "HOLD":
+        logger.info(
+            "execute_reeval_action: HOLD — no DB writes for %s", result.condition_id
+        )
+        return
+
+    # Find the open trade
+    existing = (
+        session.query(PaperTradeLogRow)
+        .filter(
+            PaperTradeLogRow.condition_id == result.condition_id,
+            PaperTradeLogRow.actual_outcome.is_(None),
+        )
+        .first()
+    )
+
+    if result.action == "ADD":
+        if existing is None:
+            logger.warning(
+                "execute_reeval_action: ADD but no open trade found for %s",
+                result.condition_id,
+            )
+            return
+        # Current price: use current_price from existing row, fall back to market_price_at_signal
+        entry_price = existing.current_price or existing.market_price_at_signal
+        # Stake: quarter-Kelly on updated edge
+        updated_edge = result.updated_fair_value - entry_price
+        raw_stake = BANKROLL * 0.25 * abs(updated_edge)
+        stake = min(raw_stake, BANKROLL * 0.05)
+        new_trade = PaperTradeLogRow(
+            condition_id=result.condition_id,
+            market_question=result.market_question,
+            side=result.side,
+            market_price_at_signal=entry_price,
+            fair_value_phase1=result.updated_fair_value,
+            calibrated_prob_phase2=result.updated_fair_value,  # no Calibrator in mini-debate
+            confidence="MEDIUM",                               # mini-debate has no confidence tier
+            recommendation=f"BUY_{result.side}",
+            edge=updated_edge,
+            quarter_kelly_stake=stake,
+            domain_label=existing.domain_label,
+            resolution_date=existing.resolution_date,
+        )
+        session.add(new_trade)
+        session.flush()
+        logger.info(
+            "execute_reeval_action: ADD new paper trade for %s @ %.3f",
+            result.condition_id,
+            entry_price,
+        )
+
+    elif result.action == "EXIT":
+        if existing is None:
+            logger.warning(
+                "execute_reeval_action: EXIT but no open trade found for %s",
+                result.condition_id,
+            )
+            return
+        exit_price = existing.current_price or existing.market_price_at_signal
+        entry_price = existing.market_price_at_signal
+        stake = existing.quarter_kelly_stake
+        # P&L: computed from price movement relative to entry
+        # YES position: profit when price rises
+        # NO position: profit when price falls (negated price movement)
+        if existing.side == "YES":
+            pnl = stake * (exit_price / entry_price - 1.0)
+        else:
+            pnl = stake * (1.0 - exit_price / entry_price)
+
+        existing.early_exit = True
+        existing.exit_reason = result.exit_reason or "news_stop_loss"
+        existing.exit_price = exit_price
+        existing.actual_outcome = (
+            existing.side if pnl >= 0 else ("NO" if existing.side == "YES" else "YES")
+        )
+        existing.pnl = pnl
+        existing.resolved_at = datetime.now(timezone.utc)
+        logger.info(
+            "execute_reeval_action: EXIT %s @ %.3f, pnl=$%.2f, reason=%s",
+            result.condition_id,
+            exit_price,
+            pnl,
+            existing.exit_reason,
+        )

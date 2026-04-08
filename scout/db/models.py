@@ -212,6 +212,10 @@ class PaperTradeLogRow(Base):
     resolved_at: Mapped[datetime.datetime | None] = mapped_column(DateTime, nullable=True)
     current_price: Mapped[float | None] = mapped_column(Float, nullable=True)
     unrealized_pnl: Mapped[float | None] = mapped_column(Float, nullable=True)
+    # Early-exit columns (nullable for backwards compatibility with existing rows)
+    early_exit: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=None)
+    exit_reason: Mapped[str | None] = mapped_column(String, nullable=True, default=None)
+    exit_price: Mapped[float | None] = mapped_column(Float, nullable=True, default=None)
 
 
 class PositionReevalRow(Base):

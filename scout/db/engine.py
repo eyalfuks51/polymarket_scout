@@ -87,6 +87,26 @@ def _migrate_paper_trade_logs_mtm(conn) -> None:  # noqa: ANN001
         logger.info("Migrated paper_trade_logs: added unrealized_pnl column")
 
 
+def _migrate_paper_trade_logs_early_exit(conn) -> None:  # noqa: ANN001
+    """Add early_exit, exit_reason, exit_price columns to paper_trade_logs if missing.
+
+    These columns support news-driven early-exit tracking introduced in Phase 31.
+    SQLAlchemy create_all does not add columns to existing tables, so this
+    migration handles databases created before early-exit support was introduced.
+    """
+    inspector = sa_inspect(conn)
+    cols = [c["name"] for c in inspector.get_columns("paper_trade_logs")]
+    if "early_exit" not in cols:
+        conn.execute(text("ALTER TABLE paper_trade_logs ADD COLUMN early_exit BOOLEAN"))
+        logger.info("Migrated paper_trade_logs: added early_exit column")
+    if "exit_reason" not in cols:
+        conn.execute(text("ALTER TABLE paper_trade_logs ADD COLUMN exit_reason VARCHAR"))
+        logger.info("Migrated paper_trade_logs: added exit_reason column")
+    if "exit_price" not in cols:
+        conn.execute(text("ALTER TABLE paper_trade_logs ADD COLUMN exit_price REAL"))
+        logger.info("Migrated paper_trade_logs: added exit_price column")
+
+
 def _run_migrations(engine: Engine) -> None:
     """Run all additive migrations once per process lifetime.
 
@@ -99,6 +119,7 @@ def _run_migrations(engine: Engine) -> None:
     with engine.connect() as conn:
         _migrate_paper_trade_logs(conn)
         _migrate_paper_trade_logs_mtm(conn)
+        _migrate_paper_trade_logs_early_exit(conn)
         conn.commit()
     _migrations_applied = True
 
