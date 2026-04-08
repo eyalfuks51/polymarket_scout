@@ -82,27 +82,41 @@ def _run_news_cycle() -> None:
 
 
 async def _run_news_cycle_async() -> None:
-    """Async body: check all open trades, reeval material ones."""
-    from scout.news_checker import check_all_open_trades  # noqa: PLC0415
+    """Async body: check all open trades, reeval material ones.
+
+    Enforces HOURLY_SONNET_CAP via the module-level _budget singleton.
+    When the cap is hit mid-cycle, remaining markets are skipped and a
+    warning is logged. The budget resets automatically on the next hour boundary.
+    """
+    from scout.news_checker import check_news_for_trade  # noqa: PLC0415
     from scout.news_reeval import reeval_on_news, execute_reeval_action  # noqa: PLC0415
     from scout.notifications.telegram import TelegramNotifier  # noqa: PLC0415
     from scout.paper_trader import get_pending_trades  # noqa: PLC0415
 
     with get_session() as session:
+        trades = get_pending_trades(session)
         now_str = datetime.now().strftime("%H:%M:%S")
-        results = await check_all_open_trades(session)
-        material = [r for r in results if r.is_material]
-        logger.info("[%s] Checked %d trade(s) — %d material", now_str, len(results), len(material))
+        logger.info("[%s] Starting news cycle — %d open trade(s)", now_str, len(trades))
+        material_count = 0
 
-        for news_result in material:
-            # Look up the trade row for reeval
-            trades = get_pending_trades(session)
-            trade = next((t for t in trades if t.condition_id == news_result.condition_id), None)
-            if trade is None:
-                logger.warning("Trade %s not found — skipping reeval", news_result.condition_id)
-                continue
-
+        for i, trade in enumerate(trades):
             try:
+                _budget.charge(1)                          # news check = 1 Sonnet call
+                news_result = await check_news_for_trade(trade)
+
+                if not news_result.is_material:
+                    continue
+
+                material_count += 1
+                logger.info(
+                    "  [%s] material — %s (%.1fpp %s)",
+                    trade.condition_id[:12],
+                    news_result.summary[:60],
+                    news_result.estimated_shift_pp,
+                    news_result.direction or "",
+                )
+
+                _budget.charge(2)                          # reeval Bear+Bull = 2 Sonnet calls
                 reeval_result = await reeval_on_news(trade, news_result.summary)
                 logger.info(
                     "  [%s] action=%s delta=%.1fpp",
@@ -113,8 +127,17 @@ async def _run_news_cycle_async() -> None:
                 await execute_reeval_action(session, reeval_result)
                 notifier = TelegramNotifier()
                 await notifier.send_news_action_alert(reeval_result)
+
+            except BudgetExhausted as exc:
+                skipped = len(trades) - i
+                logger.warning(
+                    "COST CAP: %s — %d market(s) skipped this cycle.", exc, skipped
+                )
+                break
             except Exception as exc:
-                logger.error("Reeval failed for %s: %s", news_result.condition_id, exc)
+                logger.error("Error processing trade %s: %s", trade.condition_id, exc)
+
+        logger.info("[%s] Cycle complete — %d material event(s) processed", now_str, material_count)
 
 
 def run_daemon() -> None:
