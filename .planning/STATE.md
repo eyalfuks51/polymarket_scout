@@ -2,15 +2,15 @@
 gsd_state_version: 1.0
 milestone: v3.1
 milestone_name: News Velocity Engine
-status: in_progress
-stopped_at: Completed 30-01-PLAN.md — News Check Engine core module and CLI command
-last_updated: "2026-04-08T16:02:00.000Z"
-last_activity: 2026-04-08 — Phase 30 Plan 01 complete: NewsCheckResult + check_news_for_trade + news-check CLI
+status: executing
+stopped_at: Completed 30-01-PLAN.md — News Check Engine module and CLI command shipped
+last_updated: "2026-04-08T15:45:23.431Z"
+last_activity: "2026-04-08 — Plan 30-01 complete: NewsCheckResult + news-check CLI command"
 progress:
-  total_phases: 4
-  completed_phases: 0
-  total_plans: 4
-  completed_plans: 1
+  total_phases: 12
+  completed_phases: 9
+  total_plans: 12
+  completed_plans: 12
   percent: 25
 ---
 
