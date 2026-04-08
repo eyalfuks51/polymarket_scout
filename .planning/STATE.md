@@ -2,16 +2,16 @@
 gsd_state_version: 1.0
 milestone: v3.1
 milestone_name: News Velocity Engine
-status: ready_to_plan
-stopped_at: Roadmap revised — Phase 30 ready to plan (4-phase structure: 30-33)
-last_updated: "2026-04-08T16:30:00.000Z"
-last_activity: 2026-04-08 — v3.1 roadmap expanded to 4 phases (30-33)
+status: in_progress
+stopped_at: Completed 30-01-PLAN.md — News Check Engine core module and CLI command
+last_updated: "2026-04-08T16:02:00.000Z"
+last_activity: 2026-04-08 — Phase 30 Plan 01 complete: NewsCheckResult + check_news_for_trade + news-check CLI
 progress:
   total_phases: 4
   completed_phases: 0
-  total_plans: 0
-  completed_plans: 0
-  percent: 0
+  total_plans: 4
+  completed_plans: 1
+  percent: 25
 ---
 
 # Project State
@@ -26,24 +26,24 @@ See: .planning/PROJECT.md (updated 2026-04-08)
 ## Current Position
 
 Phase: 30 of 33 (News Check Engine)
-Plan: —
-Status: Ready to plan
-Last activity: 2026-04-08 — v3.1 roadmap expanded to 4 phases (30-33)
+Plan: 01 complete, ready for Plan 02 (if exists) or Phase 31
+Status: In progress
+Last activity: 2026-04-08 — Plan 30-01 complete: NewsCheckResult + news-check CLI command
 
-Progress: [░░░░░░░░░░] 0%
+Progress: [██░░░░░░░░] 25%
 
 ## Performance Metrics
 
 **Velocity:**
-- Total plans completed: 0 (v3.1)
-- Average duration: —
-- Total execution time: —
+- Total plans completed: 1 (v3.1)
+- Average duration: 25 min
+- Total execution time: 25 min
 
 **By Phase:**
 
 | Phase | Plans | Total | Avg/Plan |
 |-------|-------|-------|----------|
-| - | - | - | - |
+| 30-news-check-engine | 1 | 25 min | 25 min |
 
 *Updated after each plan completion*
 
@@ -51,6 +51,8 @@ Progress: [░░░░░░░░░░] 0%
 
 ### Decisions
 
+- [Phase 30-01]: Materiality threshold (>5pp) enforced in _parse_response, overriding LLM's is_material field for consistency
+- [Phase 30-01]: check_all_open_trades catches per-trade exceptions and appends failure sentinel NewsCheckResult to preserve full batch output
 - [v2.1]: DomainProfile registry auto-injects into analyze_market; scan_markets injection deferred to v3.x
 - [Phase 26]: spread=None is fail-closed — no CLOB data rejects the market (execution integrity)
 - [Phase 28-paper-trade-dashboard]: PaperTradesPanel uses two separate React Query hooks: unfiltered stats query for KPIs/domain/scatter, filtered trades query for trade table
@@ -70,6 +72,6 @@ None.
 ## Session Continuity
 
 Last session: 2026-04-08
-Stopped at: Roadmap revised for v3.1 (phases 30-33, 4 phases total), ready to plan Phase 30
+Stopped at: Completed 30-01-PLAN.md — News Check Engine module and CLI command shipped
 Resume file: None
-Next action: `/gsd:plan-phase 30`
+Next action: `/gsd:plan-phase 31` (News Action Engine — HOLD/ADD/EXIT decisions using NewsCheckResult)

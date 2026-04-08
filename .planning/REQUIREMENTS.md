@@ -7,9 +7,9 @@
 
 ### News Check Engine
 
-- [ ] **NEWS-01**: User can run `scout news-check` to trigger a news check for all open paper trades and see materiality assessments in the terminal
-- [ ] **NEWS-02**: System searches the web for recent news about each open trade's market topic using Claude Sonnet with the web search tool
-- [ ] **NEWS-03**: System flags a news event as material when Sonnet estimates it would shift the market's probability by >5pp, and skips alerting for routine/non-material news
+- [x] **NEWS-01**: User can run `scout news-check` to trigger a news check for all open paper trades and see materiality assessments in the terminal
+- [x] **NEWS-02**: System searches the web for recent news about each open trade's market topic using Claude Sonnet with the web search tool
+- [x] **NEWS-03**: System flags a news event as material when Sonnet estimates it would shift the market's probability by >5pp, and skips alerting for routine/non-material news
 
 ### News Velocity Scheduler
 
@@ -55,9 +55,9 @@
 
 | Requirement | Phase | Status |
 |-------------|-------|--------|
-| NEWS-01 | Phase 30 | Pending |
-| NEWS-02 | Phase 30 | Pending |
-| NEWS-03 | Phase 30 | Pending |
+| NEWS-01 | Phase 30 | Complete |
+| NEWS-02 | Phase 30 | Complete |
+| NEWS-03 | Phase 30 | Complete |
 | REEVAL-01 | Phase 31 | Pending |
 | REEVAL-02 | Phase 31 | Pending |
 | REEVAL-03 | Phase 31 | Pending |
