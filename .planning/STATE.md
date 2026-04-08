@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v3.1
 milestone_name: News Velocity Engine
 status: executing
-stopped_at: Completed 32-02-PLAN.md — HourlyCostBudget cost cap + _run_news_cycle_async budget enforcement
-last_updated: "2026-04-08T16:22:03.157Z"
+stopped_at: "Completed 34-01-PLAN.md — whale signal integration: WhaleSignalResult + reeval prompt injection + whale-check CLI"
+last_updated: "2026-04-08T18:16:15.305Z"
 last_activity: "2026-04-08 — Plan 30-01 complete: NewsCheckResult + news-check CLI command"
 progress:
-  total_phases: 12
+  total_phases: 13
   completed_phases: 11
-  total_plans: 16
-  completed_plans: 16
+  total_plans: 18
+  completed_plans: 17
   percent: 25
 ---
 
@@ -50,6 +50,7 @@ Progress: [██░░░░░░░░] 25%
 | Phase 31-news-action-engine P02 | 18 | 2 tasks | 5 files |
 | Phase 32-news-velocity-scheduler P01 | 12 | 2 tasks | 2 files |
 | Phase 32-news-velocity-scheduler P02 | 8 | 2 tasks | 2 files |
+| Phase 34-whale-signal-integration P01 | 20 | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -71,10 +72,17 @@ Progress: [██░░░░░░░░] 25%
 - [Phase 32-01]: Trading-hours guard is 08:00 inclusive, 22:00 exclusive — daemon stays alive but skips job body outside window
 - [Phase 32-02]: BudgetExhausted breaks per-trade loop in _run_news_cycle_async — per-trade iteration enables mid-loop abort; charge(1) before news check and charge(2) before reeval guarantees no partial Telegram alerts
 - [Phase 32-02]: _budget is module-level singleton (not per-cycle) — correctly accumulates calls across multiple 15-min APScheduler firings within same hour
+- [Phase 34-01]: WhaleSignalResult is a separate dataclass from WhaleSignal — adds lookback_hours field and is the public contract for the news pipeline (not tied to DB persistence)
+- [Phase 34-01]: Zero-signal fallback on httpx.HTTPError + broad Exception: news cycle must never fail due to whale API outage
+- [Phase 34-01]: TYPE_CHECKING guard for WhaleSignalResult in news_reeval.py prevents circular import at runtime; no Sonnet budget charge for whale httpx call
 
 ### Pending Todos
 
 None.
+
+### Roadmap Evolution
+
+- Phase 34 added: Whale Signal Integration
 
 ### Blockers/Concerns
 
@@ -83,7 +91,7 @@ None.
 
 ## Session Continuity
 
-Last session: 2026-04-08T16:19:15.169Z
-Stopped at: Completed 32-02-PLAN.md — HourlyCostBudget cost cap + _run_news_cycle_async budget enforcement
+Last session: 2026-04-08T18:16:15.302Z
+Stopped at: Completed 34-01-PLAN.md — whale signal integration: WhaleSignalResult + reeval prompt injection + whale-check CLI
 Resume file: None
 Next action: `/gsd:plan-phase 31` (News Action Engine — HOLD/ADD/EXIT decisions using NewsCheckResult)

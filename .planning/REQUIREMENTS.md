@@ -37,10 +37,10 @@
 
 ### Whale Signal Integration
 
-- [ ] **WHALE-01**: User can run `scout whale-check` and see a table showing whale direction, YES whale count, NO whale count, and total volume for each open paper trade
-- [ ] **WHALE-02**: The news re-evaluation Bear/Bull user prompt includes a Whale Signal section (direction, counts, volume) for material trades when whale data is available
-- [ ] **WHALE-03**: The news daemon automatically fetches whale signals for material trades during each cycle and passes them to reeval_on_news() as context
-- [ ] **WHALE-04**: `scout/whale_signals.py` module provides `get_whale_signal_for_trade()` — network failures return a zero-signal result without raising exceptions
+- [x] **WHALE-01**: User can run `scout whale-check` and see a table showing whale direction, YES whale count, NO whale count, and total volume for each open paper trade
+- [x] **WHALE-02**: The news re-evaluation Bear/Bull user prompt includes a Whale Signal section (direction, counts, volume) for material trades when whale data is available
+- [x] **WHALE-03**: The news daemon automatically fetches whale signals for material trades during each cycle and passes them to reeval_on_news() as context
+- [x] **WHALE-04**: `scout/whale_signals.py` module provides `get_whale_signal_for_trade()` — network failures return a zero-signal result without raising exceptions
 - [ ] **WHALE-05**: User can see whale signal direction badge and count for each open trade in the paper trades dashboard panel
 
 ## Future Requirements (Deferred)
@@ -78,10 +78,10 @@
 | NEWS-06 | Phase 32 | Complete |
 | NEWS-07 | Phase 33 | Pending |
 | DASH-02 | Phase 33 | Pending |
-| WHALE-01 | Phase 34 | Pending |
-| WHALE-02 | Phase 34 | Pending |
-| WHALE-03 | Phase 34 | Pending |
-| WHALE-04 | Phase 34 | Pending |
+| WHALE-01 | Phase 34 | Complete |
+| WHALE-02 | Phase 34 | Complete |
+| WHALE-03 | Phase 34 | Complete |
+| WHALE-04 | Phase 34 | Complete |
 | WHALE-05 | Phase 34 | Pending |
 
 **Coverage:**

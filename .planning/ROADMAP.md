@@ -352,14 +352,14 @@ Plans:
 | 31. News Action Engine | 2/2 | Complete    | 2026-04-08 | - |
 | 32. News Velocity Scheduler | 2/2 | Complete    | 2026-04-08 | - |
 | 33. News & Live P&L Dashboard | v3.1 | 0/2 | Not started | - |
-| 34. Whale Signal Integration | v3.1 | 0/2 | Not started | - |
+| 34. Whale Signal Integration | 1/2 | In Progress|  | - |
 
 ### Phase 34: Whale Signal Integration
 
 **Goal:** Whale signals from large Polymarket wallets are integrated into the news velocity pipeline — boosting conviction in re-evaluation decisions, exposed via CLI on-demand scan, and surfaced in the dashboard for every open trade.
 **Requirements**: WHALE-01, WHALE-02, WHALE-03, WHALE-04, WHALE-05
 **Depends on:** Phase 33
-**Plans:** 2 plans
+**Plans:** 1/2 plans executed
 
 Plans:
 - [ ] 34-01-PLAN.md — scout/whale_signals.py module + reeval prompt injection + daemon wiring + scout whale-check CLI
