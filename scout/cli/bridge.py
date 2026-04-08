@@ -1230,12 +1230,82 @@ async def _run_mtm_async(session) -> dict:
     return await run_mtm(session)
 
 
+def _compare_exit_pnl(session: Session) -> None:
+    """Print avg P&L comparison: early-exit (news-driven) vs hold-to-resolution trades."""
+    from rich.table import Table  # noqa: PLC0415
+    from scout.db.models import PaperTradeLogRow  # noqa: PLC0415
+
+    console = Console()
+
+    # Early-exit trades: early_exit=True AND pnl IS NOT NULL
+    early_exits = (
+        session.query(PaperTradeLogRow)
+        .filter(
+            PaperTradeLogRow.early_exit.is_(True),
+            PaperTradeLogRow.pnl.isnot(None),
+        )
+        .all()
+    )
+
+    # Hold-to-resolution trades: actual_outcome IS NOT NULL AND (early_exit IS NULL OR early_exit=False)
+    hold_resolved = (
+        session.query(PaperTradeLogRow)
+        .filter(
+            PaperTradeLogRow.actual_outcome.isnot(None),
+            PaperTradeLogRow.pnl.isnot(None),
+            (PaperTradeLogRow.early_exit.is_(None) | PaperTradeLogRow.early_exit.is_(False)),
+        )
+        .all()
+    )
+
+    def _stats(trades: list) -> dict:
+        if not trades:
+            return {"count": 0, "avg_pnl": 0.0, "wins": 0, "win_rate": 0.0}
+        total = sum(t.pnl for t in trades)
+        wins = sum(1 for t in trades if (t.pnl or 0) > 0)
+        return {
+            "count": len(trades),
+            "avg_pnl": total / len(trades),
+            "wins": wins,
+            "win_rate": wins / len(trades),
+        }
+
+    ee_stats = _stats(early_exits)
+    hr_stats = _stats(hold_resolved)
+
+    table = Table(title="Early Exit vs Hold-to-Resolution P&L Comparison")
+    table.add_column("Strategy", style="bold")
+    table.add_column("Trades", justify="right")
+    table.add_column("Avg P&L", justify="right")
+    table.add_column("Win Rate", justify="right")
+    table.add_row(
+        "Early Exit (news)",
+        str(ee_stats["count"]),
+        f"${ee_stats['avg_pnl']:.2f}",
+        f"{ee_stats['win_rate']:.1%}",
+    )
+    table.add_row(
+        "Hold to Resolution",
+        str(hr_stats["count"]),
+        f"${hr_stats['avg_pnl']:.2f}",
+        f"{hr_stats['win_rate']:.1%}",
+    )
+    console.print(table)
+
+
 @cli.command("paper-digest")
-def paper_digest() -> None:
+@click.option(
+    "--compare-exit",
+    is_flag=True,
+    default=False,
+    help="Compare early-exit (news-driven) vs hold-to-resolution P&L side by side.",
+)
+def paper_digest(compare_exit: bool) -> None:
     """Print v2.0 paper portfolio summary to the console.
 
     Reads the latest portfolio snapshot and open trade count from the
     database. No network calls — instant read from local SQLite.
+    Use --compare-exit to also show early-exit vs hold-to-resolution P&L comparison.
     """
     setup_logging()
     from scout.db.models import PortfolioSnapshotRow  # noqa: PLC0415
@@ -1250,6 +1320,9 @@ def paper_digest() -> None:
             .first()
         )
         open_count = len(get_pending_trades(session))
+
+        if compare_exit:
+            _compare_exit_pnl(session)
     finally:
         session.close()
 
@@ -1464,3 +1537,91 @@ async def _news_check_async() -> None:
         console.print(f"\n[bold red]{material_count} material event(s) detected.[/bold red]")
     else:
         console.print("\n[green]No material events detected.[/green]")
+
+
+@cli.command("reeval-news")
+@click.argument("market_id")
+@click.option(
+    "--dry-run",
+    is_flag=True,
+    default=False,
+    help="Print result without executing action or sending Telegram alerts.",
+)
+def reeval_news(market_id: str, dry_run: bool) -> None:
+    """Re-evaluate an open paper trade in light of recent material news.
+
+    Fetches fresh news for MARKET_ID, runs a Bear/Bull mini-debate to
+    synthesize an updated fair value, then executes ADD or EXIT if warranted.
+    Use --dry-run to preview without DB writes or Telegram alerts.
+    """
+    asyncio.run(_reeval_news_async(market_id, dry_run=dry_run))
+
+
+async def _reeval_news_async(market_id: str, dry_run: bool = False) -> None:
+    """Run the full reeval-news pipeline for a single market ID."""
+    from scout.news_reeval import reeval_on_news, execute_reeval_action  # noqa: PLC0415
+    from scout.news_checker import check_news_for_trade  # noqa: PLC0415
+    from scout.notifications.telegram import TelegramNotifier  # noqa: PLC0415
+    from scout.db.models import PaperTradeLogRow  # noqa: PLC0415
+
+    console = Console()
+
+    with get_session() as session:
+        # Find the open trade
+        trade = (
+            session.query(PaperTradeLogRow)
+            .filter(
+                PaperTradeLogRow.condition_id == market_id,
+                PaperTradeLogRow.actual_outcome.is_(None),
+            )
+            .first()
+        )
+        if trade is None:
+            console.print(f"[red]No open trade found for market_id: {market_id}[/red]")
+            return
+
+        console.print(f"[bold]Checking news for: {trade.market_question[:80]}...[/bold]")
+
+        # Step 1: get fresh news check
+        news_result = await check_news_for_trade(trade)
+        if not news_result.is_material:
+            console.print(
+                f"[green]No material news detected "
+                f"(shift: {news_result.estimated_shift_pp:.1f}pp). "
+                f"Skipping re-evaluation.[/green]"
+            )
+            return
+
+        console.print(f"[yellow]Material news: {news_result.summary}[/yellow]")
+        console.print("[bold]Running Bear/Bull mini-debate...[/bold]")
+
+        # Step 2: re-evaluate
+        result = await reeval_on_news(trade, news_result.summary)
+
+        # Display result
+        action_color = {"ADD": "green", "EXIT": "red", "HOLD": "yellow"}.get(result.action, "white")
+        console.print(f"\n[bold {action_color}]ACTION: {result.action}[/bold {action_color}]")
+        console.print(f"  Original fair value: {result.original_fair_value * 100:.1f}%")
+        console.print(f"  Updated fair value:  {result.updated_fair_value * 100:.1f}%")
+        console.print(f"  Delta:               {result.delta_pp:+.1f}pp")
+        console.print(f"  Reasoning: {result.reasoning}")
+        if result.exit_reason:
+            console.print(f"  Exit reason: {result.exit_reason}")
+
+        if dry_run:
+            console.print("\n[dim]--dry-run: no DB writes or Telegram alerts sent[/dim]")
+            return
+
+        # Step 3: execute action
+        if result.action != "HOLD":
+            await execute_reeval_action(result, session)
+            session.commit()
+
+            # Step 4: Telegram alert
+            token = os.environ.get("TELEGRAM_BOT_TOKEN", "")
+            chat_id = os.environ.get("TELEGRAM_CHAT_ID", "")
+            notifier = TelegramNotifier(token, chat_id)
+            await notifier.send_news_action_alert(result)
+            console.print("[bold]Action executed and Telegram alert sent.[/bold]")
+        else:
+            console.print("[dim]HOLD — no action taken.[/dim]")

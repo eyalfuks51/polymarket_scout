@@ -231,6 +231,75 @@ class TelegramNotifier:
             f"<i>Analysis cost: ${total_cost_usd:.3f}</i>"
         )
 
+    def format_news_action_alert(
+        self,
+        market_question: str,
+        side: str,
+        original_fair_value: float,
+        updated_fair_value: float,
+        delta_pp: float,
+        action: str,
+        reasoning: str,
+        exit_reason: str | None = None,
+    ) -> str:
+        """Format a news-based ADD or EXIT action alert for Telegram (HTML).
+
+        Args:
+            market_question: The market question text.
+            side: Position side (YES or NO).
+            original_fair_value: Original fair value as a decimal (e.g. 0.65 for 65%).
+            updated_fair_value: Updated fair value as a decimal (e.g. 0.72 for 72%).
+            delta_pp: Probability shift in percentage points (signed).
+            action: "ADD" or "EXIT".
+            reasoning: One-paragraph synthesis explanation.
+            exit_reason: Optional exit reason tag ("news_stop_loss", "news_take_profit", or None).
+
+        Returns:
+            Formatted HTML string for Telegram sendMessage.
+        """
+        action_label = "BUY (ADD)" if action == "ADD" else "EXIT"
+        arrow = "\u2b06" if delta_pp >= 0 else "\u2b07"
+        exit_tag = f"\n<b>Exit Reason:</b> {exit_reason}" if exit_reason else ""
+        return (
+            f"<b>News Action: {action_label}</b>\n\n"
+            f"<b>Market:</b> {market_question}\n"
+            f"<b>Side:</b> {side}\n"
+            f"<b>Original Fair Value:</b> {original_fair_value * 100:.1f}%\n"
+            f"<b>Updated Fair Value:</b> {updated_fair_value * 100:.1f}%\n"
+            f"<b>Delta:</b> {delta_pp:+.1f}pp {arrow}\n"
+            f"<b>Action:</b> {action}{exit_tag}\n\n"
+            f"<b>Reasoning:</b> {reasoning}"
+        )
+
+    async def send_news_action_alert(self, result: object) -> bool:
+        """Send a Telegram alert for an ADD or EXIT action from news re-evaluation.
+
+        Args:
+            result: ReEvalResult instance with market_question, side, original_fair_value,
+                updated_fair_value, delta_pp, action, reasoning, exit_reason fields.
+
+        Returns:
+            True if sent successfully, False if not configured or any failure occurs.
+        """
+        if not self._configured:
+            logger.warning("send_news_action_alert: Telegram not configured — skipping")
+            return False
+        msg = self.format_news_action_alert(
+            market_question=getattr(result, "market_question", ""),
+            side=getattr(result, "side", ""),
+            original_fair_value=getattr(result, "original_fair_value", 0.0),
+            updated_fair_value=getattr(result, "updated_fair_value", 0.0),
+            delta_pp=getattr(result, "delta_pp", 0.0),
+            action=getattr(result, "action", ""),
+            reasoning=getattr(result, "reasoning", ""),
+            exit_reason=getattr(result, "exit_reason", None),
+        )
+        try:
+            return await self._send_message(msg)
+        except Exception as exc:  # noqa: BLE001
+            logger.warning("send_news_action_alert failed: %s", exc)
+            return False
+
     async def send_v2_signal(self, report: object) -> bool:  # type: ignore[type-arg]
         """Send a v2.0 BUY signal alert via Telegram.
 
