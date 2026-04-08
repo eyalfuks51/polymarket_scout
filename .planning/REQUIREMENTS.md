@@ -23,9 +23,9 @@
 
 ### News Action Engine
 
-- [ ] **REEVAL-01**: User can run `scout reeval-news <market_id>` to manually trigger a news-based re-evaluation for a specific open trade
-- [ ] **REEVAL-02**: System re-computes fair value using news summary as context with a Bear/Bull mini-debate (no Calibrator) and produces a `ReEvalResult(original_fair_value, updated_fair_value, delta_pp, action, reasoning)`
-- [ ] **REEVAL-03**: System determines action based on thresholds: ADD if delta_pp > +5pp toward position; EXIT if delta_pp > +5pp against position or spread < 3pp (edge gone); HOLD otherwise
+- [x] **REEVAL-01**: User can run `scout reeval-news <market_id>` to manually trigger a news-based re-evaluation for a specific open trade
+- [x] **REEVAL-02**: System re-computes fair value using news summary as context with a Bear/Bull mini-debate (no Calibrator) and produces a `ReEvalResult(original_fair_value, updated_fair_value, delta_pp, action, reasoning)`
+- [x] **REEVAL-03**: System determines action based on thresholds: ADD if delta_pp > +5pp toward position; EXIT if delta_pp > +5pp against position or spread < 3pp (edge gone); HOLD otherwise
 - [ ] **REEVAL-04**: When action is ADD, system logs a new paper trade at current market price
 - [ ] **REEVAL-05**: When action is EXIT, system marks the trade as `early_exit` with `exit_reason` (news_stop_loss | news_take_profit) and computes realized P&L
 - [ ] **REEVAL-06**: User receives Telegram alert for ADD or EXIT actions containing: market question, original fair value, updated fair value, delta, action, and reasoning
@@ -58,9 +58,9 @@
 | NEWS-01 | Phase 30 | Complete |
 | NEWS-02 | Phase 30 | Complete |
 | NEWS-03 | Phase 30 | Complete |
-| REEVAL-01 | Phase 31 | Pending |
-| REEVAL-02 | Phase 31 | Pending |
-| REEVAL-03 | Phase 31 | Pending |
+| REEVAL-01 | Phase 31 | Complete |
+| REEVAL-02 | Phase 31 | Complete |
+| REEVAL-03 | Phase 31 | Complete |
 | REEVAL-04 | Phase 31 | Pending |
 | REEVAL-05 | Phase 31 | Pending |
 | REEVAL-06 | Phase 31 | Pending |

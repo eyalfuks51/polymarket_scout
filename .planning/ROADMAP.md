@@ -349,7 +349,7 @@ Plans:
 | 28. Paper Trade Dashboard | v3.0 | 2/2 | Complete | 2026-04-07 |
 | 29. v2.0 Portfolio Management | v3.0 | 2/2 | Complete | 2026-04-07 |
 | 30. News Check Engine | 1/1 | Complete    | 2026-04-08 | - |
-| 31. News Action Engine | v3.1 | 0/2 | Not started | - |
+| 31. News Action Engine | 1/2 | In Progress|  | - |
 | 32. News Velocity Scheduler | v3.1 | 0/2 | Not started | - |
 | 33. News & Live P&L Dashboard | v3.1 | 0/2 | Not started | - |
 
