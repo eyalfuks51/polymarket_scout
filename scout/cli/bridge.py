@@ -1625,3 +1625,11 @@ async def _reeval_news_async(market_id: str, dry_run: bool = False) -> None:
             console.print("[bold]Action executed and Telegram alert sent.[/bold]")
         else:
             console.print("[dim]HOLD — no action taken.[/dim]")
+
+
+@cli.command("news-daemon")
+def news_daemon() -> None:
+    """Run a blocking news-check daemon that fires every 15 minutes during 08:00-22:00."""
+    from scout.news_daemon import run_daemon  # noqa: PLC0415
+
+    run_daemon()
