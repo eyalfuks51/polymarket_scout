@@ -4,7 +4,7 @@ milestone: v3.1
 milestone_name: News Velocity Engine
 status: executing
 stopped_at: Completed 34-02-PLAN.md — whale signals surfaced in FastAPI + React dashboard PaperTradesPanel
-last_updated: "2026-04-08T20:44:09.286Z"
+last_updated: "2026-04-08T20:47:36.518Z"
 last_activity: "2026-04-08 — Plan 30-01 complete: NewsCheckResult + news-check CLI command"
 progress:
   total_phases: 13
