@@ -370,7 +370,7 @@ Plans:
 **Goal:** news_checker and news_reeval use Gemini 2.5 Flash-Lite as primary LLM provider (with Claude CLI fallback) to eliminate Claude Max token burn on non-critical monitoring paths
 **Requirements**: LLM provider dispatch in news_checker/news_reeval, gemini_client module, config flags, backward compatibility with SCOUT_NEWS_LLM=claude default
 **Depends on:** Phase 34
-**Plans:** 1/2 plans executed
+**Plans:** 2/2 plans complete
 
 Plans:
 - [ ] 35-01-PLAN.md � scout/llm/gemini_client.py + google-generativeai dependency + Settings config fields

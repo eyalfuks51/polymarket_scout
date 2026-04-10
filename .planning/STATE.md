@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v3.1
 milestone_name: News Velocity Engine
 status: executing
-stopped_at: Completed 35-01-PLAN.md — Gemini client infrastructure (google-genai SDK, call_gemini_json, Settings fields)
-last_updated: "2026-04-10T19:46:23.464Z"
+stopped_at: Completed 35-02-PLAN.md — news_checker + news_reeval Gemini dispatch; ARCHITECTURE.md
+last_updated: "2026-04-10T19:52:25.691Z"
 last_activity: "2026-04-08 — Plan 30-01 complete: NewsCheckResult + news-check CLI command"
 progress:
   total_phases: 14
-  completed_phases: 12
+  completed_phases: 13
   total_plans: 20
-  completed_plans: 19
+  completed_plans: 20
   percent: 25
 ---
 
@@ -82,6 +82,9 @@ Progress: [██░░░░░░░░] 25%
 - [Phase 35-01]: Used google-genai>=1.0 (new unified SDK) instead of deprecated google-generativeai; new SDK uses Client pattern: genai.Client(api_key=...).models.generate_content()
 - [Phase 35-01]: call_gemini_json reads get_settings() inside function body (not at import time) to avoid circular import between scout.llm and scout.config
 - [Phase 35-01]: JSON parse failure sets parsed_json=None but success=True — raw text still available to caller; retry triggers are 429/503/network/ConnectionError/TimeoutError only
+- [Phase 35-02]: SCOUT_NEWS_LLM=claude (default): zero code path changes — _call_claude_cli() identical to old _call_api()
+- [Phase 35-02]: _call_gemini() returns raw text string so _parse_response() works identically for both providers
+- [Phase 35-02]: Sentinel NewsCheckResult in check_all_open_trades() gets llm_provider='unknown' to distinguish from normal failures
 
 ### Pending Todos
 
@@ -99,7 +102,7 @@ None.
 
 ## Session Continuity
 
-Last session: 2026-04-10T19:46:23.462Z
-Stopped at: Completed 35-01-PLAN.md — Gemini client infrastructure (google-genai SDK, call_gemini_json, Settings fields)
+Last session: 2026-04-10T19:52:20.380Z
+Stopped at: Completed 35-02-PLAN.md — news_checker + news_reeval Gemini dispatch; ARCHITECTURE.md
 Resume file: None
 Next action: `/gsd:plan-phase 31` (News Action Engine — HOLD/ADD/EXIT decisions using NewsCheckResult)
