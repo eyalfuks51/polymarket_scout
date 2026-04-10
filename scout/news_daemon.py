@@ -8,6 +8,7 @@ Entry point: run_daemon()
 
 import asyncio
 import logging
+import uuid
 from datetime import datetime
 
 from apscheduler.schedulers.blocking import BlockingScheduler
@@ -99,10 +100,17 @@ async def _run_news_cycle_async() -> None:
         logger.info("[%s] Starting news cycle — %d open trade(s)", now_str, len(trades))
         material_count = 0
 
+        # Token accumulators for this cycle
+        check_in = check_out = 0
+        bear_in = bear_out = 0
+        bull_in = bull_out = 0
+
         for i, trade in enumerate(trades):
             try:
                 _budget.charge(1)                          # news check = 1 Sonnet call
                 news_result = await check_news_for_trade(trade)
+                check_in += news_result.input_tokens
+                check_out += news_result.output_tokens
 
                 if not news_result.is_material:
                     continue
@@ -130,6 +138,10 @@ async def _run_news_cycle_async() -> None:
 
                 _budget.charge(2)                          # reeval Bear+Bull = 2 Sonnet calls
                 reeval_result = await reeval_on_news(trade, news_result.summary, whale_signal=whale_signal)
+                bear_in += reeval_result.bear_input_tokens
+                bear_out += reeval_result.bear_output_tokens
+                bull_in += reeval_result.bull_input_tokens
+                bull_out += reeval_result.bull_output_tokens
                 logger.info(
                     "  [%s] action=%s delta=%.1fpp",
                     trade.condition_id[:12],
@@ -151,6 +163,25 @@ async def _run_news_cycle_async() -> None:
 
         logger.info("[%s] Cycle complete — %d material event(s) processed", now_str, material_count)
 
+        # Log token usage for this cycle (non-fatal)
+        try:
+            from scout.db.queries import log_token_usage  # noqa: PLC0415
+            cycle_run_id = str(uuid.uuid4())
+            log_token_usage(
+                session=session,
+                run_id=cycle_run_id,
+                pipeline="news",
+                agents=[
+                    ("news_check", check_in, check_out),
+                    ("news_bear", bear_in, bear_out),
+                    ("news_bull", bull_in, bull_out),
+                ],
+                markets_analyzed=len(trades),
+            )
+            session.commit()
+        except Exception as tu_exc:  # noqa: BLE001
+            logger.warning("Token usage logging failed: %s", tu_exc)
+
 
 def run_daemon() -> None:
     """Start the APScheduler blocking daemon.
@@ -168,6 +199,9 @@ def run_daemon() -> None:
         TRADING_HOUR_START,
         TRADING_HOUR_END,
     )
+    from scout.config import get_settings as _get_settings  # noqa: PLC0415
+    _s = _get_settings()
+    logger.info("news-daemon starting with llm_provider=%s", _s.scout_news_llm)
 
     scheduler = BlockingScheduler()
     scheduler.add_job(_run_news_cycle, "interval", minutes=15, id="news_cycle")

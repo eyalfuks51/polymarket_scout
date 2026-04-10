@@ -113,6 +113,7 @@ class ReEvalResult:
         bull_prob: Bull's estimated YES probability (decimal).
         exit_reason: "news_stop_loss" | "news_take_profit" | None.
         checked_at: UTC timestamp when the re-evaluation was performed.
+        llm_provider: Provider used: "claude" | "gemini-flash-lite" | "gemini-flash-lite->claude-fallback".
     """
 
     condition_id: str
@@ -130,6 +131,11 @@ class ReEvalResult:
     bull_prob: float             # Bull's estimated YES probability (decimal)
     exit_reason: str | None      # "news_stop_loss" | "news_take_profit" | None
     checked_at: datetime
+    bear_input_tokens: int = 0
+    bear_output_tokens: int = 0
+    bull_input_tokens: int = 0
+    bull_output_tokens: int = 0
+    llm_provider: str = "claude"   # "claude" | "gemini-flash-lite" | "gemini-flash-lite->claude-fallback"
 
 
 # ---------------------------------------------------------------------------
@@ -239,11 +245,11 @@ def _parse_agent_response(raw_text: str, agent: str) -> dict:
 
 
 # ---------------------------------------------------------------------------
-# _call_agent — synchronous subprocess wrapper
+# Provider implementations
 # ---------------------------------------------------------------------------
 
 
-def _call_agent(system_prompt: str, user_prompt: str, agent: str) -> dict:
+def _call_agent_claude_cli(system_prompt: str, user_prompt: str, agent: str) -> tuple[dict, int, int]:
     """Call a Bear or Bull Claude Sonnet agent via CLI subprocess.
 
     Synchronous — intended to be wrapped in asyncio.to_thread() by the caller.
@@ -254,7 +260,7 @@ def _call_agent(system_prompt: str, user_prompt: str, agent: str) -> dict:
         agent: "bear" or "bull" — used in error messages and response parsing.
 
     Returns:
-        Parsed response dict from _parse_agent_response().
+        Tuple of (parsed_response_dict, input_tokens, output_tokens).
 
     Raises:
         ValueError: If the CLI times out, returns non-zero exit code, or response
@@ -290,7 +296,71 @@ def _call_agent(system_prompt: str, user_prompt: str, agent: str) -> dict:
         )
 
     data = json.loads(stdout)
-    return _parse_agent_response(data.get("result", ""), agent)
+    _u = data.get("usage") or {}
+    input_tokens = int(_u.get("input_tokens") or data.get("input_tokens", 0) or 0)
+    output_tokens = int(_u.get("output_tokens") or data.get("output_tokens", 0) or 0)
+    return _parse_agent_response(data.get("result", ""), agent), input_tokens, output_tokens
+
+
+def _call_agent_gemini(system_prompt: str, user_prompt: str, agent: str) -> tuple[dict | None, int, int]:
+    """Call a Bear or Bull agent via Gemini Flash-Lite API.
+
+    Synchronous — intended to be wrapped in asyncio.to_thread() by the caller.
+
+    Args:
+        system_prompt: Bear or Bull system prompt string.
+        user_prompt: Market context and news summary.
+        agent: "bear" or "bull" — used in response parsing.
+
+    Returns:
+        Tuple of (parsed_response_dict_or_None, input_tokens, output_tokens).
+        Returns (None, in_tok, out_tok) on any Gemini failure or parse error.
+    """
+    from scout.llm.gemini_client import call_gemini_json
+    full_prompt = system_prompt + "\n\n" + user_prompt
+    gem_result = call_gemini_json(full_prompt)
+    if not gem_result.success or gem_result.parsed_json is None:
+        return (None, gem_result.input_tokens, gem_result.output_tokens)
+    try:
+        parsed = _parse_agent_response(gem_result.text, agent)
+        return (parsed, gem_result.input_tokens, gem_result.output_tokens)
+    except ValueError:
+        return (None, gem_result.input_tokens, gem_result.output_tokens)
+
+
+def _call_agent_dispatch(
+    system_prompt: str,
+    user_prompt: str,
+    agent: str,
+    provider: str,
+) -> tuple[dict, int, int, str]:
+    """Dispatch Bear or Bull agent call to the configured provider.
+
+    Tries Gemini first when provider='gemini-flash-lite', falls back to
+    Claude CLI on failure. Always uses Claude CLI when provider='claude'.
+
+    Args:
+        system_prompt: Bear or Bull system prompt string.
+        user_prompt: Market context and news summary.
+        agent: "bear" or "bull".
+        provider: "gemini-flash-lite" or "claude".
+
+    Returns:
+        Tuple of (parsed_response_dict, input_tokens, output_tokens, provider_tag).
+
+    Raises:
+        ValueError: If Claude CLI fails (propagated from _call_agent_claude_cli).
+    """
+    if provider == "gemini-flash-lite":
+        result_dict, in_tok, out_tok = _call_agent_gemini(system_prompt, user_prompt, agent)
+        if result_dict is None:
+            logger.warning("Gemini failed for %s agent, falling back to Claude CLI", agent)
+            result_dict, in_tok, out_tok = _call_agent_claude_cli(system_prompt, user_prompt, agent)
+            return (result_dict, in_tok, out_tok, "gemini-flash-lite->claude-fallback")
+        return (result_dict, in_tok, out_tok, "gemini-flash-lite")
+    else:
+        result_dict, in_tok, out_tok = _call_agent_claude_cli(system_prompt, user_prompt, agent)
+        return (result_dict, in_tok, out_tok, "claude")
 
 
 # ---------------------------------------------------------------------------
@@ -305,8 +375,9 @@ async def reeval_on_news(
 ) -> ReEvalResult:
     """Run Bear/Bull mini-debate and synthesize HOLD/ADD/EXIT action for a paper trade.
 
-    Calls Bear and Bull Sonnet agents in parallel via asyncio.gather(), then
-    synthesizes a delta_pp from their probability estimates.
+    Dispatches Bear and Bull agents to the configured LLM provider (SCOUT_NEWS_LLM).
+    Calls both agents in parallel via asyncio.gather(), then synthesizes a delta_pp
+    from their probability estimates.
 
     Args:
         trade: PaperTradeLogRow with condition_id, market_question, side,
@@ -317,8 +388,11 @@ async def reeval_on_news(
                       is added (backwards compatible).
 
     Returns:
-        Populated ReEvalResult with action, reasoning, bear/bull arguments.
+        Populated ReEvalResult with action, reasoning, bear/bull arguments, and llm_provider.
     """
+    from scout.config import get_settings
+    provider = get_settings().scout_news_llm
+
     current_price = trade.current_price or trade.market_price_at_signal
     current_price_pct = (current_price * 100) if current_price is not None else 0.0
     original_pct = trade.fair_value_phase1 * 100 if trade.fair_value_phase1 is not None else 0.0
@@ -343,10 +417,13 @@ async def reeval_on_news(
 
     user_prompt += "\nRe-evaluate whether this news materially changes the position outlook."
 
-    bear_result, bull_result = await asyncio.gather(
-        asyncio.to_thread(_call_agent, BEAR_SYSTEM_PROMPT, user_prompt, "bear"),
-        asyncio.to_thread(_call_agent, BULL_SYSTEM_PROMPT, user_prompt, "bull"),
+    (bear_result, bear_in, bear_out, bear_prov), (bull_result, bull_in, bull_out, bull_prov) = await asyncio.gather(
+        asyncio.to_thread(_call_agent_dispatch, BEAR_SYSTEM_PROMPT, user_prompt, "bear", provider),
+        asyncio.to_thread(_call_agent_dispatch, BULL_SYSTEM_PROMPT, user_prompt, "bull", provider),
     )
+
+    # Determine final provider tag (bear and bull should be same, but handle edge case)
+    llm_provider_tag = bear_prov if bear_prov == bull_prov else f"{bear_prov}/{bull_prov}"
 
     bear_prob = bear_result["estimated_yes_prob"]
     bull_prob = bull_result["estimated_yes_prob"]
@@ -387,6 +464,11 @@ async def reeval_on_news(
         bull_prob=bull_prob,
         exit_reason=exit_reason,
         checked_at=datetime.now(timezone.utc),
+        bear_input_tokens=bear_in,
+        bear_output_tokens=bear_out,
+        bull_input_tokens=bull_in,
+        bull_output_tokens=bull_out,
+        llm_provider=llm_provider_tag,
     )
 
 
