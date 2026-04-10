@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v3.2
 milestone_name: Lagging Indicators & Performance Attribution
 status: executing
-stopped_at: Completed 36-01-PLAN.md — GeminiGroundedResult + call_gemini_grounded_json() in gemini_client.py
-last_updated: "2026-04-10T21:05:59.296Z"
+stopped_at: Completed 36-03-PLAN.md — context_engine provider dispatch + paper_trader context_llm_provider
+last_updated: "2026-04-10T21:09:48.074Z"
 last_activity: "2026-04-08 — Plan 30-01 complete: NewsCheckResult + news-check CLI command"
 progress:
   total_phases: 18
   completed_phases: 13
   total_plans: 24
-  completed_plans: 22
+  completed_plans: 23
   percent: 25
 ---
 
@@ -55,6 +55,7 @@ Progress: [██░░░░░░░░] 25%
 | Phase 35-migrate-news-subsystem-to-gemini-flash-lite P01 | 18 | 2 tasks | 4 files |
 | Phase 36 P02 | 8 | 2 tasks | 4 files |
 | Phase 36-migrate-context-engine-to-gemini-flash-grounding P01 | 8 | 1 tasks | 1 files |
+| Phase 36-migrate-context-engine-to-gemini-flash-grounding P03 | 8 | 2 tasks | 2 files |
 
 ## Accumulated Context
 
@@ -91,6 +92,9 @@ Progress: [██░░░░░░░░] 25%
 - [Phase Phase 36-02]: Migration uses raw sqlite3 (not SQLAlchemy Inspector) consistent with plan spec — simpler for single-column nullable addition
 - [Phase 36-01]: response_mime_type='application/json' incompatible with google_search tool (API 400) — removed from grounded config; JSON extracted via json.loads() + regex fallback
 - [Phase 36-01]: grounding_sources may be empty list when model uses Search internally — valid API behavior, not a bug
+- [Phase 36-03]: _build_context_prompt() extracts shared prompt builder — byte-identical prompts for Claude and Gemini paths
+- [Phase 36-03]: Gemini sanity range [-0.15, +0.15] wider than output clamp range — catches truly anomalous responses before _parse_response applies final clamping
+- [Phase 36-03]: Fallback provider string 'gemini-flash->claude-fallback' distinguishes from pure Claude runs in paper_trade_logs
 
 ### Pending Todos
 
@@ -109,7 +113,7 @@ None.
 
 ## Session Continuity
 
-Last session: 2026-04-10T21:05:59.292Z
-Stopped at: Completed 36-01-PLAN.md — GeminiGroundedResult + call_gemini_grounded_json() in gemini_client.py
+Last session: 2026-04-10T21:09:48.071Z
+Stopped at: Completed 36-03-PLAN.md — context_engine provider dispatch + paper_trader context_llm_provider
 Resume file: None
 Next action: `/gsd:plan-phase 31` (News Action Engine — HOLD/ADD/EXIT decisions using NewsCheckResult)
