@@ -3,6 +3,9 @@
 Uses Claude Sonnet via CLI subprocess with web search to identify recent
 probability-shifting news for each open trade position.
 
+When SCOUT_NEWS_LLM=gemini-flash-lite, uses Gemini Flash-Lite API first
+with automatic fallback to Claude CLI on failure.
+
 Usage:
     from scout.news_checker import check_all_open_trades, NewsCheckResult
     results = await check_all_open_trades(session)
@@ -93,6 +96,7 @@ class NewsCheckResult:
         articles: List of 0-5 news headlines with source names.
         reasoning: LLM's explicit reasoning for materiality verdict.
         checked_at: UTC timestamp when the check was performed.
+        llm_provider: Provider used: "claude" | "gemini-flash-lite" | "gemini-flash-lite->claude-fallback".
     """
 
     condition_id: str
@@ -105,6 +109,9 @@ class NewsCheckResult:
     articles: list[str]
     reasoning: str
     checked_at: datetime
+    input_tokens: int = 0
+    output_tokens: int = 0
+    llm_provider: str = "claude"   # "claude" | "gemini-flash-lite" | "gemini-flash-lite->claude-fallback"
 
 
 # ---------------------------------------------------------------------------
@@ -229,6 +236,96 @@ def _parse_response(
 
 
 # ---------------------------------------------------------------------------
+# Provider implementations
+# ---------------------------------------------------------------------------
+
+
+def _call_claude_cli(
+    full_prompt: str,
+    condition_id: str,
+    market_question: str,
+    side: str,
+) -> tuple[str | None, int, int]:
+    """Call Claude CLI subprocess and return raw result text.
+
+    Args:
+        full_prompt: Combined system + user prompt string.
+        condition_id: Polymarket condition ID (used in error messages).
+        market_question: Market question text (used in error messages).
+        side: "YES" or "NO" (used in error messages).
+
+    Returns:
+        Tuple of (result_text, input_tokens, output_tokens).
+        result_text is the raw "result" field from CLI JSON output,
+        or None if JSON parse of the stdout wrapper fails.
+
+    Raises:
+        ValueError: If CLI times out or returns non-zero exit code.
+    """
+    cmd = [
+        _CLAUDE_BIN,
+        "-p",
+        "--model", _MODEL,
+        "--output-format", "json",
+        "--dangerously-skip-permissions",
+    ]
+
+    proc = subprocess.Popen(
+        cmd,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        shell=_IS_WINDOWS,
+    )
+
+    try:
+        stdout, stderr = proc.communicate(input=full_prompt, timeout=_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+        raise ValueError(
+            f"Claude CLI timed out after {_TIMEOUT}s for news_checker "
+            f"(condition_id={condition_id})"
+        )
+
+    if proc.returncode != 0:
+        raise ValueError(
+            f"Claude CLI returned non-zero exit code {proc.returncode} for "
+            f"condition_id={condition_id}. stderr: {stderr[:500] if stderr else ''}"
+        )
+
+    try:
+        data = json.loads(stdout)
+    except (json.JSONDecodeError, ValueError):
+        return (None, 0, 0)
+
+    result_text = data.get("result", "")
+    _u = data.get("usage") or {}
+    input_tokens = int(_u.get("input_tokens") or data.get("input_tokens", 0) or 0)
+    output_tokens = int(_u.get("output_tokens") or data.get("output_tokens", 0) or 0)
+    return (result_text, input_tokens, output_tokens)
+
+
+def _call_gemini(full_prompt: str) -> tuple[str | None, int, int]:
+    """Call Gemini Flash-Lite and return raw result text.
+
+    Args:
+        full_prompt: Combined system + user prompt string.
+
+    Returns:
+        Tuple of (result_text, input_tokens, output_tokens).
+        result_text is None if the Gemini call fails or returns no content.
+    """
+    from scout.llm.gemini_client import call_gemini_json
+    result = call_gemini_json(full_prompt)
+    if not result.success:
+        return (None, result.input_tokens, result.output_tokens)
+    return (result.text, result.input_tokens, result.output_tokens)
+
+
+# ---------------------------------------------------------------------------
 # check_news_for_trade
 # ---------------------------------------------------------------------------
 
@@ -236,18 +333,20 @@ def _parse_response(
 async def check_news_for_trade(trade: "PaperTradeLogRow") -> NewsCheckResult:
     """Check recent news for a single open paper trade.
 
-    Calls Claude Sonnet via CLI subprocess with web search instruction.
-    Returns a NewsCheckResult with materiality verdict.
+    Dispatches to Gemini Flash-Lite or Claude CLI based on SCOUT_NEWS_LLM env var.
+    With SCOUT_NEWS_LLM=gemini-flash-lite, Gemini is tried first with automatic
+    fallback to Claude CLI on failure. Default is "claude" (Claude CLI only).
 
     Args:
         trade: A PaperTradeLogRow with condition_id, market_question, side,
                market_price_at_signal, and resolution_date.
 
     Returns:
-        NewsCheckResult with is_material, direction, estimated_shift_pp, summary.
+        NewsCheckResult with is_material, direction, estimated_shift_pp, summary,
+        and llm_provider reflecting the actual provider used.
 
     Raises:
-        ValueError: If the CLI call fails or response cannot be parsed.
+        ValueError: If the provider call fails or response cannot be parsed.
     """
     resolution_str = (
         trade.resolution_date.strftime("%Y-%m-%d")
@@ -267,46 +366,41 @@ async def check_news_for_trade(trade: "PaperTradeLogRow") -> NewsCheckResult:
 
     full_prompt = SYSTEM_PROMPT + "\n\n" + user_prompt
 
-    def _call_api() -> NewsCheckResult:
-        cmd = [
-            _CLAUDE_BIN,
-            "-p",
-            "--model", _MODEL,
-            "--output-format", "json",
-            "--dangerously-skip-permissions",
-        ]
+    from scout.config import get_settings
+    settings = get_settings()
+    provider = settings.scout_news_llm
 
-        proc = subprocess.Popen(
-            cmd,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            shell=_IS_WINDOWS,
+    def _dispatch() -> tuple[str | None, int, int, str]:
+        if provider == "gemini-flash-lite":
+            result_text, in_tok, out_tok = _call_gemini(full_prompt)
+            if result_text is None:
+                logger.warning(
+                    "Gemini failed for condition_id=%s, falling back to Claude CLI",
+                    trade.condition_id,
+                )
+                result_text, in_tok, out_tok = _call_claude_cli(
+                    full_prompt, trade.condition_id, trade.market_question, trade.side
+                )
+                return (result_text, in_tok, out_tok, "gemini-flash-lite->claude-fallback")
+            return (result_text, in_tok, out_tok, "gemini-flash-lite")
+        else:
+            result_text, in_tok, out_tok = _call_claude_cli(
+                full_prompt, trade.condition_id, trade.market_question, trade.side
+            )
+            return (result_text, in_tok, out_tok, "claude")
+
+    result_text, input_tokens, output_tokens, llm_provider_tag = await asyncio.to_thread(_dispatch)
+
+    if result_text is None:
+        raise ValueError(
+            f"No result text from provider={llm_provider_tag} for condition_id={trade.condition_id}"
         )
 
-        try:
-            stdout, stderr = proc.communicate(input=full_prompt, timeout=_TIMEOUT)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.wait()
-            raise ValueError(
-                f"Claude CLI timed out after {_TIMEOUT}s for news_checker "
-                f"(condition_id={trade.condition_id})"
-            )
-
-        if proc.returncode != 0:
-            raise ValueError(
-                f"Claude CLI returned non-zero exit code {proc.returncode} for "
-                f"condition_id={trade.condition_id}. stderr: {stderr[:500] if stderr else ''}"
-            )
-
-        data = json.loads(stdout)
-        result_text = data.get("result", "")
-        return _parse_response(result_text, trade.condition_id, trade.market_question, trade.side)
-
-    return await asyncio.to_thread(_call_api)
+    result = _parse_response(result_text, trade.condition_id, trade.market_question, trade.side)
+    result.llm_provider = llm_provider_tag
+    result.input_tokens = input_tokens
+    result.output_tokens = output_tokens
+    return result
 
 
 # ---------------------------------------------------------------------------
@@ -358,6 +452,7 @@ async def check_all_open_trades(session: "Session") -> list[NewsCheckResult]:
                     articles=[],
                     reasoning="N/A — subprocess error",
                     checked_at=datetime.now(timezone.utc),
+                    llm_provider="unknown",
                 )
             )
 
