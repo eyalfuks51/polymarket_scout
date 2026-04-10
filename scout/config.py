@@ -75,6 +75,9 @@ class Settings:
     scout_news_llm: str = field(
         default_factory=lambda: os.environ.get("SCOUT_NEWS_LLM", "claude")
     )
+    scout_context_llm: str = field(
+        default_factory=lambda: os.environ.get("SCOUT_CONTEXT_LLM", "claude")
+    )
 
 
 def get_settings() -> Settings:

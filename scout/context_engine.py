@@ -117,6 +117,7 @@ class ContextReport:
     structural_factors: list[str]
     llm_adjustment: float
     adjustment_reasoning: str
+    llm_provider: str = "claude"
 
 
 # ---------------------------------------------------------------------------
