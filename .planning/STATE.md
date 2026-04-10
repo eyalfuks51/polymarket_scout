@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v3.1
 milestone_name: News Velocity Engine
 status: executing
-stopped_at: Completed 34-02-PLAN.md — whale signals surfaced in FastAPI + React dashboard PaperTradesPanel
-last_updated: "2026-04-08T20:47:36.518Z"
+stopped_at: Completed 35-01-PLAN.md — Gemini client infrastructure (google-genai SDK, call_gemini_json, Settings fields)
+last_updated: "2026-04-10T19:46:23.464Z"
 last_activity: "2026-04-08 — Plan 30-01 complete: NewsCheckResult + news-check CLI command"
 progress:
-  total_phases: 13
+  total_phases: 14
   completed_phases: 12
-  total_plans: 18
-  completed_plans: 18
+  total_plans: 20
+  completed_plans: 19
   percent: 25
 ---
 
@@ -52,6 +52,7 @@ Progress: [██░░░░░░░░] 25%
 | Phase 32-news-velocity-scheduler P02 | 8 | 2 tasks | 2 files |
 | Phase 34-whale-signal-integration P01 | 20 | 2 tasks | 4 files |
 | Phase 34-whale-signal-integration P02 | 20 | 3 tasks | 4 files |
+| Phase 35-migrate-news-subsystem-to-gemini-flash-lite P01 | 18 | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -78,6 +79,9 @@ Progress: [██░░░░░░░░] 25%
 - [Phase 34-01]: TYPE_CHECKING guard for WhaleSignalResult in news_reeval.py prevents circular import at runtime; no Sonnet budget charge for whale httpx call
 - [Phase 34-02]: asyncio.run() inside sync FastAPI route for whale fan-out — consistent with existing scan pipeline pattern
 - [Phase 34-02]: Whale badge shows direction + dominant count only when aligned=true — unaligned signals show direction only, reduces noise
+- [Phase 35-01]: Used google-genai>=1.0 (new unified SDK) instead of deprecated google-generativeai; new SDK uses Client pattern: genai.Client(api_key=...).models.generate_content()
+- [Phase 35-01]: call_gemini_json reads get_settings() inside function body (not at import time) to avoid circular import between scout.llm and scout.config
+- [Phase 35-01]: JSON parse failure sets parsed_json=None but success=True — raw text still available to caller; retry triggers are 429/503/network/ConnectionError/TimeoutError only
 
 ### Pending Todos
 
@@ -86,6 +90,7 @@ None.
 ### Roadmap Evolution
 
 - Phase 34 added: Whale Signal Integration
+- Phase 35 added: Migrate news subsystem to Gemini Flash-Lite
 
 ### Blockers/Concerns
 
@@ -94,7 +99,7 @@ None.
 
 ## Session Continuity
 
-Last session: 2026-04-08T20:44:09.284Z
-Stopped at: Completed 34-02-PLAN.md — whale signals surfaced in FastAPI + React dashboard PaperTradesPanel
+Last session: 2026-04-10T19:46:23.462Z
+Stopped at: Completed 35-01-PLAN.md — Gemini client infrastructure (google-genai SDK, call_gemini_json, Settings fields)
 Resume file: None
 Next action: `/gsd:plan-phase 31` (News Action Engine — HOLD/ADD/EXIT decisions using NewsCheckResult)
