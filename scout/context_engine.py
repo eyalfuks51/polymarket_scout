@@ -1,13 +1,10 @@
 """Context aggregation engine for Polymarket v2.0 pipeline.
 
-Calls Claude Sonnet via CLI subprocess to produce a structured context report
-(news summary, comparable events, resolution nuances, structural factors) and
-a bounded LLM adjustment [-0.10, +0.10] for any Polymarket market.
+Dispatches context generation to Gemini 2.5 Flash (grounding) or Claude CLI
+based on SCOUT_CONTEXT_LLM environment variable ("claude" | "gemini-flash").
 
-This is the LLM intelligence layer of the v2.0 fair value pipeline. The
-generated adjustment is passed to compute_fair_value() in Phase 19 pipeline:
-    report = await generate_context_report(market)
-    result = compute_fair_value(market.market_price, llm_adjustment=report.llm_adjustment)
+Default (SCOUT_CONTEXT_LLM=claude): byte-identical behavior to pre-Phase 36.
+With SCOUT_CONTEXT_LLM=gemini-flash: routes to Gemini with automatic Claude fallback.
 
 System design principle: Claude acts as a CONTEXT AGGREGATOR, not a probability
 oracle. It provides structured qualitative context and a bounded adjustment
@@ -29,6 +26,9 @@ import subprocess
 import sys
 from dataclasses import dataclass
 from typing import TYPE_CHECKING
+
+from scout.config import get_settings
+from scout.llm.gemini_client import call_gemini_grounded_json
 
 if TYPE_CHECKING:
     from scout.domain_registry import DomainProfile
@@ -109,6 +109,8 @@ class ContextReport:
         llm_adjustment: Clamped adjustment in [-0.10, +0.10]. Positive = market
             underprices YES; negative = market overprices YES.
         adjustment_reasoning: Explicit reasoning for direction and magnitude.
+        llm_provider: Which LLM generated this report ("claude", "gemini-flash",
+            or "gemini-flash->claude-fallback").
     """
 
     news_summary: list[str]
@@ -224,31 +226,16 @@ def _parse_response(raw_text: str) -> ContextReport:
 
 
 # ---------------------------------------------------------------------------
-# Core function
+# Prompt builder — shared by both providers
 # ---------------------------------------------------------------------------
 
 
-async def generate_context_report(market, domain_profile: "DomainProfile | None" = None) -> ContextReport:
-    """Generate a structured context report for a Polymarket market.
+def _build_context_prompt(market, domain_profile: "DomainProfile | None" = None) -> str:
+    """Build the full prompt string for context aggregation.
 
-    Calls Claude Sonnet via CLI subprocess with web search instruction to
-    gather current news, historical analogies, and resolution nuances. Returns
-    a ContextReport with a bounded llm_adjustment in [-0.10, +0.10].
-
-    Args:
-        market: MarketData instance from scout.market_data.
-        domain_profile: Optional DomainProfile for domain-specific prompt injection.
-            When None (default), behavior is identical to pre-v2.1. When provided,
-            context_system_prompt and context_focus_areas are appended to the system
-            section of full_prompt.
-
-    Returns:
-        ContextReport with all fields populated and llm_adjustment clamped.
-
-    Raises:
-        ValueError: If the CLI response cannot be parsed or the call fails.
+    Returns the same string regardless of which LLM provider will consume it.
+    Both Claude and Gemini paths use this function — byte-identical prompts.
     """
-    # Format end date for display
     if market.end_date is not None:
         end_date_str = market.end_date.strftime("%Y-%m-%d")
     else:
@@ -271,55 +258,173 @@ Search the web for recent news and information relevant to this market before re
 Please provide your structured context analysis in the required JSON format.
 """
 
-    # Use asyncio.to_thread to wrap the sync CLI subprocess call in async interface
-    def _call_api() -> ContextReport:
-        # Build system section — append domain guidance when profile is provided
-        system = SYSTEM_PROMPT
-        if domain_profile and domain_profile.context_system_prompt:
-            system = system + "\n\n" + domain_profile.context_system_prompt
-        if domain_profile and domain_profile.context_focus_areas:
-            focus_lines = "\n".join(f"- {a}" for a in domain_profile.context_focus_areas)
-            system = system + "\n\nDomain Focus Areas:\n" + focus_lines
-        # Prepend system section to user prompt (CLI has no --system flag)
-        full_prompt = system + "\n\n" + user_prompt
+    system = SYSTEM_PROMPT
+    if domain_profile and domain_profile.context_system_prompt:
+        system = system + "\n\n" + domain_profile.context_system_prompt
+    if domain_profile and domain_profile.context_focus_areas:
+        focus_lines = "\n".join(f"- {a}" for a in domain_profile.context_focus_areas)
+        system = system + "\n\nDomain Focus Areas:\n" + focus_lines
 
-        cmd = [
-            _CLAUDE_BIN,
-            "-p",
-            "--model", _MODEL,
-            "--output-format", "json",
-            "--dangerously-skip-permissions",
-        ]
+    return system + "\n\n" + user_prompt
 
-        proc = subprocess.Popen(
-            cmd,
-            stdin=subprocess.PIPE,
-            stdout=subprocess.PIPE,
-            stderr=subprocess.PIPE,
-            text=True,
-            encoding="utf-8",
-            shell=_IS_WINDOWS,
+
+# ---------------------------------------------------------------------------
+# Provider implementations (sync, for asyncio.to_thread)
+# ---------------------------------------------------------------------------
+
+
+def _generate_context_claude(market, domain_profile: "DomainProfile | None" = None) -> ContextReport:
+    """Generate context report via Claude CLI subprocess (sync, for asyncio.to_thread)."""
+    full_prompt = _build_context_prompt(market, domain_profile)
+
+    cmd = [
+        _CLAUDE_BIN,
+        "-p",
+        "--model", _MODEL,
+        "--output-format", "json",
+        "--dangerously-skip-permissions",
+    ]
+
+    proc = subprocess.Popen(
+        cmd,
+        stdin=subprocess.PIPE,
+        stdout=subprocess.PIPE,
+        stderr=subprocess.PIPE,
+        text=True,
+        encoding="utf-8",
+        shell=_IS_WINDOWS,
+    )
+
+    try:
+        stdout, stderr = proc.communicate(input=full_prompt, timeout=_TIMEOUT)
+    except subprocess.TimeoutExpired:
+        proc.kill()
+        proc.wait()
+        raise ValueError(f"Claude CLI timed out after {_TIMEOUT}s for context_engine")
+
+    if proc.returncode != 0:
+        raise ValueError(
+            f"Claude CLI returned non-zero exit code {proc.returncode}. "
+            f"stderr: {stderr[:500] if stderr else ''}"
         )
 
-        try:
-            stdout, stderr = proc.communicate(input=full_prompt, timeout=_TIMEOUT)
-        except subprocess.TimeoutExpired:
-            proc.kill()
-            proc.wait()
-            raise ValueError(f"Claude CLI timed out after {_TIMEOUT}s for context_engine")
+    data = json.loads(stdout)
+    result_text = data.get("result", "")
+    report = _parse_response(result_text)
+    report.llm_provider = "claude"
+    return report
 
-        if proc.returncode != 0:
-            raise ValueError(
-                f"Claude CLI returned non-zero exit code {proc.returncode}. "
-                f"stderr: {stderr[:500] if stderr else ''}"
+
+def _generate_context_gemini(market, domain_profile: "DomainProfile | None" = None) -> ContextReport | None:
+    """Generate context report via Gemini 2.5 Flash with grounding (sync, for asyncio.to_thread).
+
+    Returns None on any failure — caller falls back to Claude.
+    Never raises.
+    """
+    full_prompt = _build_context_prompt(market, domain_profile)
+
+    result = call_gemini_grounded_json(full_prompt)
+
+    if not result.success or result.parsed_json is None:
+        logger.warning(
+            "context_engine: Gemini grounded call failed — success=%s error=%s",
+            result.success,
+            result.error,
+        )
+        return None
+
+    parsed = result.parsed_json
+
+    # Sanity check: llm_adjustment present and numeric
+    raw_adj = parsed.get("llm_adjustment")
+    if raw_adj is None:
+        logger.warning("context_engine: Gemini response missing llm_adjustment — falling back")
+        return None
+    try:
+        llm_adj = float(raw_adj)
+    except (TypeError, ValueError):
+        logger.warning("context_engine: Gemini llm_adjustment non-numeric (%r) — falling back", raw_adj)
+        return None
+
+    # Sanity check: adjustment outside [-0.15, +0.15] is suspicious
+    if not (-0.15 <= llm_adj <= 0.15):
+        logger.warning(
+            "context_engine: Gemini llm_adjustment=%.4f outside sanity range — falling back",
+            llm_adj,
+        )
+        return None
+
+    # Warn (but do not fall back) if adjustment is at the boundary
+    if abs(llm_adj) >= 0.099:
+        logger.warning(
+            "context_engine: Gemini llm_adjustment=%.4f at boundary — using with caution",
+            llm_adj,
+        )
+
+    # Warn if news_summary or comparable_events are empty
+    if not parsed.get("news_summary"):
+        logger.warning("context_engine: Gemini returned empty news_summary — using anyway")
+    if not parsed.get("comparable_events"):
+        logger.warning("context_engine: Gemini returned empty comparable_events — using anyway")
+
+    try:
+        # Use _parse_response to apply the same clamping/validation as Claude path
+        import json as _json
+        report = _parse_response(_json.dumps(parsed))
+    except ValueError as exc:
+        logger.warning("context_engine: Gemini _parse_response failed (%s) — falling back", exc)
+        return None
+
+    report.llm_provider = "gemini-flash"
+    logger.info(
+        "context_engine: Gemini grounded context generated — grounding_sources=%d llm_adj=%.4f",
+        len(result.grounding_sources),
+        llm_adj,
+    )
+    return report
+
+
+# ---------------------------------------------------------------------------
+# Core function — provider dispatch
+# ---------------------------------------------------------------------------
+
+
+async def generate_context_report(market, domain_profile: "DomainProfile | None" = None) -> ContextReport:
+    """Generate a structured context report for a Polymarket market.
+
+    Dispatches to Gemini 2.5 Flash (grounding) or Claude CLI based on
+    SCOUT_CONTEXT_LLM setting. Falls back to Claude if Gemini fails.
+
+    Args:
+        market: MarketData instance from scout.market_data.
+        domain_profile: Optional DomainProfile for domain-specific prompt injection.
+
+    Returns:
+        ContextReport with all fields populated and llm_adjustment clamped.
+        ContextReport.llm_provider indicates which provider was used.
+
+    Raises:
+        ValueError: If the Claude CLI response cannot be parsed or the call fails.
+    """
+    settings = get_settings()
+    provider = settings.scout_context_llm
+
+    if provider == "gemini-flash":
+        logger.info("context_engine: dispatching to Gemini 2.5 Flash with grounding")
+        report = await asyncio.to_thread(_generate_context_gemini, market, domain_profile)
+        if report is None:
+            logger.warning(
+                "context_engine: Gemini failed — falling back to Claude CLI"
             )
+            report = await asyncio.to_thread(_generate_context_claude, market, domain_profile)
+            report.llm_provider = "gemini-flash->claude-fallback"
+    else:
+        # Default: claude (or any unknown value — fail-safe)
+        logger.info("context_engine: dispatching to Claude CLI (provider=%r)", provider)
+        report = await asyncio.to_thread(_generate_context_claude, market, domain_profile)
+        report.llm_provider = "claude"
 
-        # Parse the CLI JSON wrapper: {"result": "...", "input_tokens": N, ...}
-        data = json.loads(stdout)
-        result_text = data.get("result", "")
-        return _parse_response(result_text)
-
-    return await asyncio.to_thread(_call_api)
+    return report
 
 
 # ---------------------------------------------------------------------------
