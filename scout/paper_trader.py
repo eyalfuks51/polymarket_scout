@@ -39,6 +39,7 @@ logger = logging.getLogger("scout.paper_trader")
 BANKROLL: float = 1000.0  # Hypothetical paper trading bankroll (USD)
 MAX_POSITION_PCT: float = 0.05  # Maximum 5% of bankroll per trade
 MAX_OPEN_POSITIONS: int = 20  # Maximum concurrent open paper trades
+MAX_EDGE_PP: float = 0.30  # Edges above this are likely calibration errors
 
 
 # ---------------------------------------------------------------------------
@@ -77,6 +78,31 @@ def log_buy_signal(session: Session, report: "AnalysisReport") -> PaperTradeLogR
         raise ValueError(
             f"log_buy_signal: debate_result is None for {market.condition_id}"
         )
+
+    # Duplicate guard: skip if an open trade already exists for this condition_id
+    existing = (
+        session.query(PaperTradeLogRow)
+        .filter(
+            PaperTradeLogRow.condition_id == market.condition_id,
+            PaperTradeLogRow.resolved_at.is_(None),
+        )
+        .first()
+    )
+    if existing is not None:
+        logger.warning(
+            "Open paper trade already exists for %s — skipping duplicate",
+            market.condition_id,
+        )
+        return None
+
+    # Edge cap: skip trades with suspiciously large edges
+    if abs(fv.edge) > MAX_EDGE_PP:
+        logger.warning(
+            "Suspicious edge %.1f%% for %s — likely calibration error, skipping",
+            fv.edge * 100,
+            market.condition_id,
+        )
+        return None
 
     # Cap open positions
     open_count = (
@@ -127,6 +153,7 @@ def log_buy_signal(session: Session, report: "AnalysisReport") -> PaperTradeLogR
         actual_outcome=None,
         pnl=None,
         resolved_at=None,
+        context_llm_provider=report.context.llm_provider if report.context is not None else None,
     )
 
     session.add(row)
@@ -316,7 +343,8 @@ async def run_mtm(session: Session) -> dict:
 
             if market is None:
                 logger.warning(
-                    "run_mtm: market not found for condition_id=%s — skipping",
+                    "run_mtm: market not found for condition_id=%s — skipping "
+                    "(market row may not be persisted; run `scout scan` to populate it)",
                     trade.condition_id,
                 )
                 continue
