@@ -373,8 +373,21 @@ Plans:
 **Plans:** 2/2 plans complete
 
 Plans:
-- [ ] 35-01-PLAN.md � scout/llm/gemini_client.py + google-generativeai dependency + Settings config fields
-- [ ] 35-02-PLAN.md � news_checker + news_reeval provider dispatch + news_daemon startup log + ARCHITECTURE.md
+- [ ] 35-01-PLAN.md — scout/llm/gemini_client.py + google-generativeai dependency + Settings config fields
+- [ ] 35-02-PLAN.md — news_checker + news_reeval provider dispatch + news_daemon startup log + ARCHITECTURE.md
+
+### Phase 36: Migrate context_engine to Gemini 2.5 Flash with Grounding
+
+**Goal:** context_engine uses Gemini 2.5 Flash with google_search grounding as primary LLM provider (with Claude CLI fallback), controlled by SCOUT_CONTEXT_LLM env var, while preserving ContextReport contract and keeping debate.py on Claude-only
+**Requirements**: CTX-GEMINI-01, CTX-GEMINI-02, CTX-GEMINI-03, CTX-GEMINI-04
+**Depends on:** Phase 35
+**Plans:** 4 plans
+
+Plans:
+- [ ] 36-01-PLAN.md — GeminiGroundedResult dataclass + call_gemini_grounded_json() with grounding in gemini_client.py
+- [ ] 36-02-PLAN.md — Settings.scout_context_llm + ContextReport.llm_provider + PaperTradeLogRow.context_llm_provider + migration script
+- [ ] 36-03-PLAN.md — _build_context_prompt + _generate_context_claude + _generate_context_gemini + dispatch refactor + paper_trader wiring
+- [ ] 36-04-PLAN.md — Integration tests + ARCHITECTURE.md multi-provider table + human verification checkpoint
 
 ---
 
@@ -385,3 +398,4 @@ Plans:
 *v3.1 section added: 2026-04-08*
 *v3.1 expanded to 4 phases (30-33): 2026-04-08*
 *Phase 34 planned: 2026-04-08*
+*Phase 36 planned: 2026-04-10*
