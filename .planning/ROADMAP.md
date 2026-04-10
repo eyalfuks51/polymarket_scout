@@ -385,7 +385,7 @@ Plans:
 **Goal:** context_engine uses Gemini 2.5 Flash with google_search grounding as primary LLM provider (with Claude CLI fallback), controlled by SCOUT_CONTEXT_LLM env var, while preserving ContextReport contract and keeping debate.py on Claude-only
 **Requirements**: CTX-GEMINI-01, CTX-GEMINI-02, CTX-GEMINI-03, CTX-GEMINI-04
 **Depends on:** Phase 35
-**Plans:** 1/4 plans executed
+**Plans:** 2/4 plans executed
 
 Plans:
 - [ ] 36-01-PLAN.md — GeminiGroundedResult dataclass + call_gemini_grounded_json() with grounding in gemini_client.py

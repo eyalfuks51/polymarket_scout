@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v3.2
 milestone_name: Lagging Indicators & Performance Attribution
 status: executing
-stopped_at: Completed 36-02-PLAN.md — Settings.scout_context_llm + ContextReport.llm_provider + DB migration
-last_updated: "2026-04-10T21:04:42.841Z"
+stopped_at: Completed 36-01-PLAN.md — GeminiGroundedResult + call_gemini_grounded_json() in gemini_client.py
+last_updated: "2026-04-10T21:05:59.296Z"
 last_activity: "2026-04-08 — Plan 30-01 complete: NewsCheckResult + news-check CLI command"
 progress:
   total_phases: 18
   completed_phases: 13
   total_plans: 24
-  completed_plans: 21
+  completed_plans: 22
   percent: 25
 ---
 
@@ -54,6 +54,7 @@ Progress: [██░░░░░░░░] 25%
 | Phase 34-whale-signal-integration P02 | 20 | 3 tasks | 4 files |
 | Phase 35-migrate-news-subsystem-to-gemini-flash-lite P01 | 18 | 2 tasks | 4 files |
 | Phase 36 P02 | 8 | 2 tasks | 4 files |
+| Phase 36-migrate-context-engine-to-gemini-flash-grounding P01 | 8 | 1 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -88,6 +89,8 @@ Progress: [██░░░░░░░░] 25%
 - [Phase 35-02]: Sentinel NewsCheckResult in check_all_open_trades() gets llm_provider='unknown' to distinguish from normal failures
 - [Phase Phase 36-02]: ContextReport.llm_provider added as last field with default='claude' — all existing 6-arg instantiation sites unchanged
 - [Phase Phase 36-02]: Migration uses raw sqlite3 (not SQLAlchemy Inspector) consistent with plan spec — simpler for single-column nullable addition
+- [Phase 36-01]: response_mime_type='application/json' incompatible with google_search tool (API 400) — removed from grounded config; JSON extracted via json.loads() + regex fallback
+- [Phase 36-01]: grounding_sources may be empty list when model uses Search internally — valid API behavior, not a bug
 
 ### Pending Todos
 
@@ -106,7 +109,7 @@ None.
 
 ## Session Continuity
 
-Last session: 2026-04-10T21:04:34.397Z
-Stopped at: Completed 36-02-PLAN.md — Settings.scout_context_llm + ContextReport.llm_provider + DB migration
+Last session: 2026-04-10T21:05:59.292Z
+Stopped at: Completed 36-01-PLAN.md — GeminiGroundedResult + call_gemini_grounded_json() in gemini_client.py
 Resume file: None
 Next action: `/gsd:plan-phase 31` (News Action Engine — HOLD/ADD/EXIT decisions using NewsCheckResult)
