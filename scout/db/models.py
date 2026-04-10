@@ -216,6 +216,7 @@ class PaperTradeLogRow(Base):
     early_exit: Mapped[bool | None] = mapped_column(Boolean, nullable=True, default=None)
     exit_reason: Mapped[str | None] = mapped_column(String, nullable=True, default=None)
     exit_price: Mapped[float | None] = mapped_column(Float, nullable=True, default=None)
+    context_llm_provider: Mapped[str | None] = mapped_column(String, nullable=True, default=None)
 
 
 class PositionReevalRow(Base):
