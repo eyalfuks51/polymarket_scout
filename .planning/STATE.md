@@ -1,16 +1,16 @@
 ---
 gsd_state_version: 1.0
-milestone: v3.1
-milestone_name: News Velocity Engine
+milestone: v3.2
+milestone_name: Lagging Indicators & Performance Attribution
 status: executing
-stopped_at: Completed 35-02-PLAN.md — news_checker + news_reeval Gemini dispatch; ARCHITECTURE.md
-last_updated: "2026-04-10T19:52:25.691Z"
+stopped_at: Completed 36-02-PLAN.md — Settings.scout_context_llm + ContextReport.llm_provider + DB migration
+last_updated: "2026-04-10T21:04:42.841Z"
 last_activity: "2026-04-08 — Plan 30-01 complete: NewsCheckResult + news-check CLI command"
 progress:
-  total_phases: 14
+  total_phases: 18
   completed_phases: 13
-  total_plans: 20
-  completed_plans: 20
+  total_plans: 24
+  completed_plans: 21
   percent: 25
 ---
 
@@ -53,6 +53,7 @@ Progress: [██░░░░░░░░] 25%
 | Phase 34-whale-signal-integration P01 | 20 | 2 tasks | 4 files |
 | Phase 34-whale-signal-integration P02 | 20 | 3 tasks | 4 files |
 | Phase 35-migrate-news-subsystem-to-gemini-flash-lite P01 | 18 | 2 tasks | 4 files |
+| Phase 36 P02 | 8 | 2 tasks | 4 files |
 
 ## Accumulated Context
 
@@ -85,6 +86,8 @@ Progress: [██░░░░░░░░] 25%
 - [Phase 35-02]: SCOUT_NEWS_LLM=claude (default): zero code path changes — _call_claude_cli() identical to old _call_api()
 - [Phase 35-02]: _call_gemini() returns raw text string so _parse_response() works identically for both providers
 - [Phase 35-02]: Sentinel NewsCheckResult in check_all_open_trades() gets llm_provider='unknown' to distinguish from normal failures
+- [Phase Phase 36-02]: ContextReport.llm_provider added as last field with default='claude' — all existing 6-arg instantiation sites unchanged
+- [Phase Phase 36-02]: Migration uses raw sqlite3 (not SQLAlchemy Inspector) consistent with plan spec — simpler for single-column nullable addition
 
 ### Pending Todos
 
@@ -94,6 +97,7 @@ None.
 
 - Phase 34 added: Whale Signal Integration
 - Phase 35 added: Migrate news subsystem to Gemini Flash-Lite
+- Phase 36 added: Migrate context_engine to Gemini 2.5 Flash with Grounding
 
 ### Blockers/Concerns
 
@@ -102,7 +106,7 @@ None.
 
 ## Session Continuity
 
-Last session: 2026-04-10T19:52:20.380Z
-Stopped at: Completed 35-02-PLAN.md — news_checker + news_reeval Gemini dispatch; ARCHITECTURE.md
+Last session: 2026-04-10T21:04:34.397Z
+Stopped at: Completed 36-02-PLAN.md — Settings.scout_context_llm + ContextReport.llm_provider + DB migration
 Resume file: None
 Next action: `/gsd:plan-phase 31` (News Action Engine — HOLD/ADD/EXIT decisions using NewsCheckResult)

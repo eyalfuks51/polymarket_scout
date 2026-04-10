@@ -7,7 +7,8 @@
 - ✅ **v2.0 Calibrated Fair Value Engine + Multi-Agent Adversarial Debate** — Phases 14-21 (shipped 2026-04-01)
 - ✅ **v2.1 Domain Specialization Engine** — Phases 22-27 (shipped 2026-04-07)
 - ✅ **v3.0 Observability & Operational Maturity** — Phases 28-29 (shipped 2026-04-08)
-- 🚧 **v3.1 News Velocity Engine** — Phases 30-33 (in progress)
+- ✅ **v3.1 News Velocity Engine** — Phases 30-33 (shipped 2026-04-08)
+- 🚧 **v3.2 Lagging Indicators & Performance Attribution** — Phases 37-39 (in progress)
 
 ## Architecture Decisions
 
@@ -353,6 +354,9 @@ Plans:
 | 32. News Velocity Scheduler | 2/2 | Complete    | 2026-04-08 | - |
 | 33. News & Live P&L Dashboard | v3.1 | 0/2 | Not started | - |
 | 34. Whale Signal Integration | 2/2 | Complete    | 2026-04-08 | - |
+| 37. Calibration Visibility | v3.2 | 0/1 | Not started | - |
+| 38. Edge Erosion Scatter | v3.2 | 0/2 | Not started | - |
+| 39. Profit Distribution | v3.2 | 0/2 | Not started | - |
 
 ### Phase 34: Whale Signal Integration
 
@@ -381,13 +385,64 @@ Plans:
 **Goal:** context_engine uses Gemini 2.5 Flash with google_search grounding as primary LLM provider (with Claude CLI fallback), controlled by SCOUT_CONTEXT_LLM env var, while preserving ContextReport contract and keeping debate.py on Claude-only
 **Requirements**: CTX-GEMINI-01, CTX-GEMINI-02, CTX-GEMINI-03, CTX-GEMINI-04
 **Depends on:** Phase 35
-**Plans:** 4 plans
+**Plans:** 1/4 plans executed
 
 Plans:
 - [ ] 36-01-PLAN.md — GeminiGroundedResult dataclass + call_gemini_grounded_json() with grounding in gemini_client.py
 - [ ] 36-02-PLAN.md — Settings.scout_context_llm + ContextReport.llm_provider + PaperTradeLogRow.context_llm_provider + migration script
 - [ ] 36-03-PLAN.md — _build_context_prompt + _generate_context_claude + _generate_context_gemini + dispatch refactor + paper_trader wiring
 - [ ] 36-04-PLAN.md — Integration tests + ARCHITECTURE.md multi-provider table + human verification checkpoint
+
+### Phase 37: Calibration Visibility in Paper Trades Panel
+**Goal:** User can see Brier scores by category directly in the paper trades panel, with sufficiency gating so noisy small-sample categories are visually de-emphasized
+**Depends on:** Phase 36
+**Requirements**: CALVIS-01, CALVIS-02
+**Success Criteria** (what must be TRUE):
+  1. User opens the React dashboard paper trades panel and sees an embedded calibration section powered by the existing `/calibration` endpoint — no new backend endpoint required
+  2. Each category row shows its Brier score, sample count (n), and directional bias, rendered via the existing `CalibrationChart` component
+  3. Categories with fewer than 20 resolved paper trades are rendered in a muted/gray style with an "insufficient data" label and are excluded from any aggregate "overall calibration" summary stat
+  4. A top-level "Overall Brier" KPI card shows the volume-weighted average Brier across sufficient categories only, with a tooltip explaining the sufficiency threshold
+  5. When zero categories meet the sufficiency bar, the panel displays a clear "Calibration data accumulating — need ≥20 resolved trades per category" empty state instead of a broken chart
+**Plans**: 1 plan
+
+Plans:
+- [ ] 37-01-PLAN.md — Import `CalibrationChart` into `PaperTradesPanel`, add `useQuery` for `/calibration`, implement sufficiency gate (n≥20), muted styling for insufficient categories, volume-weighted overall Brier KPI card, empty state
+
+### Phase 38: Edge Erosion vs Repricing Scatter
+**Goal:** User can distinguish between trades where edge eroded due to slippage/bad entry versus trades where edge "eroded" because the market repriced toward fair value (a win, and a Phase 31 take-profit candidate)
+**Depends on:** Phase 37
+**Requirements**: EDGEVIS-01, EDGEVIS-02, EDGEVIS-03
+**Success Criteria** (what must be TRUE):
+  1. `/paper-trades/stats` response is extended with an `edge_trajectory` array containing per-trade objects with `condition_id`, `market_question`, `initial_edge_pp`, `current_edge_pp`, `entry_price`, `current_price`, `status`, and `pnl_usd` — sourced from the Phase 29 MTM engine, not recomputed
+  2. A new `<EdgeTrajectoryChart />` React component renders a Recharts ScatterChart with X=initial edge (pp), Y=current edge (pp), and a y=x reference line
+  3. Points are colored by P&L sign (green=profit, red=loss, gray=open with no MTM), NOT by edge direction — this separates "good erosion" (market repriced in our favor, positive P&L) from "bad erosion" (slippage/adverse move, negative P&L)
+  4. Points below the y=x line with positive P&L are visually flagged as "repricing wins" and counted in a summary stat shown above the chart
+  5. Tooltip on hover shows market question, entry vs current price, initial vs current edge, and current P&L
+  6. Component is embedded in `PaperTradesPanel` below the calibration section from Phase 37
+**Plans**: 2 plans
+
+Plans:
+- [ ] 38-01-PLAN.md — Extend `/paper-trades/stats` with `edge_trajectory` array (pull from MTM snapshot table, compute current_edge = calibrated_prob − current_price for open positions, lock at exit for closed)
+- [ ] 38-02-PLAN.md — Build `<EdgeTrajectoryChart />` Recharts component with y=x reference line, P&L-based coloring, repricing-win summary stat, tooltip, and wire into `PaperTradesPanel`
+
+### Phase 39: Profit Distribution & Outlier Dependency Analysis
+**Goal:** User can verify whether positive ROI comes from consistent small wins or from a few outlier trades, via Profit Factor, Expectancy, P&L histogram, and edge-vs-P&L scatter
+**Depends on:** Phase 38
+**Requirements**: DISTVIS-01, DISTVIS-02, DISTVIS-03
+**Success Criteria** (what must be TRUE):
+  1. A new `<ProfitDistributionChart />` React component renders two side-by-side panels: (a) a Recharts ScatterChart of initial edge (X) vs realized P&L (Y) with WIN/LOSS/OPEN color coding, and (b) a BarChart histogram of P&L bucketed into configurable ranges (-$50, -$25, -$10, 0, +$10, +$25, +$50, +$50+)
+  2. Above the charts, three KPI cards display: **Profit Factor** (sum wins / |sum losses|), **Expectancy per trade** (mean P&L including losers, in USD), and **Outlier dependency ratio** (top-3 trades' P&L / total P&L)
+  3. Profit Factor card is color-coded: red <1.3, amber 1.3–1.5, yellow 1.5–2.0, green >2.0, with a tooltip explaining interpretation bands
+  4. Outlier dependency ratio card shows a warning badge when top-3 trades contribute more than 60% of total P&L (indicating variance-driven returns, not edge-driven)
+  5. All stats are computed from existing `api.paperTrades()` data on the frontend — no new backend endpoint required
+  6. When fewer than 10 resolved trades exist, the panel shows an "insufficient sample" empty state instead of misleading stats
+  7. Component is embedded in `PaperTradesPanel` below the edge erosion chart from Phase 38
+**Plans**: 2 plans
+
+Plans:
+- [ ] 39-01-PLAN.md — Build `<ProfitDistributionChart />` Recharts component with scatter + histogram panels, Profit Factor / Expectancy / Outlier Dependency KPI cards, color-coded bands, sufficiency gate (n≥10)
+- [ ] 39-02-PLAN.md — Wire `<ProfitDistributionChart />` into `PaperTradesPanel` below edge erosion chart, pass existing paperTrades query data, add empty-state handling
+
 
 ---
 
@@ -399,3 +454,4 @@ Plans:
 *v3.1 expanded to 4 phases (30-33): 2026-04-08*
 *Phase 34 planned: 2026-04-08*
 *Phase 36 planned: 2026-04-10*
+*v3.2 section added: 2026-04-10*
