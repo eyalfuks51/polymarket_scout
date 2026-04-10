@@ -148,7 +148,7 @@ async def _run_news_cycle_async() -> None:
                     reeval_result.action,
                     reeval_result.delta_pp,
                 )
-                await execute_reeval_action(session, reeval_result)
+                await execute_reeval_action(reeval_result, session)
                 notifier = TelegramNotifier()
                 await notifier.send_news_action_alert(reeval_result)
 
