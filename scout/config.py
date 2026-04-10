@@ -69,6 +69,12 @@ class Settings:
     logs_dir: Path = field(
         default_factory=lambda: _PROJECT_ROOT / "logs"
     )
+    gemini_api_key: str | None = field(
+        default_factory=lambda: os.environ.get("GEMINI_API_KEY", None)
+    )
+    scout_news_llm: str = field(
+        default_factory=lambda: os.environ.get("SCOUT_NEWS_LLM", "claude")
+    )
 
 
 def get_settings() -> Settings:
