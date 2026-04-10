@@ -3,14 +3,14 @@ gsd_state_version: 1.0
 milestone: v3.2
 milestone_name: Lagging Indicators & Performance Attribution
 status: executing
-stopped_at: Completed 36-03-PLAN.md — context_engine provider dispatch + paper_trader context_llm_provider
-last_updated: "2026-04-10T21:09:48.074Z"
+stopped_at: Completed 36-04-PLAN.md — integration tests + ARCHITECTURE.md multi-provider table
+last_updated: "2026-04-10T21:17:06.789Z"
 last_activity: "2026-04-08 — Plan 30-01 complete: NewsCheckResult + news-check CLI command"
 progress:
   total_phases: 18
-  completed_phases: 13
+  completed_phases: 14
   total_plans: 24
-  completed_plans: 23
+  completed_plans: 24
   percent: 25
 ---
 
@@ -56,6 +56,7 @@ Progress: [██░░░░░░░░] 25%
 | Phase 36 P02 | 8 | 2 tasks | 4 files |
 | Phase 36-migrate-context-engine-to-gemini-flash-grounding P01 | 8 | 1 tasks | 1 files |
 | Phase 36-migrate-context-engine-to-gemini-flash-grounding P03 | 8 | 2 tasks | 2 files |
+| Phase 36-migrate-context-engine-to-gemini-flash-grounding P04 | 10 | 1 tasks | 1 files |
 
 ## Accumulated Context
 
@@ -95,6 +96,8 @@ Progress: [██░░░░░░░░] 25%
 - [Phase 36-03]: _build_context_prompt() extracts shared prompt builder — byte-identical prompts for Claude and Gemini paths
 - [Phase 36-03]: Gemini sanity range [-0.15, +0.15] wider than output clamp range — catches truly anomalous responses before _parse_response applies final clamping
 - [Phase 36-03]: Fallback provider string 'gemini-flash->claude-fallback' distinguishes from pure Claude runs in paper_trade_logs
+- [Phase 36-04]: ARCHITECTURE.md multi-provider table updated: context_engine row added with SCOUT_CONTEXT_LLM, gemini-2.5-flash, grounding note
+- [Phase 36-04]: Production activation is manual: add SCOUT_CONTEXT_LLM=gemini-flash to Task Scheduler env, no code deploy
 
 ### Pending Todos
 
@@ -113,7 +116,7 @@ None.
 
 ## Session Continuity
 
-Last session: 2026-04-10T21:09:48.071Z
-Stopped at: Completed 36-03-PLAN.md — context_engine provider dispatch + paper_trader context_llm_provider
+Last session: 2026-04-10T21:17:06.782Z
+Stopped at: Completed 36-04-PLAN.md — integration tests + ARCHITECTURE.md multi-provider table
 Resume file: None
 Next action: `/gsd:plan-phase 31` (News Action Engine — HOLD/ADD/EXIT decisions using NewsCheckResult)
